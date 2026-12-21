@@ -402,3 +402,91 @@ Known limitations:
 - No undo, no save/load, no hints from the bot.
 - On small screens (720 logical pixels high), the log gets only a few lines; scroll it or enlarge the window.
 - The Evolved option uses whatever `best_params.json` exists when the window opens. While Phase 4 is still running, that is its intermediate file.
+
+## Handoff: Phase 4
+What was built:
+- `search/evolve.py` (`python -m harbor_sim.search.evolve`): a numpy CMA-ES over `HeuristicParams`.
+  - **Normalisation.** Each field is scaled to [0, 1] within `bounds()` by `to_unit(params)` and `from_unit(vector)`. Samples are clipped to the cube, and the clipped points drive the update.
+  - **`CMAES(mean, sigma, popsize)`.** Has `ask(rng)`, `tell(samples, fitness, min_sigma)`, `to_dict()` and `from_dict()`.
+  - **`SearchConfig`.** Fields and defaults: players 4, length standard, popsize 14, games_per_eval 64, seed 0, sigma0 0.15, margin_weight 0.01, min_sigma 0.05, hall_of_fame_every 5, hall_of_fame_size 10, playoff_games 240, max_turns 400.
+  - **Search state and the main loop.** `new_search(config)` creates a `SearchState`. `run_search(search, run_dir, hours, pool=None, max_generations=None)` runs generations, then a playoff.
+  - **Checkpoints.** `save_checkpoint`/`load_checkpoint` write and read `run_dir/checkpoint.json`. It holds the config, generation, elapsed seconds, the CMA mean, sigma, covariance and paths, the hall of fame, the best candidate of the last generation, the playoff result and a per-generation history.
+  - **Params files.** `save_params` and `load_params` read and write the params JSON.
+  - **Each generation.** Every candidate, and the distribution mean as an extra tracked entrant, plays the same `games_per_eval` games: same seeds, same opponents in the same seats, with its own seat rotating. Each opponent seat comes from the default, the hall of fame or this generation's candidates, each equally likely.
+  - **Fitness.** Win share + 0.01 × margin (clipped to ±30).
+  - **Hall of fame.** Every 5 generations the current mean joins the hall of fame (the last 10 are kept).
+  - **Playoff.** When the budget runs out, the default, the hall of fame and the final mean play `playoff_games` more games each. They play on new seeds against the default and the hall of fame. The winner goes to `run_dir/best_params.json`.
+  - **Seeds.** Search seeds are 1e12 + seed·1e10 + generation·1e5 + game, so ordinary tournament seeds never overlap them.
+  - **Randomness.** Each generation's sampling uses `np.random.default_rng([seed, generation])`, so a resumed run is identical to an uninterrupted one (tested).
+  - CLI: `--players --length --hours (default 3) --games-per-eval --popsize --seed --tag --resume --playoff-games --generations --processes`.
+  - **Output and resume.** Output goes to `runs/evolve_<tag>/`. `--resume` continues the checkpoint, and the checkpoint's config overrides the flags. `--hours` is the total budget over all resumes.
+  - **Pool.** One `multiprocessing.Pool` is made under `if __name__ == "__main__"`.
+- `search/validate.py` (`python -m harbor_sim.search.validate --params FILE --players 4 3 5 --json OUT [--games 400 --ablation-games 400 --behaviour-games 100 --seed 4000 --sections validate ablate behaviour]`):
+  - head-to-head validation (1 best + rest default, 2 best + rest default, 1 default + rest best, 1 best + rest random);
+  - ablations per `PARAM_GROUPS` group: reset to default vs copies of the best, and the group grafted onto the default vs copies of the default;
+  - behaviour counters. `behaviour_task` replays a game like `play_game` and counts each seat's builds, production, purchases, deliveries, bids against the cargo's island value, loans from every source, Bank auctions and end state. `summarise_behaviour` turns them into means per seat-game.
+- Tests in `tests/test_evolve.py` (about 7 s):
+  - unit-cube round trip, with bounds always respected;
+  - CMA-ES climbs a toy hill and its samples stay in the cube;
+  - candidates share seeds and opponents;
+  - a one-generation smoke run writes a checkpoint and `best_params.json`;
+  - an exact resume round trip;
+  - the params file loads as `HeuristicParams(**json)`;
+  - the sleep-time guard;
+  - a short behaviour run.
+- The full suite has 180 tests and passed in 47 s on an idle machine.
+
+`runs/best_params.json` format (for Phase 5): a flat JSON object with exactly the 23 `HeuristicParams` field names as keys and floats as values. Load it with `HeuristicParams(**json.load(f))` or `harbor_sim.search.evolve.load_params(path)`. It is the same format as `python -m harbor_sim.tournament --params`. Then build the bot with `HeuristicAgent(params, seed)`. The file is tuned for 4 players. The 3- and 5-player winners of the short checks are in `runs/evolve_check3p/best_params.json` and `runs/evolve_check5p/best_params.json`. They are weaker overall: the 3-player one beats the 4-player best head to head at 3 players, but does worse against the default.
+
+Runs done (8 processes; wall-clock times):
+- Smoke run, 2 generations at popsize 8 × 16 games, then `--resume` for a third: about 40 s. It confirmed the checkpoint, the resume and the playoff, and was then deleted.
+- **Main run** `runs/evolve_main4p/`: 4 players, standard length. 98 generations and 94,080 games, plus the playoff, in 2.99 h of counted compute.
+  - It was stopped once at generation 31 (0.85 h), on purpose. I added the `min_sigma` floor, because with noisy fitness the CMA step size was collapsing (0.15 → 0.044 by generation 30). Then I resumed it.
+  - The machine then hibernated for about 9.7 h during generation 62. The run kept going after wake-up, but `perf_counter` counted the sleep, so the run ended at generation 63 and ran an interim playoff, which the gen-60 mean won. That checkpoint is kept as `checkpoint_gen63_before_sleep_fix.json`.
+  - I corrected that generation's time to 100 s, added the sleep guard `counted_seconds` (a generation more than 5× slower than typical is counted as 5× typical), and resumed it to the 3-hour budget. The final playoff also chose the gen-60 mean.
+  - Logs: `log_part1.txt` holds the first segment. `log.txt` holds all of it.
+- Validation, ablations and behaviour at 3, 4 and 5 players: 36 min (`runs/validation_main4p.json`). The behaviour statistics were then redone with fuller loan counters: 1.6 min (`runs/behaviour_main4p.json`).
+- Short searches: `evolve_check3p` (3 players, seed 3, 0.39 h, 21 generations) and `evolve_check5p` (5 players, seed 5, 0.49 h, 13 generations).
+- Cross-checks of these against the default and the 4-player best: 5 min (`runs/crosscheck_3p_5p.json`). This used a throwaway script that calls `run_tournament` with the lineups listed in the report, seeds 6000 + 10·players + i.
+
+Results (fresh seeds, 400 games each, 95% CI):
+| players | best vs default: 1 best + rest default | 2 best + rest default (each best) | 1 default + rest best (the default) | 1 best + rest random |
+|---|---|---|---|---|
+| 3 | 0.703 [0.656, 0.745] | – | 0.206 [0.169, 0.249] | 1.000 [0.990, 1.000] |
+| 4 | **0.588 [0.539, 0.635]** | 0.403 [0.369, 0.437] | 0.191 [0.156, 0.233] | 1.000 [0.990, 1.000] |
+| 5 | 0.551 [0.502, 0.599] | 0.431 [0.397, 0.465] | 0.122 [0.094, 0.158] | 0.953 [0.927, 0.969] (all non-wins are stalls caused by random players) |
+
+Ablations at 4 players: the best with a group reset, playing 3 copies of the best (fair share 0.25):
+| group | win rate [95% CI] |
+|---|---|
+| pricing | 0.247 [0.208, 0.292] (this is a no-op: the evolved prices round to the default $2/$4, so it is the noise control) |
+| bidding | 0.253 [0.212, 0.297] |
+| building | 0.424 [0.376, 0.473] |
+| bank_loans | 0.221 [0.183, 0.264] |
+| delivery | **0.107 [0.081, 0.142]** |
+| valuation | 0.233 [0.194, 0.276] |
+
+- Delivery (`dock_cost` and `delivery_cost` raised) is the key lever. Building is frequency-dependent: building unlike the rest of the table pays.
+- The evolved style:
+  - one extra factory and no extra warehouse;
+  - about 40% less production, with factory stock valued low and harbor stock high;
+  - fuller ships (2.8 vs 2.1 containers per delivery), with twice the delivery income;
+  - almost never a loan (2% of games vs 35%);
+  - twice the Bank container bidding, and 4× the Bank loads;
+  - games among best agents run about 60% longer (125 vs 79 turns) but finish.
+- Details and lessons are in `runs/strategy_report.md`.
+
+Decisions:
+- **CMA-ES with clipping.** I used CMA-ES with clipping to the unit cube rather than a GA, and gave sigma a floor of 0.05: noisy fitness shrinks the step size otherwise.
+- **The mean as a reference.** The mean is evaluated each generation as a reference, but it is not used in the update. The hall of fame stores past means rather than the noisy single best candidates. The final pick comes from a larger playoff, which cuts the winner's curse.
+- **Opponents and fitness.** Opponents are drawn per seat (default / hall of fame / population, equally likely), with candidates in every seat in rotation. The margin term (0.01 per dollar) mostly breaks ties and cuts noise.
+- **Rules and agent.** I made no rules or agent changes. No stall or loop bug turned up in `agents/heuristic.py`.
+
+Known issues:
+- **Plateau.** The main run plateaued around generation 40. Later means were not better against the mix, and the gen-60 mean won both playoffs. 64 games per candidate (SE ≈ 0.06) limits fine-tuning. Longer runs would need more games per evaluation or a smaller popsize.
+- **Non-transitivity is real.** At 3 players the short-run winner beats the 4-player best head to head, but does worse against the default. At 5 players each beats its fair share when alone among the other kind. "Best" means best against this mix.
+- **Stalls in mixed 5-player lineups.** "1 best4p + 4 check5p" stalled 4.3% of games, hitting the 400-turn cap. The GUI should keep a turn cap or a stall notice.
+- **Slower games.** Best-vs-best games take longer (about 125 turns at 4 players, about 160 at 5), so they take about 1.5× the CPU per game.
+- **Elapsed time.** `--hours` counts elapsed time from `perf_counter`. Machine sleep is excluded only by the 5×-typical guard.
+- **Pool argument.** `play_all` uses `os.cpu_count()` for chunk sizing even when the pool is smaller. This is harmless.
+- **Inferred scoring cards.** Cards D and E are still inferred. The lessons on bidding and delivery depend on island values.
