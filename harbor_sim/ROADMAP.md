@@ -183,6 +183,45 @@ Goal: the game looks like the physical board game, built from the user's own pho
   - a scripted drag sequence (Produce, a purchase, a sail, a bid) runs through the `DragController` handlers;
   - `HOW_TO_PLAY.md` is updated.
 
+## Phases 10–12: Guided play (approved plan)
+The full plan is at `C:/Users/Equus/.claude/plans/synchronous-leaping-bachman-of-274682f4-8833-48b9-bdf8-025290f68bb4.md`. Read it before starting any of these phases.
+
+Rules the user set:
+- **Guided actions.** An action follows its steps on the player-aid card. Automatic parts happen by themselves, for example Produce pays the wage and makes the containers. The player makes only the real choices: prices, which containers, where to sail, which lot, how much to bid. Players may never drop containers anywhere they like.
+- **Three equivalent ways to act:** move pieces, click the card (`instruction_graphic.png`, the user's own art), or click a board place and choose from a menu. All three only select and fill in one shared `ActionFlow`, through one `ActionCatalog`.
+- **Turn confirmation.** Moves are not confirmed one by one. Your turn is an undoable transaction. End turn is confirmed, and so is any action that hands a decision to another player.
+- **Table layout.** It follows the real table: the islands in the middle, and boards around them facing the centre, so opponents' boards are rotated. Ships turn as they sail and dock nose-in at board notches, the Container Island's left bay and the Off-Shore Bank's right bay.
+- **Bank auctions** are opened by dragging the auction token onto a Bank lot. There are no lot buttons.
+- **The engine does not change.**
+
+### Phase 10: Flows, catalog, turn transaction (headless)
+- New modules: `interact/flows.py` (`ActionFlow` with `Auto`/`Choose`/`Place` steps declared as data), `interact/catalog.py` (`by_action`, `at_zone`, `for_drag`) and `interact/turn.py` (`TurnTransaction`: checkpoint, undo, commit points).
+- Rework `interact/draft.py` and `interact/specs.py` into the step validator, and `interact/session.py` to own the flow and turn objects.
+- Tests:
+  - every legal move in sampled games is reachable through the catalog and flows, giving an identical state;
+  - Produce cannot place containers outside its tray or lots;
+  - undo restores the exact checkpoint;
+  - bots never act on uncommitted states;
+  - commit points trigger correctly;
+  - the hidden-information tests still pass.
+- The Phase 9 GUI may be minimally adapted, or temporarily drive flows, so the suite stays green.
+
+### Phase 11: Table layout, transforms, berths, rotated assets, ship animation
+- `Placement(x, y, rotation, scale)` per board and island. Seats face the centre for 3, 4 and 5 players, with the human at the bottom.
+- One `transform`/inverse handles hit-tests, snaps and sprites.
+- `Berth(anchor, heading)` lists for the board notches and both island bays, plus ocean berths. Auction-token drop zones on the Bank lots.
+- `prepare_assets.py`: 0/90/180/270 rotations for boards and pieces, 24 ship headings with cargo, and `instruction_graphic.png` from the parent folder. Budget about 40 MB.
+- Ship animation: turn, glide, then dock nose-in.
+- Tests: transform and inverse round trip; every zone and berth hit-tests correctly for every seat count and human seat; snaps stay inside rotated regions.
+- Screenshots checked by eye.
+
+### Phase 12: Three input methods and confirmations
+- `gui/aid.py`: the card under the human's board, with `AID_HOTSPOTS`, dimmed unavailable panels with reasons, and the turn-steps banner.
+- Board-click popups from `at_zone`. Drags start or advance flows via `for_drag`.
+- The side panel shrinks to: current flow step, Done, Undo, End turn, log, bot speed. Confirm dialogs at commit points.
+- Tests: one scripted turn played three ways (card, board click, drag) reaches identical states.
+- Screenshots; `HOW_TO_PLAY.md` updated.
+
 ## Handoff: Phase 1
 What was built:
 - `GameState.clone()` is now a hand-written copy. Each mutable class in `state.py` (`District`, `PlayerBoard`, `Ship`, `Player`, `Auction`, `OffshoreBank`, `Supply`, `TurnState`, `DeliveryAuction`) has a `clone()` that copies every Counter, list and dict; frozen values (`pending` decisions, scoring cards, enums) are shared. `state.copy_counter(c)` is a fast `Counter(c)` that keeps key order and zero counts. `step()` uses `clone()` as before.
