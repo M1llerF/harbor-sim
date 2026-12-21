@@ -131,6 +131,7 @@ def note_move(stats: Counter, state: GameState, move) -> None:
         stats["bank_containers_loaded"] += len(anchor.containers)
     if isinstance(move, Sail) and move.to is Location.CONTAINER_ISLAND:
         stats["deliveries"] += 1
+        stats["delivered_containers"] += total(state.players[state.pending.actor].ship.cargo)
 
 
 def note_end(stats: list[Counter], state: GameState) -> None:
@@ -157,11 +158,17 @@ def behaviour_task(task: GameTask) -> dict:
         actor = state.pending.actor
         move = agents[actor].choose(observe(state, actor), legal_moves(state, policies[actor]))
         note_move(stats[actor], state, move)
+        loans_before = [p.loans for p in state.players]
         apply(state, move)
+        for seat, before in enumerate(loans_before):
+            # Bids, buy-outs and unpaid interest can borrow too, not only TakeLoan.
+            stats[seat]["all_loans_taken"] += max(0, state.players[seat].loans - before)
         if state.end_triggered and not triggered:
             triggered = True
             stats[actor]["ended_game"] += 1
     note_end(stats, state)
+    for s in stats:
+        s["turns"] = state.turn
     return {"seats": [e.name for e in task.seats], "stats": [dict(s) for s in stats],
             "turns": state.turn, "finished": state.game_over}
 
@@ -181,7 +188,8 @@ def summarise_behaviour(games: list[dict]) -> dict[str, dict]:
         means["bid_fraction_of_worth"] = sums.get("bid_amount_sum", 0) / max(1, sums.get("bid_worth_sum", 0))
         means["mean_factory_price"] = sums.get("factory_price_sum", 0) / max(1, sums.get("containers_produced", 0))
         means["mean_harbor_price"] = sums.get("harbor_price_sum", 0) / max(1, sums.get("harbor_priced", 0))
-        means["used_loan_share"] = sum(s["loans_taken"] > 0 for s in seats) / len(seats)
+        means["used_loan_share"] = sum(s["all_loans_taken"] > 0 for s in seats) / len(seats)
+        means["containers_per_delivery"] = sums.get("delivered_containers", 0) / max(1, sums.get("deliveries", 0))
         means["score_ci"] = asdict(mean_interval([s["score"] for s in seats]))
         summary[name] = means
     return summary
