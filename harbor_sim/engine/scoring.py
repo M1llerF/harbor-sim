@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from .. import components as C
 from ..components import Color
 from ..state import GameState, total
+from ..zones import ZoneKind, container_zones, count_containers, leftover_value
 
 
 @dataclass(frozen=True)
@@ -40,21 +41,20 @@ def island_value(card: tuple[Color, ...], containers: Counter) -> int:
 
 
 def final_scores(state: GameState) -> list[Score]:
-    scores = []
-    for p in state.players:
-        board = p.board
-        leftovers = (C.LEFTOVER_VALUE_SHIP_OR_HOLDING * (total(p.ship.cargo) + total(state.bank.holding[p.index]))
-                     + C.LEFTOVER_VALUE_HARBOR * board.harbor_district.stored()
-                     + C.LEFTOVER_VALUE_FACTORY * board.factory_district.stored())
-        scores.append(Score(
-            player=p.index,
-            cash=p.cash,
-            island=island_value(p.scoring_card, state.island[p.index]),
-            leftovers=leftovers,
-            loans=C.LOAN_END_PENALTY * p.loans,
-            factory_containers=board.factory_district.stored(),
-        ))
-    return scores
+    return [Score(
+        player=p.index,
+        cash=p.cash,
+        island=island_value(p.scoring_card, state.island[p.index]),
+        leftovers=leftovers(state, p.index),
+        loans=C.LOAN_END_PENALTY * p.loans,
+        factory_containers=count_containers(state, p.index, ZoneKind.FACTORY_LOT),
+    ) for p in state.players]
+
+
+def leftovers(state: GameState, player: int) -> int:
+    """Containers left in the player's zones that have a leftover value."""
+    return sum((leftover_value(zone.kind) or 0) * total(contents)
+               for zone, contents in container_zones(state, player))
 
 
 def winners(scores: list[Score]) -> list[int]:

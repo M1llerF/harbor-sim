@@ -402,3 +402,86 @@ Known limitations:
 - No undo, no save/load, no hints from the bot.
 - On small screens (720 logical pixels high), the log gets only a few lines; scroll it or enlarge the window.
 - The Evolved option uses whatever `best_params.json` exists when the window opens. While Phase 4 is still running, that is its intermediate file.
+
+## Handoff: Phase 7
+What was built:
+- `harbor_sim/zones.py`: every place a piece or cash can be.
+  - `ZoneId(kind, owner=None, key=None)` is a NamedTuple: frozen, hashable and cheap to build. `key` is the lot price (`FACTORY_LOT`, `HARBOR_LOT`), the lot index (`BANK_LOT`, `BANK_CASH`), the `Side` of a container bid or `None` for a cash bid (`BANK_BID`), or the `Location` (`DOCK`).
+  - `ZoneKind`: `SUPPLY`, `FACTORY_LOT`, `HARBOR_LOT`, `SHIP`, `ISLAND`, `BANK_LOT`, `BANK_CASH`, `BANK_HOLDING`, `BANK_BID`, `DELIVERY_BID`, `IN_HAND`, `PURSE`, `FACTORY_TRACK`, `WAREHOUSE_TRACK`, `DOCK`. `Piece`: container, cash, factory, warehouse, ship, loan card. `Role`: player, bank, supply, table.
+  - `ZONE_KINDS[kind]` is a `ZoneRules` row: `accepts` (pieces), `role`, `containers` (resolver to the live Counter), `cash` (a `CashAccount` with `balance` and `credit`), `room` (free room in the capacity group; one player's lots of a side share one limit, reserve tokens included; `None` is unlimited), `leftover_value` (moved here from `components.py`: factory 0, harbor 2, ship and holding 3), `visibility` (only `DELIVERY_BID` is `OWNER`) and `stored` (`False` for `IN_HAND`, whose pieces ride on the pending decision).
+  - Constructors: `SUPPLY`, `purse(p)`, `ship(p)`, `island(p)`, `lot(side, p, price=None)` (price `None` is the whole district, for capacity), `holding(p)`, `bank_lot(i)`, `bank_cash(i)`, `bank_bid(p, side=None)`, `delivery_bid(p)`, `in_hand(p)`, `dock(location, harbor_owner=None)`, `track(piece, p)`.
+  - Readers: `zones_of(state)` (every zone that exists now), `container_zones(state, owner=None)` yields `(zone, counter)`, `containers_in`, `cash_in`, `room_in`, `leftover_value(kind)`, `count_containers(state, owner, kind)`.
+- `harbor_sim/engine/ledger.py`: the only code that changes piece, cash, loan or token counts. Every function checks before it changes anything, so a refusal (`IllegalMove`) leaves the state untouched, and it records events when the journal is on.
+  - `transfer(state, src, dst, bag)`, `transfer_all(state, src, dst)`, `arrange(state, owner, side, layout, incoming=())`, `pay(state, payer, payee, amount)`, `borrow(state, p, count=1)`, `repay(state, p)`, `build(state, p, piece, cost, color=None)`, `move_ship(state, p, location, harbor_owner=None)`, `reserve_storage` / `release_storage`, `open_auction` / `take_lead` / `close_auction`.
+  - Predicates: `holds`, `has_room`, `can_afford`, `is_opponent`, `can_take_loans(state, p, count)`, `can_repay(state, p)`.
+  - Journal helpers: `record(state, EventType, *fields)` (builds the event only when the journal is on), `journal_mark` and `seal_since(state, mark, p)` (makes the events since the mark private to `p`).
+- `harbor_sim/events.py`: frozen events, each with a keyword-only `visible_to` (None means everyone) and `visible(viewer)`: `ContainersMoved(src, dst, bag)`, `CashPaid(payer, payee, amount)`, `Built(owner, piece, color, dst)`, `ShipMoved(owner, src, dst)`, `LoanChanged(player, change, loans)`, `StorageReserved(owner, side, tokens)`, `AuctionOpened`, `AuctionOutbid`, `AuctionWon`, `BidSealed(bidder, runoff)`, `BidsRevealed(bids, runoff)` (bids as `(bidder, amount, loans)`), `TurnStarted(player, turn)` and `GameOver`.
+- `GameState.journal`: `None` by default (nothing recorded). Set `state.journal = []` to record. It is excluded from `repr` and `==`, and `clone()` never copies it, so `step`, `observe` and `determinize` give journal-free copies.
+- `engine.apply_events(state, move) -> list[Event]`: the move's events, whether or not the journal is on. `apply` still returns the state, because `state = apply(state, move)` is public API (golden.py, callers); the spec's "apply returns the events" is this function.
+- `PlayerView.events`: the journal events this seat may see, empty when the journal is off. The field is new, with a default, so nothing else changed.
+- Rule handlers (`actions.py`, `bank.py`, `delivery.py`) keep their `require`-then-mutate shape and messages, in the same order. They mutate only through the ledger. `flow.advance` is a `STAGES` table (`Stage -> resolver`). `final_scores` reads leftovers and factory containers through `container_zones` and `leftover_value`. `check_invariants`, `containers_everywhere` and `render.py` are built on `zones_of`. `check_invariants` also checks every zone for a negative count, negative cash and over-capacity.
+- Tools (standalone; they need only `setup_game`, `play_game`, `HeuristicAgent`, `HeuristicParams` and `RandomAgent`, so they also run on older versions):
+  - `harbor_sim/tools/trace_games.py --root <folder holding harbor_sim> --agents heuristic|random|mixed [--params p.json] [--players 3 4 5] [--seeds a-b] [--length] [--max-turns 400] --out f.json`. It writes per game the agents, player count, length, seed, every move's `repr`, `finished`, the scores and a SHA-256 of the final state's `repr`. Agent seeds are `game_seed * 10 + seat`; `mixed` puts heuristic agents in even seats. Run it as a script, or as `PYTHONPATH=harbor_sim/tools python lowprio.py -m trace_games ...`, so that `--root` decides which `harbor_sim` is imported.
+  - `harbor_sim/tools/compare_traces.py a.json b.json` prints `identical: N games, M moves`, or the first divergence per game (exit code 1).
+
+Tests:
+- `tests/data/golden_heuristic.json`, recorded on the baseline before any engine change: 5 heuristic games (3p seeds 0-1, 4p seeds 0-1, 5p seed 0; default params) and 3 mixed games (3p seed 2, 4p seed 0, 5p seed 1), 1,479 moves. Pure heuristic play never reprices or takes a plain loan, so the mixed games cover those; `test_heuristic_golden_covers_every_move_type` checks that all 19 move types occur. `test_heuristic_game_replays_identically` replays each through `trace_game` (about 8 s). `python -m harbor_sim.tests.golden` regenerates both golden files.
+- `tests/test_ledger.py` (11 tests):
+  - refused transfers, arrangements, payments, builds, loans and repayments leave `repr(state)` unchanged;
+  - capacity counts reserve tokens and ship space; acceptance, funds and holdings predicates work;
+  - for every move of 4 journaled games (mixed, random and heuristic; all 19 move types), replaying the move's events on a snapshot of the zones, cash, loans, tokens, tracks, ships and auctions gives exactly the state after the move;
+  - with the journal on, the moves are identical to the traced game;
+  - a view never sees sealed bid amounts: with two different sealed bids (one with a loan), the other seats' event streams are `repr`-identical, the bidder's are not, and `BidsRevealed` shows the amounts once the round closes. Throughout a random game, every count a `Bid` changes is visible only to the bidder, and no view holds another seat's private event;
+  - `check_invariants` catches over-capacity, negative cash and conservation errors.
+- The suite has 200 tests and passed (about 140 s on the loaded machine).
+
+Equivalence:
+- Both golden traces replay exactly: the 27 random games (moves, legal-move hashes, scores, final-state hashes; through `apply` and `step`) and the 8 heuristic and mixed games.
+- `trace_games` on the baseline copy (b3626f6) against the worktree, seeds 100-133 at 3, 4 and 5 players: 102 heuristic games (18,757 moves), 102 random games (50,668 moves) and 102 mixed games (20,983 moves). All are identical: every move, the scores and the final-state hash.
+- To rerun with other parameters: `trace_games.py --root <baseline> --agents heuristic --params best_params.json --seeds 100-133 --out a.json`, the same with `--root .`, then `compare_traces.py a.json b.json`.
+
+Speed (journal off). The machine was shared with the Phase 4 search, and one process's timing drifted up to 2x within minutes (clone time on unchanged code went from 44 to 126 us). So I measured two ways:
+| measurement | baseline | Phase 7 | change |
+|---|---|---|---|
+| `bench.py` moves/s (10 interleaved runs, 12 games each, median) | 1,091 | 1,056 | -3% |
+| 4-player heuristic tournament, 16 games, `--processes 1` (5 interleaved runs, median s/game) | 0.70 | 0.72 | +3% |
+| in-process A/B, 12 reps, both engines loaded in one process, random games (median; median of paired ratios) | 1,812 ms | 1,785 ms | -1.5%; paired +3.2% |
+| same, one 4-player heuristic game | 603 ms | 612 ms | +1.5%; paired +7.3% |
+| same, `apply` alone (replaying a heuristic game) | 315 ms | 440 ms | +40% |
+| same, `step` alone (clone + apply) | 442 ms | 496 ms | +12% |
+The in-process A/B (both packages imported side by side, the order shuffled each rep) is the figure to trust; the separate-process medians agree with it. Whole games are 2–7% slower, inside the 10% budget. `apply` on its own is about 40% slower, from the layer of zone lookups and from re-checking in the ledger what the handler already checked. It is a small share of a game because movegen, observe and the agent dominate. Before optimising, `apply` was 73% slower. The fixes were: messages are formatted only on refusal, each source Counter is resolved once, and the arrangement check is a plain dict balance rather than Counter arithmetic.
+
+Design decisions:
+- Placement: `zones.py` and `events.py` sit at the package top level, because every layer reads them (engine, view, render, the coming `interact/` and GUI). `ledger.py` sits in `engine/` because only rule code may mutate. `state.py` imports `zones` inside its two invariant methods, since `zones` builds on `state`.
+- Identical behaviour needed identical Counters, not just identical counts: the golden final-state hash covers `repr`, and Counter key order decides the order of seizure options, which RandomAgent draws from. So:
+  - `transfer` subtracts per key from the source (zeros stay, as `subtract` and `remove` left them) and adds per key to the destination, in the bag's order;
+  - `transfer_all` merges with Counter `+=` (dropping colours the destination had run out of) and clears the source in place. This is exactly the old delivery to the island and the Bank-lot win.
+  - Handlers pass bags in the old iteration order (for example `Lots.by_price()` for purchases and bids).
+- `arrange` handles every district layout: Produce (incoming from the supply), FactoryPurchase (from the seller's lots), Reprice (nothing incoming) and Reshelve (from in hand). It rebuilds the lots as before. Its events are one decomposition: arrivals fill the lots that gain, lowest price first, then containers move from lots that lose to lots that gain. They never create a container.
+- `IN_HAND` is not stored: moving into it changes nothing on the board (the handler then sets `ChooseReshelving` or `ChooseBankPlacement`, which carries the bag), and moving out of it takes nothing, since the decision is consumed. Its resolver reads `state.pending.in_hand`, so `zones_of` and the invariants still count those containers.
+- Escrow is modelled as zones: a Bank cash bid is cash in `BANK_BID(bidder)`, and container bids are in `BANK_BID(bidder, side)`. Delivery bids are cash in `DELIVERY_BID(bidder)`. On AcceptBid, the winner's escrow goes to the deliverer and the same amount again comes from `SUPPLY` (the Bank's match). BuyOut pays the Bank's cash lots, which the deliverer fills one dollar at a time, as before.
+- Interest is summed in the loop and paid once after it (`pay_bank_cash`), so the cash lots fill in one round-robin pass, exactly as before. `pay_bank_cash(state, payer, amount)` and `pay_bank_containers(state, source, order)` now name where the money or containers come from; `test_bank.py` was updated for that signature.
+- An outbid leader's reserve tokens are now released only when the auction held containers. The old code also cleared them for a cash bid. That difference cannot be reached: a player leads at most one auction at a time, because a lead is gained on their own turn (at most one Bank call per turn) and settled at the start of their next turn.
+- Sealed bids: the `Bid` handler marks the journal, borrows and pays into escrow through the ledger, then `seal_since` makes those events visible only to the bidder, and a public `BidSealed(bidder, runoff)` follows. `BidsRevealed` is recorded when the round closes, before `sealed` is cleared. `observe` filters by `visible_to`. The state-level redaction in `view.py` (withdrawing sealed bids from the view's copy) is unchanged; it edits a private copy, not the game, so it does not go through the ledger.
+- `setup_game` still builds the starting state directly; the ledger governs changes, not construction.
+- `District.remove` was deleted (the ledger moves per lot). `District.arrange` stays as the typed storage operation, called only by the ledger. `PlayerBoard.limit(side)` was added. `movegen` imports the loan predicates from the ledger (now indexed by player number); its output is unchanged, as the golden legal-move hashes show.
+- `components.LEFTOVER_VALUE_*` moved into `ZONE_KINDS`. `agents/heuristic.py` reads them through `leftover_value` into module constants, with the same values.
+- `render.py` lists lots, cargo, island, holding and in-hand containers from `container_zones`, and the Bank and supply from zone readers. The output format is unchanged, plus an "in hand" line when a decision carries containers.
+
+Known issues:
+- The GUI session plays moves with `step`, so its clones carry no journal; the GUI ignores events for now. Phase 8 should apply to the real state with the journal on (or copy the events across) when it builds the log from events.
+- The ledger re-checks what handlers already checked (holdings, room, conservation), as the spec asks for refusal-safe ledger calls. That is most of `apply`'s 40%. If Phase 4-style search ever becomes `apply`-bound, the handler-side duplicates are the place to trim.
+- Bank placement and seizure record one `ContainersMoved` per container, since each container may go to a different lot.
+
+Notes for Phase 8 (interaction layer):
+- Turn the journal on with `state.journal = []`, or use `apply_events(state, move)` per move. Build views with `observe(state, seat)`; `view.events` is already filtered for that seat.
+- Round trip from events:
+  - Drags: `ContainersMoved` gives `(src, dst, bag)` with fine-grained zones (the lot price is in `key`). `ShipMoved` gives dock to dock. `Built` gives the track.
+  - Controls: `CashPaid`, `LoanChanged`, `StorageReserved` and the auction events are effects of a move, not gestures. Map them to controls, or ignore them.
+  - The `arrange` decomposition above is deterministic, so a spec's `build(draft)` can read the net change per district.
+  - A Sail with an anchor records `ShipMoved` and then the purchase or load transfers in the same move.
+  - Delivery bids are controls. Their cash events are private to the bidder.
+- `ZONE_KINDS[kind].accepts`, `role` and `room` are what `Draft.try_gesture` needs; `ledger.has_room` and `ledger.holds` work on a clone of `view.state`. The ledger functions can apply a draft's gestures to a preview clone directly: `transfer` and `arrange` work on any `GameState`.
+- `IN_HAND(actor)` is the source for Reshelve and PlaceInBank gestures. Its contents are `containers_in(state, in_hand(actor))` while the decision is pending.
+- `test_ledger.py` has `snapshot()` and `replay()`, which replay events on a zone snapshot. The round-trip test can reuse them.
+- When rerunning the equivalence check with the Phase 4 best parameters, pass `--params` to both `trace_games` runs; the files carry the agent mix, so heuristic, random and mixed sets can sit side by side.

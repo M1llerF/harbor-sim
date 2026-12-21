@@ -5,6 +5,7 @@ from ..decisions import (ChooseAction, ChooseBankPlacement, ChooseBid, ChooseDel
                          ChooseReshelving, ChooseRunoffBid, ChooseSeizure)
 from ..moves import (ACTIONS, FREE_MOVES, AcceptBid, Bid, BuyOut, Move, PlaceInBank, Reshelve,
                      Seize)
+from ..events import Event
 from ..state import GameState
 from . import actions, bank, delivery  # noqa: F401  (registers move handlers)
 from .dispatch import handle
@@ -24,6 +25,7 @@ ANSWERS = {
 
 
 def apply(state: GameState, move: Move) -> GameState:
+    """Plays the move, recording its events in `state.journal` if the journal is on."""
     decision = state.pending
     require(not state.game_over and decision is not None, "the game is over")
     require(isinstance(move, ANSWERS[type(decision)]),
@@ -48,4 +50,16 @@ def step(state: GameState, move: Move) -> GameState:
     return apply(state.clone(), move)
 
 
-__all__ = ["apply", "step", "IllegalMove", "Score", "final_scores", "winners"]
+def apply_events(state: GameState, move: Move) -> list[Event]:
+    """Like apply, but returns the move's events, whether or not the journal is on."""
+    journal = state.journal
+    state.journal = [] if journal is None else journal
+    start = len(state.journal)
+    try:
+        apply(state, move)
+        return state.journal[start:]
+    finally:
+        state.journal = journal
+
+
+__all__ = ["apply", "apply_events", "step", "IllegalMove", "Score", "final_scores", "winners"]

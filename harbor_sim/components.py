@@ -84,7 +84,3 @@ _CYCLE = (Color.WHITE, Color.GREEN, Color.RED, Color.BLUE, Color.YELLOW)
 SCORING_CARDS: tuple[tuple[Color, ...], ...] = tuple(
     _CYCLE[shift:] + _CYCLE[:shift] for shift in (0, 1, 3, 2, 4))
 SCORING_CARDS_VERIFIED = (True, True, True, False, False)
-
-LEFTOVER_VALUE_SHIP_OR_HOLDING = 3
-LEFTOVER_VALUE_HARBOR = 2
-LEFTOVER_VALUE_FACTORY = 0

@@ -9,6 +9,7 @@ from harbor_sim.engine.bank import pay_bank_cash
 from harbor_sim.moves import (CashBid, ContainerBid, EndTurn, RaiseBankBid, RepayLoan, Reshelve,
                               Seize, StartBankAuction, TakeLoan)
 from harbor_sim.state import Auction, LotKind
+from harbor_sim.zones import purse
 
 from .builders import G, R, W, Y, begin_turn, game, stock
 
@@ -21,8 +22,9 @@ def borrow(state, player, loans):
 def test_payments_start_at_lot_one_and_skip_auctioned_lots():
     s = game(4)
     s.bank.auctions.append(Auction(LotKind.CASH, 1, bidder=2))
-    pay_bank_cash(s, 3)
+    pay_bank_cash(s, purse(0), 3)
     assert s.bank.cash_lots == [1 + 2, 2, 3 + 1]
+    assert s.players[0].cash == 20 - 3
 
 
 def test_interest_example_page_17():

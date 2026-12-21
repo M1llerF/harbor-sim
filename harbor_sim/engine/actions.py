@@ -5,7 +5,9 @@ from collections import Counter
 from .. import components as C
 from ..moves import (BuildFactory, BuildWarehouse, EndTurn, FactoryPurchase, HarborPurchase,
                      LoadFromBank, Produce, Reprice, Sail)
-from ..state import GameState, Location, Player, total
+from ..state import GameState, Location, Player, Side, total
+from ..zones import SUPPLY, Piece, holding, lot, purse, ship
+from . import ledger
 from .delivery import start_delivery
 from .dispatch import handle
 from .errors import require
@@ -19,10 +21,8 @@ def _build_factory(move: BuildFactory, state: GameState, decision) -> None:
     require(cost is not None, "factory track is full")
     require(move.color not in board.factories, "already own a factory of that colour")
     require(state.supply.factories[move.color] > 0, "no factory of that colour left")
-    require(player.cash >= cost, "cannot afford the factory")
-    player.cash -= cost
-    state.supply.factories[move.color] -= 1
-    board.factories.append(move.color)
+    require(ledger.can_afford(state, purse(player.index), cost), "cannot afford the factory")
+    ledger.build(state, player.index, Piece.FACTORY, cost, move.color)
 
 
 @handle.register
@@ -31,10 +31,8 @@ def _build_warehouse(move: BuildWarehouse, state: GameState, decision) -> None:
     cost = player.board.next_warehouse_cost
     require(cost is not None, "warehouse track is full")
     require(state.supply.warehouses > 0, "no warehouses left")
-    require(player.cash >= cost, "cannot afford the warehouse")
-    player.cash -= cost
-    state.supply.warehouses -= 1
-    player.board.warehouses += 1
+    require(ledger.can_afford(state, purse(player.index), cost), "cannot afford the warehouse")
+    ledger.build(state, player.index, Piece.WAREHOUSE, cost)
 
 
 def producible_colors(state: GameState, player: Player) -> list[C.Color]:
@@ -57,7 +55,7 @@ def _produce(move: Produce, state: GameState, decision) -> None:
     stored, arranged = district.contents(), move.layout.counter()
     produced = arranged - stored
     require(not turn.produced, "already produced this turn")
-    require(player.cash >= C.UNION_WAGE, "cannot pay union wages")
+    require(ledger.can_afford(state, purse(player.index), C.UNION_WAGE), "cannot pay union wages")
     require(all(arranged[color] >= n for color, n in stored.items()), "layout must keep every stored container")
     require(move.layout.prices() <= set(district.prices), "layout uses a lot that does not exist")
     require(all(n == 1 and color in producible_colors(state, player) for color, n in produced.items()),
@@ -66,57 +64,52 @@ def _produce(move: Produce, state: GameState, decision) -> None:
     require(not (turn.called_bank and would_end_game(state, produced)),
             "cannot end the game on a turn you called the Bank")
 
-    player.cash -= C.UNION_WAGE
-    state.players[state.right_of(player.index)].cash += C.UNION_WAGE
-    state.supply.containers.subtract(produced)
-    district.arrange(move.layout)
+    ledger.pay(state, purse(player.index), purse(state.right_of(player.index)), C.UNION_WAGE)
+    ledger.arrange(state, player.index, Side.FACTORY, move.layout, [(SUPPLY, produced)])
     turn.produced = True
 
 
 @handle.register
 def _factory_purchase(move: FactoryPurchase, state: GameState, decision) -> None:
     buyer = state.players[decision.actor]
-    require(move.seller in state.opponents(buyer.index), "must buy from an opponent")
-    seller = state.players[move.seller]
-    source, harbor = seller.board.factory_district, buyer.board.harbor_district
+    require(ledger.is_opponent(state, buyer.index, move.seller), "must buy from an opponent")
+    source, harbor = state.players[move.seller].board.factory_district, buyer.board.harbor_district
+    cost = move.bought.cost()
     require(len(move.bought) > 0, "must buy at least one container")
     require(source.holds(move.bought), "those containers are not for sale")
-    require(buyer.cash >= move.bought.cost(), "cannot afford those containers")
-    require(len(move.bought) <= buyer.board.harbor_space, "not enough harbor storage")
+    require(ledger.can_afford(state, purse(buyer.index), cost), "cannot afford those containers")
+    require(ledger.has_room(state, lot(Side.HARBOR, buyer.index), len(move.bought)), "not enough harbor storage")
     require(harbor.is_arrangement(move.harbor, harbor.contents() + move.bought.counter()),
             "harbor layout must hold its containers plus those bought")
 
-    source.remove(move.bought)
-    buyer.cash -= move.bought.cost()
-    seller.cash += move.bought.cost()
-    harbor.arrange(move.harbor)
+    ledger.pay(state, purse(buyer.index), purse(move.seller), cost)
+    bought = [(lot(Side.FACTORY, move.seller, price), colors) for price, colors in move.bought.by_price().items()]
+    ledger.arrange(state, buyer.index, Side.HARBOR, move.harbor, bought)
 
 
 def _check_harbor_purchase(state: GameState, buyer: Player, owner: int, move: HarborPurchase) -> None:
-    require(owner in state.opponents(buyer.index), "must buy from an opponent's harbor")
+    require(ledger.is_opponent(state, buyer.index, owner), "must buy from an opponent's harbor")
     require(len(move.bought) > 0, "must buy at least one container")
     require(state.players[owner].board.harbor_district.holds(move.bought), "those containers are not for sale")
-    require(buyer.cash >= move.bought.cost(), "cannot afford those containers")
-    require(len(move.bought) <= buyer.ship.space, "not enough room on the ship")
+    require(ledger.can_afford(state, purse(buyer.index), move.bought.cost()), "cannot afford those containers")
+    require(ledger.has_room(state, ship(buyer.index), len(move.bought)), "not enough room on the ship")
 
 
 def _harbor_purchase(state: GameState, buyer: Player, owner: int, move: HarborPurchase) -> None:
-    state.players[owner].board.harbor_district.remove(move.bought)
-    buyer.cash -= move.bought.cost()
-    state.players[owner].cash += move.bought.cost()
-    buyer.ship.cargo.update(move.bought.counter())
+    for price, colors in move.bought.by_price().items():
+        ledger.transfer(state, lot(Side.HARBOR, owner, price), ship(buyer.index), colors)
+    ledger.pay(state, purse(buyer.index), purse(owner), move.bought.cost())
 
 
 def _check_load(state: GameState, player: Player, move: LoadFromBank) -> None:
-    holding = state.bank.holding[player.index]
     require(len(move.containers) > 0, "must load at least one container")
-    require(all(holding[color] >= n for color, n in move.containers.items), "those containers are not in your holding area")
-    require(len(move.containers) <= player.ship.space, "not enough room on the ship")
+    require(ledger.holds(state, holding(player.index), move.containers.counter()),
+            "those containers are not in your holding area")
+    require(ledger.has_room(state, ship(player.index), len(move.containers)), "not enough room on the ship")
 
 
 def _load(state: GameState, player: Player, move: LoadFromBank) -> None:
-    state.bank.holding[player.index].subtract(move.containers.counter())
-    player.ship.cargo.update(move.containers.counter())
+    ledger.transfer(state, holding(player.index), ship(player.index), move.containers.counter())
 
 
 @handle.register
@@ -141,10 +134,9 @@ ANCHORS = {Location.HARBOR: HarborPurchase, Location.BANK: LoadFromBank}
 @handle.register
 def _sail(move: Sail, state: GameState, decision) -> None:
     player = state.players[decision.actor]
-    ship = player.ship
-    if ship.location is not Location.OCEAN:
+    if player.ship.location is not Location.OCEAN:
         require(move == Sail(Location.OCEAN), "a docked ship can only sail to the ocean")
-        ship.location, ship.harbor_owner = Location.OCEAN, None
+        ledger.move_ship(state, player.index, Location.OCEAN)
         return
 
     require(move.to is not Location.OCEAN, "already in the ocean")
@@ -152,15 +144,15 @@ def _sail(move: Sail, state: GameState, decision) -> None:
     require(move.anchor is None or isinstance(move.anchor, ANCHORS.get(move.to, ())),
             "that anchor action is not available there")
     if move.to is Location.HARBOR:
-        require(move.owner in state.opponents(player.index), "can only sail to an opponent's harbor")
+        require(ledger.is_opponent(state, player.index, move.owner), "can only sail to an opponent's harbor")
         if move.anchor:
             _check_harbor_purchase(state, player, move.owner, move.anchor)
     elif move.to is Location.BANK and move.anchor:
         _check_load(state, player, move.anchor)
     elif move.to is Location.CONTAINER_ISLAND:
-        require(total(ship.cargo) > 0, "nothing to deliver")
+        require(total(player.ship.cargo) > 0, "nothing to deliver")
 
-    ship.location, ship.harbor_owner = move.to, move.owner
+    ledger.move_ship(state, player.index, move.to, move.owner)
     if isinstance(move.anchor, HarborPurchase):
         _harbor_purchase(state, player, move.owner, move.anchor)
     elif isinstance(move.anchor, LoadFromBank):
@@ -173,7 +165,7 @@ def _sail(move: Sail, state: GameState, decision) -> None:
 def _reprice(move: Reprice, state: GameState, decision) -> None:
     district = state.players[decision.actor].board.district(move.side)
     require(district.is_arrangement(move.layout, district.contents()), "layout must hold exactly the stored containers")
-    district.arrange(move.layout)
+    ledger.arrange(state, decision.actor, move.side, move.layout)
 
 
 @handle.register

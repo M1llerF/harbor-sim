@@ -1,14 +1,16 @@
 from __future__ import annotations
 
-from collections import Counter
-
 from .. import components as C
 from ..decisions import ChooseBid, ChooseDeliveryOutcome, ChooseRunoffBid
+from ..events import BidSealed, BidsRevealed
 from ..moves import AcceptBid, Bid, BuyOut
 from ..state import DeliveryAuction, GameState, Player
-from .bank import can_take_loans, pay_bank_cash, take_loans
+from ..zones import SUPPLY, delivery_bid, island, purse, ship
+from . import ledger
+from .bank import pay_bank_cash
 from .dispatch import handle
 from .errors import require
+from .ledger import can_take_loans
 
 
 def start_delivery(state: GameState, deliverer: int) -> None:
@@ -28,6 +30,8 @@ def _ask_next(state: GameState) -> None:
         ask = ChooseRunoffBid if auction.runoff else ChooseBid
         state.pending = ask(auction.waiting[0])
         return
+    revealed = tuple((bidder, bid.amount, bid.loans) for bidder, bid in auction.sealed.items())
+    ledger.record(state, BidsRevealed, revealed, auction.runoff)
     auction.sealed.clear()
     leaders = tuple(b for b in auction.candidates if auction.bids[b] == top_bid(auction))
     auction.candidates = leaders
@@ -41,18 +45,20 @@ def _ask_next(state: GameState) -> None:
 
 def _fund(state: GameState, player: Player, amount: int, loans: int) -> None:
     require(amount >= 0, "bid cannot be negative")
-    require(can_take_loans(state, player, loans), "those loans are not available")
+    require(can_take_loans(state, player.index, loans), "those loans are not available")
     require(amount <= player.cash + C.LOAN_AMOUNT * loans, "not enough cash")
 
 
 @handle.register
 def _bid(move: Bid, state: GameState, decision) -> None:
-    bidder = state.players[decision.actor]
-    _fund(state, bidder, move.amount, move.loans)
-    take_loans(state, bidder, move.loans)
-    bidder.cash -= move.amount
-    state.delivery.bids[bidder.index] += move.amount
-    state.delivery.sealed[bidder.index] = move
+    bidder = decision.actor
+    _fund(state, state.players[bidder], move.amount, move.loans)
+    sealed_from = ledger.journal_mark(state)
+    ledger.borrow(state, bidder, move.loans)
+    ledger.pay(state, purse(bidder), delivery_bid(bidder), move.amount)
+    ledger.seal_since(state, sealed_from, bidder)
+    ledger.record(state, BidSealed, bidder, state.delivery.runoff)
+    state.delivery.sealed[bidder] = move
     state.delivery.waiting.pop(0)
     _ask_next(state)
 
@@ -60,10 +66,8 @@ def _bid(move: Bid, state: GameState, decision) -> None:
 def _settle(state: GameState, recipient: int, refunded: list[int]) -> None:
     auction = state.delivery
     for bidder in refunded:
-        state.players[bidder].cash += auction.bids[bidder]
-    ship = state.players[auction.deliverer].ship
-    state.island[recipient] += ship.cargo
-    ship.cargo = Counter()
+        ledger.pay(state, delivery_bid(bidder), purse(bidder), auction.bids[bidder])
+    ledger.transfer_all(state, ship(auction.deliverer), island(recipient))
     state.delivery = None
     state.turn_state.ended = True
 
@@ -72,7 +76,10 @@ def _settle(state: GameState, recipient: int, refunded: list[int]) -> None:
 def _accept(move: AcceptBid, state: GameState, decision: ChooseDeliveryOutcome) -> None:
     require(move.winner in decision.candidates, "that player does not hold the highest bid")
     auction = state.delivery
-    state.players[auction.deliverer].cash += 2 * auction.bids[move.winner]
+    winning_bid = auction.bids[move.winner]
+    # The deliverer gets the winning bid and the same again from the Bank.
+    ledger.pay(state, delivery_bid(move.winner), purse(auction.deliverer), winning_bid)
+    ledger.pay(state, SUPPLY, purse(auction.deliverer), winning_bid)
     _settle(state, move.winner, [b for b in auction.bids if b != move.winner])
 
 
@@ -82,7 +89,6 @@ def _buy_out(move: BuyOut, state: GameState, decision: ChooseDeliveryOutcome) ->
     deliverer = state.players[auction.deliverer]
     price = top_bid(auction)
     _fund(state, deliverer, price, move.loans)
-    take_loans(state, deliverer, move.loans)
-    deliverer.cash -= price
-    pay_bank_cash(state, price)
+    ledger.borrow(state, deliverer.index, move.loans)
+    pay_bank_cash(state, purse(deliverer.index), price)
     _settle(state, deliverer.index, list(auction.bids))

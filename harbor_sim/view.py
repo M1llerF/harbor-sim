@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from . import components as C
 from .decisions import Decision
+from .events import Event
 from .state import GameState, Player
 
 HIDDEN_CARD: tuple[C.Color, ...] = ()
@@ -21,11 +22,14 @@ HIDDEN_CARD: tuple[C.Color, ...] = ()
 class PlayerView:
     """`state` is a private, redacted copy: opponents' cards are HIDDEN_CARD, and opponents'
     sealed bids are withdrawn, so they look as if they have not bid yet. Changing it changes
-    nothing in the real game. Use determinize() for a complete state to search on."""
+    nothing in the real game. Use determinize() for a complete state to search on.
+
+    `events` holds the journal's events this seat may see (empty when the journal is off)."""
 
     viewer: int
     state: GameState
     sealed_bidders: tuple[int, ...] = ()
+    events: tuple[Event, ...] = ()
 
     @property
     def me(self) -> Player:
@@ -48,7 +52,8 @@ def observe(state: GameState, player: int) -> PlayerView:
     for other in seen.players:
         if other.index != player:
             other.scoring_card = HIDDEN_CARD
-    return PlayerView(player, seen, _withdraw_sealed_bids(seen, player))
+    events = () if state.journal is None else tuple(e for e in state.journal if e.visible(player))
+    return PlayerView(player, seen, _withdraw_sealed_bids(seen, player), events)
 
 
 def _withdraw_sealed_bids(state: GameState, viewer: int) -> tuple[int, ...]:

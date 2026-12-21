@@ -24,6 +24,7 @@ from ..moves import (Bid, BuildFactory, CashBid, ContainerBid, EndTurn, FactoryP
                      Sail, StartBankAuction, TakeLoan)
 from ..state import District, GameState, Location, LotKind, Player, Side, total
 from ..view import PlayerView, determinize
+from ..zones import ZoneKind, leftover_value
 
 Counts = tuple[int, ...]
 
@@ -134,6 +135,10 @@ BOUNDS: dict[str, tuple[float, float]] = {
 
 assert set(BOUNDS) == set(HeuristicParams.names()) == {n for g in PARAM_GROUPS.values() for n in g}
 
+
+LEFTOVER_FACTORY = leftover_value(ZoneKind.FACTORY_LOT)
+LEFTOVER_HARBOR = leftover_value(ZoneKind.HARBOR_LOT)
+LEFTOVER_SHIP = leftover_value(ZoneKind.SHIP)
 
 # Taking a loan and repaying one in the same turn would only loop.
 _OPPOSITE_LOAN_MOVE = {TakeLoan: RepayLoan, RepayLoan: TakeLoan}
@@ -372,7 +377,7 @@ class HeuristicAgent:
     def _purchase_gain(self, late: float, move: FactoryPurchase) -> float:
         n = len(move.bought)
         return n * self._stock_unit(self.params.harbor_price, self.params.harbor_stock_share,
-                                    C.LEFTOVER_VALUE_HARBOR, late) - move.bought.cost()
+                                    LEFTOVER_HARBOR, late) - move.bought.cost()
 
     def _cargo_gain(self, world: GameState, late: float, move: Move) -> float:
         anchor = move.anchor if isinstance(move, Sail) else move
@@ -406,14 +411,14 @@ class HeuristicAgent:
         return late * share * price + (1 - late) * leftover
 
     def _holding_unit(self, late: float) -> float:
-        return late * self.params.bank_container_value + (1 - late) * C.LEFTOVER_VALUE_SHIP_OR_HOLDING
+        return late * self.params.bank_container_value + (1 - late) * LEFTOVER_SHIP
 
     def _stock_value(self, items: Iterable[tuple[int, Color, int]], side: Side, late: float) -> float:
         p = self.params
         if side is Side.FACTORY:
-            share, leftover = p.factory_stock_share, C.LEFTOVER_VALUE_FACTORY
+            share, leftover = p.factory_stock_share, LEFTOVER_FACTORY
         else:
-            share, leftover = p.harbor_stock_share, C.LEFTOVER_VALUE_HARBOR
+            share, leftover = p.harbor_stock_share, LEFTOVER_HARBOR
         return sum(n * self._stock_unit(price, share, leftover, late) for price, _, n in items)
 
     def _bid_stock_value(self, bid: ContainerBid, late: float) -> float:
@@ -441,7 +446,7 @@ class HeuristicAgent:
             worth = max(worth, self.proceeds(state, filled(cargo, space)) * n / C.SHIP_CAPACITY)
         p = self.params
         return (late * (p.ship_discount * worth - p.delivery_cost)
-                + (1 - late) * C.LEFTOVER_VALUE_SHIP_OR_HOLDING * n)
+                + (1 - late) * LEFTOVER_SHIP * n)
 
     def _ship_value(self, state: GameState, me: Player, late: float) -> float:
         p = self.params
@@ -496,8 +501,8 @@ class HeuristicAgent:
         cards = (self.card,) if seat == self.seat else self.rival_cards
         expected_island = sum(island_points(card, island) for card in cards) / len(cards)
         return (player.cash - C.LOAN_END_PENALTY * player.loans + expected_island
-                + C.LEFTOVER_VALUE_SHIP_OR_HOLDING * (total(player.ship.cargo) + total(state.bank.holding[seat]))
-                + C.LEFTOVER_VALUE_HARBOR * board.harbor_district.stored() + board.factory_district.stored())
+                + LEFTOVER_SHIP * (total(player.ship.cargo) + total(state.bank.holding[seat]))
+                + LEFTOVER_HARBOR * board.harbor_district.stored() + board.factory_district.stored())
 
     def value(self, state: GameState) -> float:
         """Own worth, less a share of the opponents' average, plus a reward for moving the game

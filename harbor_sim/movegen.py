@@ -16,8 +16,9 @@ from .containers import Bag, Lots, sub_bags
 from .decisions import (ChooseAction, ChooseBankPlacement, ChooseBid, ChooseDeliveryOutcome,
                         ChooseReshelving, ChooseRunoffBid, ChooseSeizure)
 from .engine.actions import production_size, producible_colors, would_end_game
-from .engine.bank import can_call_bank, can_repay, can_take_loans, placement_orders, seizure_options
+from .engine.bank import can_call_bank, placement_orders, seizure_options
 from .engine.delivery import top_bid
+from .engine.ledger import can_repay, can_take_loans
 from .moves import (AcceptBid, Bid, BuildFactory, BuildWarehouse, BuyOut, CashBid, ContainerBid,
                     EndTurn, FactoryPurchase, HarborPurchase, LoadFromBank, Move, PlaceInBank,
                     Produce, RaiseBankBid, Reprice, Reshelve, Sail, Seize, StartBankAuction,
@@ -129,9 +130,9 @@ def _(decision: ChooseAction, state: GameState, pricing: PricingPolicy) -> Itera
         yield from _ship_moves(state, player, pricing)
         yield from _reprices(player, pricing)
         yield from _bank_calls(state, player, pricing)
-        if can_take_loans(state, player):
+        if can_take_loans(state, player.index):
             yield TakeLoan()
-    if can_repay(player):
+    if can_repay(state, player.index):
         yield RepayLoan()
     yield EndTurn()
 
@@ -244,7 +245,7 @@ def _bank_calls(state: GameState, player: Player, pricing: PricingPolicy) -> Ite
 def _delivery_bids(state: GameState, player: Player, pricing: PricingPolicy) -> Iterator[Move]:
     for amount in pricing.delivery_bids(player.cash):
         yield Bid(amount)
-    if can_take_loans(state, player):
+    if can_take_loans(state, player.index):
         for amount in pricing.delivery_bids(player.cash + C.LOAN_AMOUNT):
             if amount > player.cash:
                 yield Bid(amount, loans=1)
@@ -267,7 +268,7 @@ def _(decision: ChooseDeliveryOutcome, state: GameState, pricing: PricingPolicy)
     deliverer = state.players[decision.actor]
     shortfall = top_bid(state.delivery) - deliverer.cash
     loans = max(0, -(-shortfall // C.LOAN_AMOUNT))
-    if can_take_loans(state, deliverer, loans):
+    if can_take_loans(state, deliverer.index, loans):
         yield BuyOut(loans)
 
 

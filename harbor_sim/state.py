@@ -9,9 +9,10 @@ from typing import TYPE_CHECKING, Mapping, Optional
 from . import components as C
 from .components import Color
 from .containers import Lots
-from .decisions import ChooseAction, ChooseBankPlacement, ChooseReshelving, Decision
+from .decisions import ChooseAction, Decision
 
 if TYPE_CHECKING:
+    from .events import Event
     from .moves import Bid
 
 
@@ -64,14 +65,11 @@ class District:
         return all(price in self.lots and self.lots[price][color] >= n
                    for price, color, n in lots.items)
 
-    def remove(self, lots: Lots) -> None:
-        for price, color, n in lots.items:
-            self.lots[price][color] -= n
-
     def is_arrangement(self, layout: Lots, contents: Counter) -> bool:
         return layout.prices() <= set(self.lots) and +layout.counter() == +contents
 
     def arrange(self, layout: Lots) -> None:
+        """Only the ledger calls this, after checking the layout holds the right containers."""
         self.lots = {price: Counter() for price in self.lots}
         for price, color, n in layout.items:
             self.lots[price][color] += n
@@ -91,6 +89,9 @@ class PlayerBoard:
 
     def district(self, side: Side) -> District:
         return self.factory_district if side is Side.FACTORY else self.harbor_district
+
+    def limit(self, side: Side) -> int:
+        return self.factory_limit if side is Side.FACTORY else self.harbor_limit
 
     @property
     def factory_limit(self) -> int:
@@ -270,6 +271,9 @@ class GameState:
     pending: Optional[Decision] = None
     delivery: Optional[DeliveryAuction] = None
     game_over: bool = False
+    # Events of every move while it is a list (see events.py); None, the default, records nothing.
+    # clone() never copies it, so searches on copies pay nothing.
+    journal: Optional[list[Event]] = field(default=None, repr=False, compare=False)
 
     @property
     def num_players(self) -> int:
@@ -308,24 +312,26 @@ class GameState:
         )
 
     def containers_everywhere(self) -> Counter:
-        result = Counter(self.supply.containers)
-        for p in self.players:
-            result += p.board.factory_district.contents()
-            result += p.board.harbor_district.contents()
-            result += p.ship.cargo
-        for counter in [*self.bank.container_lots, *self.bank.holding, *self.island]:
-            result += counter
-        for auction in self.bank.auctions:
-            result += auction.factory_bid + auction.harbor_bid
-        if isinstance(self.pending, (ChooseReshelving, ChooseBankPlacement)):
-            result += self.pending.in_hand
+        from .zones import container_zones  # zones.py builds on this module
+        result: Counter = Counter()
+        for _, contents in container_zones(self):
+            result.update(contents)
         return result
 
     def check_invariants(self) -> None:
+        from .zones import ZONE_KINDS, cash_in, containers_in, room_in, zones_of
         everywhere = self.containers_everywhere()
         for color in C.COLORS:
             assert everywhere[color] == self.container_total[color], (
                 f"{color.value}: {everywhere[color]} on the table, expected {self.container_total[color]}")
+        for zone in zones_of(self):
+            rules = ZONE_KINDS[zone.kind]
+            if rules.containers is not None:
+                assert all(n >= 0 for n in containers_in(self, zone).values()), f"{zone} holds a negative count"
+            if rules.cash is not None:
+                assert cash_in(self, zone) >= 0, f"{zone} has negative cash"
+            if rules.room is not None:
+                assert room_in(self, zone) >= 0, f"{zone} is over capacity"
         container_bid = self.bank.auction_on(LotKind.CASH)
         for p in self.players:
             b = p.board
@@ -335,16 +341,11 @@ class GameState:
             assert len(set(b.factories)) == len(b.factories)
             assert 1 <= len(b.factories) <= C.MAX_FACTORIES
             assert 1 <= b.warehouses <= C.MAX_WAREHOUSES
-            assert b.factory_district.used() <= b.factory_limit, f"P{p.index} factory overflow"
-            assert b.harbor_district.used() <= b.harbor_limit, f"P{p.index} harbor overflow"
-            assert total(p.ship.cargo) <= C.SHIP_CAPACITY
             assert 0 <= p.loans <= C.MAX_LOANS
-            assert p.cash >= 0
             if p.ship.location is Location.HARBOR:
                 assert p.ship.harbor_owner not in (None, p.index)
             else:
                 assert p.ship.harbor_owner is None
-        assert all(n >= 0 for n in self.supply.containers.values())
         assert all(n >= 0 for n in self.supply.factories.values())
         assert self.supply.warehouses >= 0
         assert self.supply.loan_cards + sum(p.loans for p in self.players) == C.LOAN_CARDS
