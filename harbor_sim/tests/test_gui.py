@@ -185,10 +185,12 @@ def test_score_table_text():
 
 
 @pytest.fixture
-def window():
+def window(capfd):
     tk = pytest.importorskip("tkinter")
     try:
-        root = tk.Tk()
+        # On Windows, Tk start-up intermittently fails while pytest redirects the std handles.
+        with capfd.disabled():
+            root = tk.Tk()
     except tk.TclError:
         pytest.skip("no display")
     from harbor_sim.gui.app import HarborApp
