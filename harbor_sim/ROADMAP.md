@@ -600,3 +600,128 @@ Notes for Phase 9:
   - `PURSE` and `DELIVERY_BID`: text overlays, not drop targets.
   - Hit-testing needs only the zone at a point; the draft decides what is allowed.
 - Sprites come from `sprite_key(token)`. `PIECE_KINDS[...].draggable` says which sprites respond to a press.
+
+## Handoff: Phase 9
+How to launch is unchanged: `python -m harbor_sim.gui` (setup dialog), or `python -m harbor_sim.gui --demo [--players N --seed S --delay MS] [--auto-close] [--postscript FILE]`. `HOW_TO_PLAY.md` now describes the photo table and drag-and-drop play.
+
+What was built (`harbor_sim/gui/`):
+- `tools/prepare_assets.py` (Pillow, build time only): `python -m harbor_sim.gui.tools.prepare_assets --zip "<path>/Container Game Photos.zip"`. The default zip path is the folder above `harbor_sim/`. It reads the nested zips (skipping `__MACOSX`), trims each photo to its alpha box, and writes every size the scene draws (`scene.asset_requests()`) at each display scale in `assets_index.SCALES` (0.6, 0.7, 0.8, 0.9, 1.05). Output: `assets/s<percent>/<asset>[-r]-<w>x<h>.png`, where w x h is the size in table units and `-r` marks a quarter turn. It wrote 445 PNGs, 15.1 MB.
+- `assets_index.py`: `ASSETS_DIR`, `SCALES`, `asset_file()` and `best_scale(fit)`. Nothing else in the GUI knows file names.
+- `scene.py`: pure data and geometry, with no tkinter.
+  - `SCENE[(ZoneKind, key)] -> Region(surface, rect, slots, scale, inner, rotate, stacked, label, layer)`.
+    - `surface` is the photo the rect is on: the owner's `BOARD`, the `OFFSHORE` or `CONTAINER_ISLAND` photo, the owner's `SHIP`, or the `TABLE`.
+    - `rect` is in 0..1 coordinates of that photo.
+    - The key is the zone's key (lot price, `Location`, Bank lot index, bid side), or the owner's `PlayerColor` for `ISLAND` and `BANK_HOLDING` (`KEYED_BY_OWNER_COLOR`). A row keyed `None` serves every key.
+    - A new location is one row.
+  - `SlotLayout(cols, fixed, gap).place(n, size, rect)` gives the snap positions:
+    - `fixed` cuts the rect into printed cells (the tracks, the supply);
+    - otherwise pieces are packed from the top and squeezed together, overlapping, so any count stays inside the rect.
+  - `TableScene(players, focus)` arranges a 1600 x 1000 table in "table units":
+    - the focus board (the human's, or seat 0 when spectating) is large at the bottom left;
+    - the other boards sit in the top row in turn order, with the open sea and the supply under them;
+    - the Off-Shore Bank island and Container Island are to the right of the large board, with their docks underneath;
+    - the Bank bid trays and the in-hand tray are under the large board.
+  - API:
+    - `layout(state, draft=None, sealed_bidders=()) -> list[Sprite]`;
+    - `zone_rects(state) -> [(zone, rect, layer)]`;
+    - `zones_at(x, y, state)` (topmost first; among equal layers the focus seat's zone comes first) and `zone_at(x, y, state)`;
+    - `region_of(zone, state)` and `asset_requests()`.
+  - `Sprite(x, y, w, h, layer, asset, rotate, token, zone, text, font, frame, style, carrier)` is one image, label or frame. `carrier` is the ship a cargo container rides on.
+  - Pieces come from `PIECE_KINDS` and `count_in`. Zones that share one rect (every player's `BANK_BID(p, side)` tray) share its slots. `draft.staged` is drawn in the bid trays.
+- `renderer.py`:
+  - `ImageBank` loads a scale's PNGs once each.
+  - `Renderer.fit(w, h)` picks the largest prepared scale that fits the canvas.
+  - `Renderer.draw(sprites, banner)` keeps the canvas items per sprite.
+  - Also: `draw_sprite`, `highlight(rects)`, `clear_highlight`, and `sprite_at(x, y)` (the topmost draggable piece).
+- `drag.py`: the one `DragController(renderer, host)`.
+  - Press: it hit-tests a sprite, takes `session.draft or session.begin_draft()`, highlights `draft.targets(token, src)` once, and lifts the piece with anything it carries. A ship lifts its cargo; a supply stack stays and one piece comes off it.
+  - Motion: the piece follows the pointer.
+  - Release: it takes the first zone under the pointer that is a target, else the topmost zone, and calls `session.gesture(token, src, dst)`. On ok, the table is redrawn from the preview, so the piece snaps into its slot. Otherwise the piece glides back and the reason is shown.
+- `animate.py`:
+  - `plan(events, before, after, skip) -> [Tween]` is pure. It matches `ContainersMoved`, `Built` and `ShipMoved` to sprites, and a ship carries its cargo sprites. `CashPaid` becomes a flying banknote.
+  - `Animator` plays tweens with `after()`, and also has `glide`, `finish` and `forget`.
+  - Bot moves animate within 80% of the bot delay (at most 600 ms); a delay of 0 is instant.
+  - After the human's Confirm, the pieces already dragged by hand are skipped (`skip` = the draft's (src, dst) pairs), and the side effects still animate.
+- `app.py`:
+  - The table canvas sits on the left and the side panel on the right.
+  - The side panel holds:
+    - the decision, seed, turn, loan cards and auction tokens;
+    - the bot delay and Pause;
+    - New game;
+    - the scoring card, drawn with container photos;
+    - "Your move": `matching_spec().name`, `cost` and the `option_text` of `compose()` or its reason, Confirm, Undo and Clear, and one widget per `draft.pending_controls()` row (BUTTON, CHOICE as a grid of option buttons, AMOUNT as a spinbox plus Set);
+    - the log.
+  - `main()` makes the process DPI-aware on Windows (`SetProcessDpiAwareness(1)`), so a 150% screen gets real pixels (1920x1080) instead of a blurred 1280x720.
+- `dialogs.py` keeps only `SetupDialog` (players, length, seat, bots including Evolved, seed) and `EndDialog`, which is now centred over the window.
+
+Deleted:
+- `gui/board.py` (`TablePainter`, `draw_card`, the colour tables);
+- `gui/layouts.py` (the editor helpers);
+- the seven `EditorDialog` subclasses with `PriceRows`/`PickRows`/`swatch` in `dialogs.py`;
+- the `gui/session.py` and `gui/describe.py` re-exports. Nothing imported them except `test_gui.py`, which now imports `interact`.
+
+How zones map to the photos:
+- On a board:
+  - lots: harbor lots $6 to $2 across the middle; factory lots $4 to $1 along the bottom, right of each lot's price label and machine;
+  - tracks: the factory track is the left column and the warehouse track the right column;
+  - `DOCK(HARBOR, owner)`: the quay band along the top edge, where ships lie horizontally in a 2x2 grid;
+  - overlays: `PURSE` is the name plate on the logo, and `DELIVERY_BID` sits under it.
+- `BANK_LOT` I to III are the three squares at the top of the Off-Shore island, and `BANK_CASH` are the three round $ markers at its foot.
+- `BANK_HOLDING(p)` is p's colour hexagon on the Off-Shore island, and `ISLAND(p)` is p's colour hexagon on Container Island. The brief said the offshore hexes hold the island containers; but Container Island has its own five player-colour hexes, and the Bank holding also needs a place per player. So deliveries go to Container Island and Bank winnings to the Off-Shore Bank. Swapping is two rows' `surface`.
+- `SHIP(p)`: the whole ship sprite is the drop target, and the cargo sits one container per bay of the hold, turned a quarter.
+- Docks:
+  - `DOCK(OCEAN)` is the "Open sea" strip;
+  - `DOCK(BANK)` and `DOCK(CONTAINER_ISLAND)` are strips under each island.
+  The photos' own docks (the notches at the island foot, the long pier) are too small for horizontal ship photos, and no rotated ship assets are made.
+- `SUPPLY`: 11 trays (containers and factories by colour, warehouses), each with its count. `IN_HAND`: a tray shown only while the zone exists.
+- `BANK_BID(p, FACTORY|HARBOR)`: two trays under the large board. `BANK_BID(p, None)` (a cash bid) is drawn as the line "Teal bids $5" beside its lot, together with the auction token.
+- Hidden information: everything is drawn from `session.display_state()` (the human's `PlayerView`) or the draft's preview, which is made from it.
+  - Sealed bidders get the bid-marker photo, from `session.sealed_bidders()`.
+  - A bid amount is shown only for a bidder who is no longer waiting. In a view, a sealed opponent bid is withdrawn and its bidder is put back in `waiting`. So the viewer sees only their own sealed bid and the revealed ones.
+
+Photo colour mapping: engine `BLUE` uses the `blue_gray` photos; player colours map to boards and ships by name. Unused photos: the white angled container, the two tiles, the $0/$2/$5/$20 bills and the scale reference JPEGs.
+
+Tests:
+- `tests/test_scene.py` (11 tests, headless except one):
+  - every `asset_requests()` entry exists at every scale with the right pixel size, and the folder is under 40 MB;
+  - every request loads as a `PhotoImage` through `ImageBank` (skipped without a display);
+  - every zone that `Draft(view).drop_zones()` returns, in sampled random games at 3, 4 and 5 players and for every seat as the human, has a region and a rect; all zone kinds except `DELIVERY_BID` are seen;
+  - layouts of sampled states draw only prepared assets, inside the table;
+  - the focus board is the largest and boards don't overlap;
+  - `SlotLayout` keeps pieces inside the rect (the centre only, when a printed cell is smaller than the piece);
+  - at the maximum counts the setup allows, every piece's centre is inside its zone's rect, and the whole piece is too wherever it fits. The test state is extended length, and every store is full: 8 in one factory lot, 5 in one harbor lot, 5 on the ship, every container of every colour on each island and in each holding, 4 factories, 5 warehouses, and every ship at the Bank;
+  - `zone_at(centre of each rect)` returns the zone itself, or a region drawn above it, or a tray it shares; lots and islands always return themselves;
+  - `SCENE` keys are unique;
+  - a sealed bid shows as a marker and never as an amount to another seat;
+  - tweens end on their sprites, and hand-made moves are skipped.
+- `tests/test_gui.py`:
+  - The session and describe tests from Phase 5 are kept, now importing `interact`. The custom-layout test builds `Lots` directly. The layout-helper and editor smoke tests were removed with their code.
+  - `test_scripted_drags_play_moves_through_the_engine` uses synthetic press, motion and release events on the real `DragController` of a real `HarborApp`. It runs these moves, each confirmed through the engine and checked in the log and state:
+    - a Produce (supply → own $3 factory lot);
+    - a refused drop (onto another player's lot), which returns with a reason;
+    - a factory purchase (an opponent's factory lot → own $4 harbor lot);
+    - a sail with an anchor (ship → player 1's harbor dock, then that harbor's lot → own ship);
+    - a delivery bid through the generated amount control.
+  - `test_window_plays_bots_with_animation` checks that 25 bot moves with animation raise no Tk errors and load no missing images.
+- Full suite: 227 passed in 90 s.
+
+Measured and checked:
+- `--demo --auto-close`:
+  - a 4-player game, seed 7: 100 turns, 261 moves, about 25 s, exit code 0;
+  - a 5-player game, seed 2, with `--postscript`: 72 turns, exit code 0, and the PostScript includes the photos.
+- The layout was checked on real screenshots at 1900x961 physical pixels (display scale 0.9): early, mid and end of 3-, 4- and 5-player games, and a human mid-drag (a container from the supply with the factory lots outlined; the ship with all docks outlined).
+
+Decisions:
+- Assets are pre-scaled per display scale, because `PhotoImage` only zooms by whole numbers. The window picks the largest prepared scale that fits, and scrolls when even 0.6 doesn't fit.
+- PNGs are read in Python and handed to Tk as base64 `data`. Under pytest's output capture, `PhotoImage(file=...)` sometimes failed with an empty `TclError`, apparently in Tcl's file channels.
+- Ships are always horizontal. A docked ship is drawn at the scale of the board or strip it lies on, so it changes size when it sails.
+- One piece moves per drag (`count=1`). Moving a stack means several drags.
+
+Known issues:
+- Region rectangles were measured by eye on the teal board. The purple and pink boards use simpler art with the same layout, and the pieces land inside their frames.
+- Some board photos have a strong shadow (teal, black), which is in the photos.
+- With 3 or 4 players, the top row leaves empty table on the right.
+- Opponents' boards are drawn at about half size, so containers there are about 20 px wide at scale 0.9. They are readable but small.
+- Several ships at one dock overlap their captions. Five ships at the Bank squeeze into three overlapping rows.
+- There is no keyboard alternative to dragging, and no hover tooltips.
+- Undo and Clear redraw the table without animation.

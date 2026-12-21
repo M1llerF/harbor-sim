@@ -1,4 +1,7 @@
-"""The main window: `python -m harbor_sim.gui [--demo] [--auto-close]`."""
+"""The main window: `python -m harbor_sim.gui [--demo] [--auto-close] [--postscript FILE]`.
+
+The table on the left is drawn from photos (scene.py, renderer.py); the human plays by
+dragging pieces (drag.py) and with the controls in the side panel, all through one Draft."""
 
 from __future__ import annotations
 
@@ -10,16 +13,23 @@ from tkinter import messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 from typing import Optional, Sequence
 
-from ..moves import ACTIONS, EndTurn, Move, RepayLoan, TakeLoan
-from ..decisions import ChooseAction, ChooseBid, ChooseReshelving, ChooseRunoffBid
-from . import describe
-from .board import BOARD_WIDTH, TablePainter, draw_card
-from .dialogs import EDITORS, EndDialog, SetupDialog
-from .session import GameConfig, GameSession, load_evolved_params
+from .. import components as C
+from ..interact import describe
+from ..interact.draft import ControlState, DraftError, Verdict
+from ..interact.session import GameConfig, GameSession, load_evolved_params
+from ..interact.specs import ControlKind
+from ..state import GameState, LotKind
+from ..zones import Piece
+from .animate import plan
+from .dialogs import EndDialog, SetupDialog
+from .drag import DragController
+from .renderer import Renderer
+from .scene import TABLE_SCALE, TableScene, piece_size
 
-ONE_CLICK_MOVES = (EndTurn, TakeLoan, RepayLoan)
 DEMO_DELAY_MS = 15
-SIDE_WIDTH = 440
+SIDE_WIDTH = 290
+MAX_ANIMATION_MS = 600
+HUMAN_ANIMATION_MS = 350
 
 
 class HarborApp:
@@ -31,8 +41,8 @@ class HarborApp:
         self.errors: list[str] = []
         self.session: Optional[GameSession] = None
         self.config: Optional[GameConfig] = None
-        self.human_moves: list[Move] = []
-        self.listed: list[Move] = []
+        self.scene: Optional[TableScene] = None
+        self.drawn_state: Optional[GameState] = None
         self.after_id: Optional[str] = None
         self.end_shown = False
         self.log_shown = 0
@@ -41,19 +51,18 @@ class HarborApp:
         self.paused = tk.BooleanVar(value=False)
         # Tk scales fonts with the screen DPI but not pixel sizes; `ui_zoom` scales the rest to match.
         self.ui_zoom = max(1.0, root.winfo_fpixels("1i") / 96)
-        self.table_zoom = self.ui_zoom
         root.title("Harbor Sim")
-        width = min(int(1400 * self.ui_zoom), root.winfo_screenwidth() - 40)
-        height = min(int(900 * self.ui_zoom), root.winfo_screenheight() - 130)
-        root.geometry(f"{width}x{height}+10+0")
+        width = min(int(1500 * self.ui_zoom), root.winfo_screenwidth() - 20)
+        height = min(int(950 * self.ui_zoom), root.winfo_screenheight() - int(80 * self.ui_zoom))
+        root.geometry(f"{width}x{height}+5+0")
         root.minsize(int(900 * self.ui_zoom), int(600 * self.ui_zoom))
         root.report_callback_exception = self.on_error
-        self._build(width)
+        self._build()
 
     def px(self, pixels: float) -> int:
         return int(pixels * self.ui_zoom)
 
-    def _build(self, width: int) -> None:
+    def _build(self) -> None:
         self._build_table(self.root).grid(row=0, column=0, sticky="nsew")
         side = self._build_side(self.root)
         side.grid(row=0, column=1, sticky="ns")
@@ -63,7 +72,7 @@ class HarborApp:
 
     def _build_table(self, master: tk.Misc) -> ttk.Frame:
         frame = ttk.Frame(master)
-        self.canvas = tk.Canvas(frame, background="#e9edf0", highlightthickness=0)
+        self.canvas = tk.Canvas(frame, background="#1c4268", highlightthickness=0)
         vertical = ttk.Scrollbar(frame, orient="vertical", command=self.canvas.yview)
         horizontal = ttk.Scrollbar(frame, orient="horizontal", command=self.canvas.xview)
         self.canvas.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
@@ -74,50 +83,51 @@ class HarborApp:
         frame.columnconfigure(0, weight=1)
         self.canvas.bind("<MouseWheel>", lambda e: self.canvas.yview_scroll(-e.delta // 120, "units"))
         self.canvas.bind("<Configure>", self._fit_table)
-        self.painter = TablePainter(self.canvas)
+        self.renderer = Renderer(self.canvas)
+        self.drag = DragController(self.renderer, self)
+        self.animator = self.drag.animator
         return frame
 
     def _build_side(self, master: tk.Misc) -> ttk.Frame:
         side = ttk.Frame(master, padding=6, width=self.px(SIDE_WIDTH))
-        self.status = ttk.Label(side, text="", font=("Segoe UI", 11, "bold"), wraplength=self.px(SIDE_WIDTH - 20))
+        wrap = self.px(SIDE_WIDTH - 20)
+        self.status = ttk.Label(side, text="", font=("Segoe UI", 11, "bold"), wraplength=wrap)
         self.status.pack(fill="x")
-        self.info = ttk.Label(side, text="", foreground="#555")
+        self.info = ttk.Label(side, text="", foreground="#555", wraplength=wrap)
         self.info.pack(fill="x")
 
-        controls = ttk.Frame(side)
-        controls.pack(fill="x", pady=4)
-        ttk.Label(controls, text="Bot delay").pack(side="left")
-        ttk.Scale(controls, from_=0, to=2000, variable=self.delay, length=self.px(140)).pack(side="left", padx=4)
-        self.delay_label = ttk.Label(controls, text="", width=7)
+        speed = ttk.Frame(side)
+        speed.pack(fill="x", pady=4)
+        ttk.Label(speed, text="Bot delay").pack(side="left")
+        ttk.Scale(speed, from_=0, to=2000, variable=self.delay, length=self.px(90)).pack(side="left", padx=4)
+        self.delay_label = ttk.Label(speed, text="", width=6)
         self.delay_label.pack(side="left")
         self.delay.trace_add("write", lambda *_: self._show_delay())
         self._show_delay()
-        self.pause_button = ttk.Button(controls, text="Pause", command=self.toggle_pause)
+        self.pause_button = ttk.Button(speed, text="Pause", command=self.toggle_pause, width=7)
         self.pause_button.pack(side="left", padx=2)
-        ttk.Button(controls, text="New game", command=self.new_game).pack(side="left", padx=2)
+        ttk.Button(side, text="New game...", command=self.new_game).pack(anchor="w")
 
-        self.card_frame = ttk.LabelFrame(side, text="Your scoring card (island values)", padding=4)
-        self.card_frame.pack(fill="x", pady=4)
-        self.card_canvas = tk.Canvas(self.card_frame, height=self.px(56), width=self.px(SIDE_WIDTH - 30), highlightthickness=0)
+        card = ttk.LabelFrame(side, text="Your scoring card (island values)", padding=4)
+        card.pack(fill="x", pady=4)
+        self.card_canvas = tk.Canvas(card, height=self.px(62), highlightthickness=0)
         self.card_canvas.pack(fill="x")
 
-        move_frame = ttk.LabelFrame(side, text="Your move", padding=4)
-        move_frame.pack(fill="x", pady=4)
-        self.group_frame = ttk.Frame(move_frame)
-        self.group_frame.pack(fill="x")
-        self.editor_frame = ttk.Frame(move_frame)
-        self.editor_frame.pack(fill="x", pady=(4, 0))
-        list_frame = ttk.Frame(move_frame)
-        list_frame.pack(fill="x", pady=4)
-        self.move_list = tk.Listbox(list_frame, height=5, activestyle="dotbox", font=("Segoe UI", 9))
-        list_scroll = ttk.Scrollbar(list_frame, orient="vertical", command=self.move_list.yview)
-        self.move_list.configure(yscrollcommand=list_scroll.set)
-        self.move_list.pack(side="left", fill="both", expand=True)
-        list_scroll.pack(side="right", fill="y")
-        self.move_list.bind("<Double-Button-1>", lambda _: self.play_selected())
-        ttk.Button(move_frame, text="Play selected move", command=self.play_selected).pack(anchor="w")
-        self.message = ttk.Label(move_frame, text="", foreground="#a00", wraplength=self.px(SIDE_WIDTH - 20))
-        self.message.pack(fill="x")
+        move = ttk.LabelFrame(side, text="Your move", padding=4)
+        move.pack(fill="x", pady=4)
+        self.summary = ttk.Label(move, text="", wraplength=wrap)
+        self.summary.pack(fill="x")
+        buttons = ttk.Frame(move)
+        buttons.pack(fill="x", pady=2)
+        self.draft_buttons = [ttk.Button(buttons, text=text, command=command)
+                              for text, command in (("Confirm", self.confirm), ("Undo", self.undo),
+                                                    ("Clear", self.clear))]
+        for button in self.draft_buttons:
+            button.pack(side="left", padx=1)
+        self.controls = ttk.Frame(move)
+        self.controls.pack(fill="x")
+        self.message_label = ttk.Label(move, text="", foreground="#a00", wraplength=wrap)
+        self.message_label.pack(fill="x")
 
         log_frame = ttk.LabelFrame(side, text="Game log", padding=4)
         log_frame.pack(fill="both", expand=True, pady=4)
@@ -128,19 +138,14 @@ class HarborApp:
         return side
 
     def _fit_table(self, event) -> None:
-        zoom = max(0.6, min(event.width / (BOARD_WIDTH + 24), 2 * self.ui_zoom))
-        if abs(zoom - self.table_zoom) > 0.02:
-            self.table_zoom = zoom
-            self._paint_table()
-
-    def _paint_table(self) -> None:
-        if self.session is not None:
-            session = self.session
-            self.painter.paint(session.display_state(), session.names, session.human, session.sealed_bidders(),
-                               zoom=self.table_zoom)
+        if self.renderer.fit(event.width, event.height):
+            self.redraw()
 
     def _show_delay(self) -> None:
         self.delay_label.configure(text=f"{self.delay.get() / 1000:.2f} s")
+
+    def message(self, text: str) -> None:
+        self.message_label.configure(text=text)
 
     def new_game(self) -> None:
         if self.session and not self.session.over:
@@ -155,102 +160,174 @@ class HarborApp:
         self._cancel_tick()
         self.config = config
         self.session = GameSession(config, evolved=self.evolved)
+        self.scene = TableScene(config.players, self.session.human)
         self.end_shown = False
         self.log_shown = 0
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
+        self.message("")
         self.refresh()
         self._schedule_tick()
 
-    def refresh(self) -> None:
+    def redraw(self, events=(), skip=(), animation_ms: int = 0) -> None:
+        """Draws the table: the draft's preview while the human is moving pieces, else what the human may see."""
         session = self.session
         if session is None:
             return
-        self._paint_table()
+        before = self.renderer.sprites
+        draft = session.draft
+        drawing_draft = draft is not None and bool(draft.gestures or draft.staged)
+        self.drawn_state = draft.preview if drawing_draft else session.display_state()
+        sprites = self.scene.layout(self.drawn_state, draft if drawing_draft else None, session.sealed_bidders())
+        self.animator.forget()
+        self.renderer.draw(sprites, banner=self._banner())
+        if events:
+            self.animator.play(plan(events, before, sprites, skip), animation_ms)
+
+    def _banner(self) -> str:
+        session = self.session
         prefix = "Your turn: " if session.human_to_move else ""
-        self.status.configure(text=prefix + session.status())
+        return prefix + session.status()
+
+    def refresh(self, events=(), skip=(), animation_ms: int = 0) -> None:
+        session = self.session
+        if session is None:
+            return
+        self.redraw(events, skip, animation_ms)
+        self.status.configure(text=self._banner())
+        supply = session.state.supply
         self.info.configure(text=f"Seed {session.config.seed}   turn {session.state.turn}   "
-                                 f"{session.moves_played} moves played"
+                                 f"{session.moves_played} moves   loan cards left {supply.loan_cards}   "
+                                 f"auction tokens left {session.state.bank.auction_tokens}"
                                  + ("   (spectating: every card is shown)" if session.spectating else ""))
         self._refresh_card()
-        self._refresh_moves()
+        self._refresh_move_panel()
         self._append_log()
 
     def _refresh_card(self) -> None:
+        canvas = self.card_canvas
+        canvas.delete("all")
         session = self.session
         if session.spectating:
-            self.card_canvas.delete("all")
-            self.card_canvas.create_text(6, 10, anchor="nw", text="Spectating: each card is drawn on its board.")
-        else:
-            draw_card(self.card_canvas, session.display_state().players[session.human].scoring_card, self.ui_zoom)
+            canvas.create_text(6, 10, anchor="nw", text="Spectating: no seat of your own.")
+            return
+        card = session.display_state().players[session.human].scoring_card
+        size = piece_size(Piece.CONTAINER, TABLE_SCALE)
+        step = self.px(SIDE_WIDTH - 24) // 5
+        for k, (color, value) in enumerate(describe.scoring_card_rows(card)):
+            x = step * k + step // 2
+            image = self.renderer.images.get(f"container-{color.value}", *size)
+            if image is not None:
+                canvas.create_image(x, self.px(12), image=image)
+            short = f"${C.TWO_VALUE_FULL}/{C.TWO_VALUE_PARTIAL}*" if len(value) > 3 else value
+            canvas.create_text(x, self.px(30), text=short, font=("Segoe UI", 9, "bold"))
+        canvas.create_text(4, self.px(40), anchor="nw", width=self.px(SIDE_WIDTH - 30), font=("Segoe UI", 7),
+                           text=f"* ${C.TWO_VALUE_FULL} with all 5 colours on your island, else "
+                                f"${C.TWO_VALUE_PARTIAL}. Your most common island colour scores nothing.")
 
-    def _refresh_moves(self) -> None:
-        for frame in (self.group_frame, self.editor_frame):
-            for child in frame.winfo_children():
-                child.destroy()
-        self.move_list.delete(0, "end")
-        self.listed = []
+    def _refresh_move_panel(self) -> None:
+        for child in self.controls.winfo_children():
+            child.destroy()
         session = self.session
-        self.human_moves = session.legal_moves_for_human()
-        if not self.human_moves:
-            waiting = "Game over." if session.over else ("Watching the bots." if session.spectating else "Waiting for the bots...")
-            ttk.Label(self.group_frame, text=waiting).grid(row=0, column=0, sticky="w")
+        if not session.human_to_move:
+            waiting = "Game over." if session.over else ("Watching the bots." if session.spectating
+                                                         else "Waiting for the bots...")
+            self.summary.configure(text=waiting)
+            for button in self.draft_buttons:
+                button.state(["disabled"])
             return
-        for k, (group, moves) in enumerate(describe.group_moves(self.human_moves).items()):
-            label = f"{group} ({len(moves)})" if len(moves) > 1 else group
-            ttk.Button(self.group_frame, text=label, command=lambda g=group: self.show_group(g)).grid(
-                row=k // 3, column=k % 3, sticky="ew", padx=1, pady=1)
-        for k, name in enumerate(self._editors()):
-            ttk.Button(self.editor_frame, text=name, command=lambda n=name: EDITORS[n](self)).grid(
-                row=k // 4, column=k % 4, sticky="ew", padx=1, pady=1)
-        groups = describe.group_moves(self.human_moves)
-        if len(groups) == 1:
-            self.show_group(next(iter(groups)))
+        for button in self.draft_buttons:
+            button.state(["!disabled"])
+        draft = session.draft or session.begin_draft()
+        self.summary.configure(text=self._draft_summary(draft))
+        for row, control in enumerate(draft.pending_controls()):
+            self._control_widget(control).grid(row=row, column=0, sticky="w", pady=1)
 
-    def _editors(self) -> list[str]:
-        """Which lot editors fit the human's pending decision."""
-        pending = self.session.state.pending
-        if isinstance(pending, (ChooseBid, ChooseRunoffBid)):
-            return ["Delivery bid..."]
-        if isinstance(pending, ChooseReshelving):
-            return ["Reshelve..."]
-        if isinstance(pending, ChooseAction) and any(isinstance(m, ACTIONS) for m in self.human_moves):
-            names = ["Reprice...", "Buy from factory...", "Buy from harbor...", "Bank bid..."]
-            if any(describe.move_group(m) == "Produce" for m in self.human_moves):
-                names.insert(0, "Produce...")
-            return names
-        return []
+    def _draft_summary(self, draft) -> str:
+        if not draft.gestures and not draft.values:
+            return "Drag a piece on the table, or use a control below."
+        spec = draft.matching_spec()
+        lines = [f"{spec.name if spec else 'Not a whole move yet'}   cost ${draft.cost}"]
+        try:
+            lines.append(describe.option_text(draft.compose(), self.session.display_state(),
+                                              self.session.human, self.session.names))
+        except DraftError as error:
+            lines.append(str(error))
+        return "\n".join(lines)
 
-    def show_group(self, group: str) -> None:
-        moves = describe.group_moves(self.human_moves).get(group, [])
-        if len(moves) == 1 and isinstance(moves[0], ONE_CLICK_MOVES):
-            self.submit_human(moves[0])
+    def _control_widget(self, control: ControlState) -> ttk.Frame:
+        frame = ttk.Frame(self.controls)
+        frame.control = control.name
+        if control.kind is ControlKind.AMOUNT:
+            low, high = control.bounds
+            ttk.Label(frame, text=control.label).pack(side="left")
+            frame.value = tk.StringVar(value=str(control.value if control.value is not None else low))
+            ttk.Spinbox(frame, from_=low, to=high, textvariable=frame.value, width=5).pack(side="left", padx=3)
+            frame.button = ttk.Button(frame, text="Set", width=4,
+                                      command=lambda: self.use_control(control.name, _as_int(frame.value.get())))
+            frame.button.pack(side="left")
+        elif control.kind is ControlKind.BUTTON and len(control.options) == 1:
+            frame.button = ttk.Button(frame, text=control.label, command=lambda: self.use_control(control.name))
+            frame.button.pack(side="left")
+        else:
+            ttk.Label(frame, text=control.label).grid(row=0, column=0, columnspan=3, sticky="w")
+            for k, option in enumerate(control.options):
+                ttk.Button(frame, text=self._option_text(control.name, option),
+                           command=lambda o=option: self.use_control(control.name, o)).grid(
+                    row=1 + k // 3, column=k % 3, sticky="ew", padx=1)
+        return frame
+
+    def _option_text(self, name: str, value) -> str:
+        if name == "accept":
+            return self.session.names[value]
+        if name == "bank_lot":
+            kind, lot = value
+            return f"{'cash' if kind is LotKind.CASH else 'container'} lot {describe.ROMAN[lot]}"
+        if name == "buy_out":
+            return f"with {value} loan{'s' if value != 1 else ''}"
+        return str(value)
+
+    def use_control(self, name: str, value=None) -> Verdict:
+        played = self.session.moves_played
+        verdict = self.session.control(name, value)
+        self._after_human(verdict, played)
+        return verdict
+
+    def confirm(self) -> Verdict:
+        if self.session is None:
+            return Verdict(False, "no game")
+        draft = self.session.draft
+        skip = {(g.src, g.dst) for g in draft.gestures} if draft else set()
+        played = self.session.moves_played
+        verdict = self.session.confirm()
+        self._after_human(verdict, played, skip)
+        return verdict
+
+    def _after_human(self, verdict: Verdict, played: int, skip=frozenset()) -> None:
+        if not verdict:
+            self.message(verdict.reason[:1].upper() + verdict.reason[1:])
+            self._refresh_move_panel()
             return
-        self.listed = moves
-        self.move_list.delete(0, "end")
-        for move in moves:
-            self.move_list.insert("end", self.session.option_text(move))
-        if moves:
-            self.move_list.selection_set(0)
+        self.message("")
+        if self.session.moves_played > played:
+            ms = HUMAN_ANIMATION_MS if self.delay.get() > 0 else 0
+            self.refresh(self.session.last_events, skip, ms)
+            self._schedule_tick()
+        else:
+            self.refresh()
 
-    def play_selected(self) -> None:
-        chosen = self.move_list.curselection()
-        if not chosen or chosen[0] >= len(self.listed):
-            self.message.configure(text="Pick a move from the list first.")
-            return
-        self.submit_human(self.listed[chosen[0]])
+    def undo(self) -> None:
+        if self.session and self.session.draft:
+            self.session.draft.undo()
+            self.message("")
+            self.refresh()
 
-    def submit_human(self, move: Move) -> Optional[str]:
-        """Plays the human's move through the engine; returns the reason if it is illegal."""
-        reason = self.session.try_play(move)
-        if reason:
-            self.message.configure(text=f"Not legal: {reason}")
-            return reason
-        self.message.configure(text="")
-        self.refresh()
-        self._schedule_tick()
-        return None
+    def clear(self) -> None:
+        if self.session and self.session.draft:
+            self.session.draft.clear()
+            self.message("")
+            self.refresh()
 
     def _append_log(self) -> None:
         lines = self.session.log[self.log_shown:]
@@ -294,7 +371,8 @@ class HarborApp:
         if self.paused.get() or session.human_to_move:
             return
         session.bot_step()
-        self.refresh()
+        delay = self.delay.get()
+        self.refresh(session.last_events, animation_ms=min(MAX_ANIMATION_MS, int(delay * 0.8)))
         self._schedule_tick()
 
     def _finish(self) -> None:
@@ -316,6 +394,8 @@ class HarborApp:
         lines = [f"game {'finished' if session.finished else 'stalled'} after {session.state.turn} turns, "
                  f"{session.moves_played} moves; winners: {[session.names[w] for w in session.winners()]}"]
         lines += ["  " + "  ".join(row) for row in rows]
+        if self.renderer.images.missing:
+            lines.append(f"missing images: {sorted(self.renderer.images.missing)}")
         return "\n".join(lines)
 
     def on_error(self, kind, value, trace) -> None:
@@ -326,6 +406,13 @@ class HarborApp:
             self.root.destroy()
         else:
             messagebox.showerror("Harbor Sim error", str(value), parent=self.root)
+
+
+def _as_int(text: str):
+    try:
+        return int(text)
+    except ValueError:
+        return text
 
 
 def parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
@@ -339,8 +426,18 @@ def parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def use_screen_pixels() -> None:
+    """On Windows, draw at the screen's real resolution instead of being scaled up and blurred."""
+    try:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except (AttributeError, OSError):
+        pass
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
+    use_screen_pixels()
     root = tk.Tk()
     delay = args.delay if args.delay is not None else (DEMO_DELAY_MS if args.demo else 600)
     app = HarborApp(root, delay_ms=delay, auto_close=args.auto_close, postscript=args.postscript)

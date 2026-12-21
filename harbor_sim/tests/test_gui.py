@@ -1,8 +1,10 @@
-"""Headless tests for the GUI's model and text helpers, plus a window smoke test when a display exists."""
+"""Tests of the game session and text behind the window, plus scripted drag-and-drop through the
+real window's DragController when a display exists."""
 
 import json
 import random
 from collections import Counter
+from types import SimpleNamespace
 
 import pytest
 
@@ -10,15 +12,16 @@ from harbor_sim import moves as M
 from harbor_sim.agents import HeuristicParams, RandomAgent
 from harbor_sim.components import Color
 from harbor_sim.containers import Lots
-from harbor_sim.decisions import ChooseAction
 from harbor_sim.engine import IllegalMove
-from harbor_sim.gui import describe
-from harbor_sim.gui.layouts import (initial_prices, lot_entries, lots_from_picks, lots_from_prices,
-                                    production_choices)
-from harbor_sim.gui.session import GameConfig, GameSession, load_evolved_params
-from harbor_sim.moves import (Bid, BuildFactory, EndTurn, FactoryPurchase, Produce, Reprice)
-from harbor_sim.state import Side, setup_game
+from harbor_sim.interact import describe
+from harbor_sim.interact.pieces import container, ship_token
+from harbor_sim.interact.session import GameConfig, GameSession, load_evolved_params
+from harbor_sim.moves import Bid, BuildFactory, EndTurn, FactoryPurchase, HarborPurchase, Produce, Reprice, Sail
+from harbor_sim.state import Location, Side, setup_game
 from harbor_sim.view import HIDDEN_CARD, observe
+from harbor_sim.zones import SUPPLY, dock, lot, ship
+
+from .builders import delivering_game, game, stock
 
 W, G, R, B, Y = Color.WHITE, Color.GREEN, Color.RED, Color.BLUE, Color.YELLOW
 ALL_MOVE_TYPES = {getattr(M, name) for name in ("BuildFactory", "BuildWarehouse", "Produce", "FactoryPurchase",
@@ -98,33 +101,17 @@ def test_human_moves_go_through_the_engine():
 def test_custom_layouts_are_judged_by_apply():
     session = human_session(seed=2)
     me = session.state.players[session.human]
-    stored = me.board.factory_district.contents()
-    choices = production_choices(session.legal_moves_for_human(), stored)
-    assert choices
-    contents = stored + choices[0]
-    split = [(color, 1 if k % 2 else 4) for k, (color, _) in enumerate(initial_prices(contents, None, 2))]
-    assert session.try_play(Produce(lots_from_prices(split))) is None
+    color = me.board.factories[0]
+    split = Lots.of({1: Counter({color: 1}), 4: Counter({color: 1})})
+    assert session.try_play(Produce(split)) is None
     assert me is not session.state.players[session.human]
-    district = session.state.players[session.human].board.factory_district
-    assert district.layout() == lots_from_prices(split)
+    assert session.state.players[session.human].board.factory_district.layout() == split
 
-    reason = session.try_play(Reprice(Side.FACTORY, lots_from_prices([(W, 3)] * 9)))
+    reason = session.try_play(Reprice(Side.FACTORY, Lots.of({3: Counter({W: 9})})))
     assert reason == "layout must hold exactly the stored containers"
     seller = session.state.opponents(session.human)[0]
-    reason = session.try_play(FactoryPurchase(seller, lots_from_picks({(1, W): 5}), Lots()))
+    reason = session.try_play(FactoryPurchase(seller, Lots.of({1: Counter({W: 5})}), Lots()))
     assert reason == "those containers are not for sale"
-
-
-def test_layout_helpers():
-    current = Lots.of({1: Counter({R: 1}), 3: Counter({R: 1, B: 1})})
-    contents = Counter({R: 3, B: 1, G: 1})
-    assert initial_prices(contents, current, 2) == [(G, 2), (R, 1), (R, 3), (R, 2), (B, 3)]
-    assert lots_from_prices([(R, 1), (R, 1), (B, 4)]) == Lots.of({1: Counter({R: 2}), 4: Counter({B: 1})})
-    assert lots_from_picks({(2, R): 2, (3, B): 0}) == Lots.of({2: Counter({R: 2})})
-    assert lot_entries({1: Counter({B: 2, W: 1}), 2: Counter()}) == [(1, W, 1), (1, B, 2)]
-    produce = [Produce(Lots.of({2: Counter({R: 1, B: 1})})), Produce(Lots.of({1: Counter({R: 1}), 2: Counter({B: 1})})),
-               EndTurn()]
-    assert production_choices(produce, Counter({R: 1})) == [Counter({B: 1})]
 
 
 def play_human_randomly(session, rng):
@@ -189,38 +176,132 @@ def test_decision_descriptions_name_the_actor():
     assert session.status() == "Game over." or session.stalled
 
 
-def test_window_smoke():
-    tk = pytest.importorskip("tkinter")
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("no display")
-    from harbor_sim.gui.app import HarborApp
-    from harbor_sim.gui.dialogs import EDITORS
-    try:
-        app = HarborApp(root, delay_ms=0)
-        app.start(human_session(players=3, seed=5).config)
-        root.update()
-        assert app.session.human_to_move and isinstance(app.session.state.pending, ChooseAction)
-        for name in app._editors():
-            EDITORS[name](app).destroy()
-        for group in describe.group_moves(app.human_moves):
-            if group not in ("End turn", "Take loan", "Repay loan"):
-                app.show_group(group)
-        app.submit_human(EndTurn())
-        for _ in range(40):
-            if app.session.human_to_move or app.session.over:
-                break
-            app._tick()
-        root.update()
-        assert not app.errors
-    finally:
-        root.destroy()
-
-
 def test_score_table_text():
     from harbor_sim.engine.scoring import Score
     rows = describe.score_rows([Score(0, cash=3, island=10, leftovers=2, loans=22, factory_containers=1)], ["Teal"])
     assert rows == [("Teal", "$3", "$10", "$2", "-$22", "-$7", "1")]
     card = (W, G, R, B, Y)
     assert describe.card_summary(card) == "white $10, green $10/5, red $6, blue $4, yellow $2"
+
+
+@pytest.fixture
+def window():
+    tk = pytest.importorskip("tkinter")
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    from harbor_sim.gui.app import HarborApp
+    app = HarborApp(root, delay_ms=0)
+    root.update()
+    yield app
+    root.destroy()
+
+
+def seat_session(app, state, human):
+    """Puts a crafted state in front of the window, with `human` as the human seat."""
+    players = state.num_players
+    app.start(GameConfig(players=players, human_seat=human, bots=["random"] * players, seed=0))
+    app._cancel_tick()
+    app.session.state = state
+    app.session.draft = None
+    app.refresh()
+    app.root.update()
+
+
+class Pointer:
+    """Synthetic mouse events, in table units, through the window's DragController handlers."""
+
+    def __init__(self, app):
+        self.app = app
+
+    def event(self, x, y):
+        scale = self.app.renderer.scale
+        return SimpleNamespace(x=x * scale, y=y * scale)
+
+    def drag(self, start, end, steps=4):
+        controller = self.app.drag
+        controller.press(self.event(*start))
+        assert controller.drag is not None, "nothing was picked up"
+        targets = controller.drag.targets
+        for k in range(1, steps + 1):
+            controller.motion(self.event(start[0] + (end[0] - start[0]) * k / steps,
+                                         start[1] + (end[1] - start[1]) * k / steps))
+        verdict = controller.release(self.event(*end))
+        self.app.root.update()
+        return verdict, targets
+
+    def sprite(self, zone, token):
+        return next((s.x, s.y) for s in self.app.renderer.sprites if s.zone == zone and s.token == token)
+
+    def region(self, zone):
+        return next(r.center for z, r, _ in self.app.scene.zone_rects(self.app.drawn_state) if z == zone)
+
+
+def test_scripted_drags_play_moves_through_the_engine(window):
+    app, pointer = window, Pointer(window)
+    names = lambda: app.session.names  # noqa: E731
+
+    # Produce: a container of my factory's colour from the supply onto my $3 factory lot.
+    seat_session(app, game(3, first=0), human=0)
+    color = app.session.state.players[0].board.factories[0]
+    verdict, targets = pointer.drag(pointer.sprite(SUPPLY, container(color)), pointer.region(lot(Side.FACTORY, 0, 3)))
+    assert verdict and lot(Side.FACTORY, 0, 3) in targets
+    assert any(s.zone == lot(Side.FACTORY, 0, 3) for s in app.renderer.sprites)  # drawn from the preview
+    assert app.confirm()
+    assert app.session.log[-1].startswith(f"{names()[0]} produces")
+
+    # A refused drop slides back with the reason: nothing goes onto another player's lot.
+    seller = 1
+    seller_lot = lot(Side.FACTORY, seller, 2)
+    seller_color = app.session.state.players[seller].board.factories[0]
+    verdict, _ = pointer.drag(pointer.sprite(seller_lot, container(seller_color)),
+                              pointer.region(lot(Side.FACTORY, 2, 1)))
+    assert not verdict and app.message_label.cget("text")
+    assert app.session.draft.gestures == []
+
+    # Factory purchase: the seller's container onto my $4 harbor lot, then Confirm.
+    verdict, targets = pointer.drag(pointer.sprite(seller_lot, container(seller_color)),
+                                    pointer.region(lot(Side.HARBOR, 0, 4)))
+    assert verdict and lot(Side.HARBOR, 0, 4) in targets, app.message_label.cget("text")
+    assert app.confirm()
+    assert any(line.startswith(f"{names()[0]} buys") for line in app.session.log[-4:])
+    assert app.session.state.players[0].board.harbor_district.lots[4][seller_color] == 1
+
+    # Sail with an anchor: my ship to player 1's harbor, then buy from it straight onto my ship.
+    state = game(3, first=0)
+    stock(state, state.players[1].board.harbor_district.lots[3], W)
+    seat_session(app, state, human=0)
+    verdict, targets = pointer.drag(pointer.sprite(dock(Location.OCEAN), ship_token(0)),
+                                    pointer.region(dock(Location.HARBOR, 1)))
+    assert verdict and dock(Location.HARBOR, 1) in targets
+    verdict, _ = pointer.drag(pointer.sprite(lot(Side.HARBOR, 1, 3), container(W)), pointer.region(ship(0)))
+    assert verdict, app.message_label.cget("text")
+    before = app.session.state
+    assert app.confirm()
+    sail = Sail(Location.HARBOR, 1, HarborPurchase(Lots.of({3: Counter({W: 1})})))
+    assert describe.describe_move(sail, before, 0, names()) in app.session.log
+    assert app.session.state.players[0].ship.cargo[W] == 1
+
+    # A sealed delivery bid through the generated amount control, then Confirm.
+    seat_session(app, delivering_game(), human=1)
+    bid = next(frame for frame in app.controls.winfo_children() if frame.control == "bid")
+    bid.value.set("3")
+    bid.button.invoke()
+    assert app.session.draft.values == {"bid": 3}
+    assert app.confirm()
+    assert describe.describe_move(Bid(3), delivering_game(), 1, names()) in app.session.log
+    assert not app.errors and not app.renderer.images.missing
+
+
+def test_window_plays_bots_with_animation(window):
+    app = window
+    app.delay.set(30)
+    app.start(GameConfig(players=3, human_seat=None, bots=["heuristic"] * 3, seed=5))
+    app._cancel_tick()
+    for _ in range(25):
+        app._tick()
+        app._cancel_tick()
+        app.root.update()
+    assert app.session.moves_played == 25
+    assert not app.errors and not app.renderer.images.missing

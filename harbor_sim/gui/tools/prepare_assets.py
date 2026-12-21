@@ -1,0 +1,111 @@
+"""Rebuilds gui/assets/ from the component photos (build time only; needs Pillow).
+
+    python -m harbor_sim.gui.tools.prepare_assets [--zip "Container Game Photos.zip"]
+
+The zip holds one zip per kind of piece. Each photo is trimmed to its visible pixels and
+written at every size the scene draws it (scene.asset_requests()), once per display scale in
+SCALES, because tkinter's PhotoImage can only scale by whole numbers at runtime. Output:
+assets/s<percent>/<asset>[-r]-<w>x<h>.png, where w x h is the size in table units."""
+
+from __future__ import annotations
+
+import argparse
+import io
+import shutil
+import zipfile
+from pathlib import Path
+
+from PIL import Image
+
+from ...components import COLORS, PLAYER_COLORS
+from ..assets_index import ASSETS_DIR, SCALES, asset_file
+from ..scene import PHOTO_COLORS, asset_requests
+
+DEFAULT_ZIP = Path(__file__).resolve().parents[3] / "Container Game Photos.zip"
+
+
+def sources() -> dict[str, str]:
+    """Asset name -> photo file name in the zip."""
+    names = {
+        "offshore-island": "offshore_island_photo.png",
+        "container-island": "container_island_photo.png",
+        "warehouse": "warehouse_photo.png",
+        "bid-marker": "bid_origin_marker_photo.png",
+        "auction-token": "bidding_token_photo.png",
+        "bill-01": "denomination_01_photo.png",
+        "bill-10": "denomination_10_photo.png",
+    }
+    for color in PLAYER_COLORS:
+        names[f"board-{color.value}"] = f"{color.value}_board_photo.png"
+        names[f"ship-{color.value}"] = f"ship_{color.value}_photo.png"
+    for color in COLORS:
+        names[f"container-{color.value}"] = f"container_{PHOTO_COLORS[color]}_photo.png"
+        names[f"factory-{color.value}"] = f"factory_{PHOTO_COLORS[color]}_photo.png"
+    return names
+
+
+def read_photos(zip_path: Path) -> dict[str, bytes]:
+    """Every PNG in the zip and in the zips inside it, by file name (macOS metadata skipped)."""
+    photos: dict[str, bytes] = {}
+
+    def walk(archive: zipfile.ZipFile) -> None:
+        for name in archive.namelist():
+            if "__MACOSX" in name or name.endswith("/"):
+                continue
+            data = archive.read(name)
+            if name.lower().endswith(".zip"):
+                walk(zipfile.ZipFile(io.BytesIO(data)))
+            elif name.lower().endswith(".png"):
+                photos[Path(name).name] = data
+
+    with zipfile.ZipFile(zip_path) as archive:
+        walk(archive)
+    return photos
+
+
+def trimmed(data: bytes) -> Image.Image:
+    image = Image.open(io.BytesIO(data)).convert("RGBA")
+    return image.crop(image.getchannel("A").getbbox())
+
+
+def fitted(image: Image.Image, width: int, height: int) -> Image.Image:
+    """The image scaled to fit inside width x height, keeping its proportions."""
+    ratio = min(width / image.width, height / image.height)
+    size = (max(1, round(image.width * ratio)), max(1, round(image.height * ratio)))
+    return image.resize(size, Image.Resampling.LANCZOS)
+
+
+def build(zip_path: Path, out: Path = ASSETS_DIR) -> int:
+    photos = read_photos(zip_path)
+    names = sources()
+    missing = sorted({names[a] for a, *_ in asset_requests() if names.get(a) not in photos})
+    if missing:
+        raise SystemExit(f"not in {zip_path.name}: {', '.join(missing)}")
+    if out.exists():
+        shutil.rmtree(out)
+    cache: dict[str, Image.Image] = {}
+    written = 0
+    for asset, w, h, rotate in sorted(asset_requests()):
+        source = cache.setdefault(asset, trimmed(photos[names[asset]]))
+        if rotate:
+            source = source.rotate(90, expand=True)
+        for scale in SCALES:
+            path = asset_file(out, scale, asset, w, h, rotate)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fitted(source, max(1, round(w * scale)), max(1, round(h * scale))).save(path, optimize=True)
+            written += 1
+    return written
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--zip", type=Path, default=DEFAULT_ZIP, help="the component photo zip")
+    parser.add_argument("--out", type=Path, default=ASSETS_DIR)
+    args = parser.parse_args()
+    count = build(args.zip, args.out)
+    size = sum(p.stat().st_size for p in args.out.rglob("*.png"))
+    print(f"wrote {count} images to {args.out} ({size / 2**20:.1f} MB)")
+
+
+if __name__ == "__main__":
+    main()

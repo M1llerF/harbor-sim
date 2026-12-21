@@ -21,45 +21,60 @@ In the setup dialog you pick:
 Who goes first is drawn at random.
 
 ## The window
-**Table (left).** Scroll it with the mouse wheel. It shows:
-- **Offshore Bank**: three container lots and three cash lots. A lot with an auction on it has a border in the leading player's colour and a "... leads" line. The box also shows how many auction tokens are left.
-- **Supply**: containers and factories left in each colour, warehouses, loan cards, and how many colours are used up. The game ends when 2 colours are used up.
-- **Delivery line**: shown while a cargo is being auctioned. It lists the bids revealed so far and who has handed in a sealed bid.
-- **One board per player**:
-  - name, cash and loans;
-  - factories (coloured blocks with a chimney), the next factory's cost, and stock used / capacity;
-  - the factory store: lots priced $1 to $4, with the containers for sale on each;
-  - warehouses, and the harbor store: lots priced $2 to $6;
-  - the ship (a hull in the player's colour), its cargo and where it is;
-  - the containers on that player's island and in its Bank holding area.
+**The table (left)** is drawn from photos of the real components. It scales to the window; if the window is small, scroll it (mouse wheel for up and down).
+- **Your board** is the large one at the bottom left; opponents' boards are in the top row, in turn order from left to right. On every board:
+  - the name plate (top left) shows the player's cash and loans. The player whose decision is pending has a yellow plate and a yellow border;
+  - the **factory track** (left column) holds the factories built, the **warehouse track** (right column) the warehouses;
+  - the **harbor store**: the five lots across the middle, priced $6 to $2 (the price labels are printed upside down, for the player opposite);
+  - the **factory store**: the four lots along the bottom, priced $4 to $1;
+  - the quay along the top edge is the **harbor dock**, where opponents' ships moor to buy from this harbor.
+- **The open sea** is the strip above your board: ships at sea, with their cargo in the hold.
+- **The supply** (to its right): one container per colour, one factory per colour and a warehouse, each with the number left. The game ends when 2 container colours run out.
+- **The Off-Shore Bank island** (middle):
+  - the three container lots I, II and III along the top;
+  - the three cash lots, the round markers $ at the bottom, with the cash on each;
+  - one hexagon per player colour: that player's **Bank holding area** (containers won at the Bank);
+  - ships at the Bank moor in the strip under the island.
+  A lot under auction carries the gold auction token and a line such as "Teal bids $5".
+- **Container Island** (right): one hexagon per player colour holds that player's **island** containers, which score at the end. Ships delivering there moor in the strip under it.
+- **Bank bid trays** (under your board): the containers bid on a cash lot, from factory stock on the left and harbor stock on the right.
+- **In hand** (bottom left): containers you must place, shown only while you reshelve or place containers in the Bank.
+- During a delivery, each player who has handed in a sealed bid gets a blue bid marker under their name plate. Amounts appear ("bid $5") only once the bids are revealed. Your own bid is always shown to you.
 
-  Your own board has a cream background. The player whose decision is pending has a thick border and a "to move" tag.
-
-**Side panel (right).**
-- **Status line**: whose decision is pending and what kind.
-- **Bot delay slider** (0 to 2 s per bot move), **Pause/Resume**, and **New game**.
-- **Your scoring card**: what each colour on your island is worth. Opponents' cards stay hidden until the final score table. When you watch the bots, every card is shown on its board.
-- **Your move**: action buttons, editors, a move list, and a red line that shows why a move was refused.
+**The side panel (right).**
+- **Status line**: whose decision is pending and what kind. The same line sits on the table, above your board.
+- **Bot delay slider** (0 to 2 s per bot move; bot moves are animated within that time, and 0 shows them at once), **Pause/Resume** and **New game...**.
+- **Your scoring card**: what each colour on your island is worth. Opponents' cards stay hidden until the final score table.
+- **Your move**: what your move adds up to so far and what it costs, **Confirm**, **Undo** and **Clear**, the controls for moves that are not about pieces, and a red line that says why something was refused.
 - **Game log**: every move in plain English, bots' moves included. Opponents' delivery bids show as "places a sealed bid" until the round's bids are revealed.
 
 ## Making moves
-When the decision is yours, the panel shows one button per kind of move you can make. The number on a button is how many choices it holds. Click a button to list those choices, then double-click one or press **Play selected move**. End turn, Take loan and Repay loan play at once.
+You make a move by moving the pieces, as at a real table, and then pressing **Confirm**.
+- **Drag** a piece with the left mouse button. While you hold it, every place that would take it is outlined in yellow. Drop it on one of them.
+  - If the drop fits your move, the piece snaps into place and the table shows your move as it stands, with the cash already paid.
+  - If not, the piece slides back and the red line says why, for example "not enough cash" or "you cannot take from that factory lot".
+- One move can take several drags, for example a Produce that fills two lots, or sailing to a harbor and buying from it.
+- The panel names the move your drags make and its cost. **Confirm** sends it to the rules engine, which has the final word; if it refuses, the reason is shown and your drags stay so you can fix them. **Undo** takes back the last drag or control, **Clear** all of them.
 
-The list offers a sensible shortlist: one price per colour, and purchases that take the cheapest containers first. For anything else, use the editors. Each builds exactly the move you describe and sends it to the rules engine. If the move is illegal, the editor stays open and shows the engine's reason.
-- **Produce...**: if your storage can't take one container from every factory, choose which new containers to make. Then set a price for every container in your factory store.
-- **Reprice...**: pick the factory or harbor store and set a new price for each container.
-- **Buy from factory...**: pick an opponent and how many containers to take from each of their lots. Then price your whole harbor store, including the containers you just bought.
-- **Buy from harbor...**: if you are docked at a harbor, buy from it. If you are at sea, this sails there and buys in one action. Pick how many to take from each lot.
-- **Bank bid...**: open an auction on a lot or outbid the leader:
-  - container lots are bid for in cash;
-  - cash lots are bid for with your own containers, taken from your factory and harbor stores.
-- **Delivery bid...**: your sealed bid, plus how many loans (0 to 2) to take to fund it.
-- **Reshelve...**: after you are outbid at the Bank, your bid containers come back to you. Price them, along with the rest of the stock.
+What to drag:
+- **Produce**: drag containers of your factories' colours from the supply onto your factory lots, at the price you want each to sell for. The $1 wage is paid on the first one. You must make one container per factory if you have room. To reprice the rest of the stock in the same action, drag your stored containers between your factory lots.
+- **Reprice**: drag your containers between the lots of one store (factory or harbor).
+- **Build a factory or a warehouse**: drag a factory of a new colour, or a warehouse, from the supply onto your factory track or warehouse track.
+- **Buy from a factory**: drag containers from an opponent's factory lots onto your harbor lots, at the price you will sell them for. You may also move your harbor containers between lots in the same action.
+- **Sail**: drag your ship to an opponent's harbor dock, the Bank docks, the Container Island docks, or back to the open sea.
+  - Docked at a harbor, drag containers from that harbor's lots onto your ship to buy them. This can be done in the same action as sailing there.
+  - Docked at the Bank, drag containers from your holding hexagon onto your ship to load them.
+  - Sailing to Container Island delivers your cargo and starts the bidding.
+- **Bid containers at the Bank** (for a cash lot): drag containers from your lots onto the Bank bid trays. To open a new auction, also pick the lot under **Bank lot to open**.
+- **Reshelve**: drag the containers in hand back onto your lots (factory containers to the factory store, harbor containers to the harbor store).
+- **Place in the Bank**: drag the containers in hand onto the Bank's container lots, one lot after another from the lowest.
+- **Seize**: drag the containers to seize from the player who could not pay onto the Bank's container lots.
 
-Other decisions are made from the list:
-- accepting a bid or buying out a cargo;
-- placing containers on the Bank's lots;
-- choosing which containers to seize from a player who can't pay interest.
+The controls in the panel are made from the moves the rules allow right now:
+- **End turn**, **Take a $10 loan**, **Repay a loan**, **Accept the bid of** (a player) and **Buy the cargo out** play at once.
+- **Cash bid at the Bank** (for a container lot), **Sealed bid** and **Loans to take for the bid**: enter the amount, press **Set**, then **Confirm**.
+- **Bank lot to open**: which lot a new Bank auction is for.
+- **Produce (no room for new containers)**: produce when your storage is full.
 
 ## The rules as implemented
 Your aim is the most money at the end. Your total is cash, plus island points, plus leftovers, minus $11 per unpaid loan.
