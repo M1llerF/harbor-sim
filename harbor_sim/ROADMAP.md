@@ -852,3 +852,180 @@ Known issues:
 - Several ships at one dock overlap their captions. Five ships at the Bank squeeze into three overlapping rows.
 - There is no keyboard alternative to dragging, and no hover tooltips.
 - Undo and Clear redraw the table without animation.
+
+## Handoff: Phase 10
+What was built (`harbor_sim/interact/`, headless; the engine is unchanged):
+- `flows.py`: guided actions as data, run by one engine.
+  - Steps:
+    - `Auto(label, effect)`: the flow does it in the preview, for example the wage and production.
+    - `Choose(field, label, value, options=None, text, zones, drag, picks, effect, default, when)`: one pick.
+      - The options are `value(move, run)` over the offered moves (`legal_moves` with SimplePricing) that agree with the earlier choices. `options(run)` is used instead only where a shortlist is too narrow, and then it gives the engine's own range: cash bids at the Bank (minimum to cash) and delivery bids (0 to cash plus $10 per loan still open).
+      - A Choose with a single option fills itself in.
+      - `zones(run, value)` are the board places of an option (for `at_zone`). `drag` patterns and `picks(run, token, dst)` let a dropped piece pick an option (the ship's dock, a factory or warehouse on a track, the auction token on a Bank lot).
+    - `Place(field, label, patterns, fill, minimum, limit, when)`: containers move only as the step's patterns allow. `patterns` may be a function of the run (Reprice by side; Seize and Place in Bank narrow theirs, see below).
+      - "Done" calls `fill`, which puts what is left in a tray at the price SimplePricing gives its colour, choosing the layout that moves the fewest stored containers.
+      - It then refuses while a source tray still holds containers, or fewer than `minimum` have moved. A minimum can be a function, such as the size a container bid must reach.
+  - `ActionFlow(name, action, offers, steps, build)`. `FLOWS` is the table and `FLOW[name]` looks one up. `CardAction` names the card's panels, the free actions and the answers.
+  - `FlowRun(flow, view, prefill=(), offered=None)` runs one flow for one seat:
+    - `step`, `complete`, `options()`, `patterns()`, `choices`, `preview`, `staged` (tray contents for drawing) and `moves()`;
+    - `choose(v)`, `place(token, src, dst, count=1)` (a Place gesture, or a drop that picks an option), `done()`, `back()` (replays the history without its last entry), `targets(token, src)`, `compose()`, `check()` (`step` on a scratch copy of the view) and `describe_step()`.
+    - A drag of the piece of a choice that filled itself in confirms it. For example, dragging the token onto the only lot you can outbid, or a docked ship to the ocean.
+- `specs.py` now holds only `Pattern`/`End`/`Owner` (plus `Owner.SELLER`, the chosen seller), the pattern constants, `tray(player, key)` and the builders (`layout`, `lots_from`, `bag_from`, `dealt`, `seized`) and `FlowError`. `MoveSpec`, `SPECS`, `CONTROLS` and `ControlKind` are gone.
+  - Trays are `IN_HAND(me, key)` zones:
+    - `Side.FACTORY`: new or returned containers for factory prices;
+    - `Side.HARBOR`: bought or returned containers for harbor prices;
+    - `BOUGHT`: picked from a seller;
+    - `None`: containers to place in the Bank.
+
+    `BANK_BID(me, side)` is a tray until the bid is played.
+  - New pattern rows:
+    - `TRAY_TO_FACTORY`, `TRAY_TO_HARBOR`, `PICK_FROM_FACTORY` (from the seller's lots into the bought tray, priced);
+    - `TOKEN_TO_LOT`: the auction token from the supply onto `BANK_LOT` or `BANK_CASH`. It is configuration, not code, and the `bank_lot` control is gone.
+- `draft.py` is the step validator. `Draft(view, chosen)` holds `preview`, `trays`, `gestures` and `cost`.
+  - Methods:
+    - `fit(patterns, token, src, dst)`;
+    - `check` and `try_gesture(token, src, dst, count, patterns)`;
+    - `targets(token, src, patterns)`;
+    - `drop_zones(patterns)`;
+    - `held(zone)`;
+    - `fill_tray(src, tray, bag)`, for Auto steps.
+  - The checks are those of Phase 8, against the step's patterns instead of the specs.
+  - Moves into a tray take from the board through the ledger (into `IN_HAND`), and moves out of a tray land through the ledger, so capacity is still the ledger's.
+  - Free-form drafting (any drag starting any move) is removed.
+- `catalog.py`: `ActionCatalog(view, decision=None, turn=None, flow=None)` is the single source of what can be done now.
+  - `by_action() -> {CardAction: Availability(available, reason)}` covers the 8 action panels (the 7 card actions plus "Load from holding", the Off-Shore Bank anchor box) and Request loan, Repay loan and End turn.
+    - Reasons are checked in order: "the game is over", "confirm or undo first", "not your turn", "answer the current decision first", "no actions left", then a per-action `REASONS` table ("once per turn", "can't afford", "can't afford the $1 wage", "your ship is not docked at an opponent's harbor", "nothing to reprice"...).
+    - Loans use the engine's predicates (`can_take_loans`, `can_repay`), so a loan stays available after 2 actions, as the engine allows.
+  - `entries() -> [Entry]`: the flows that can start, then the free moves. `Entry(action, label, flow, prefill, move, current)`.
+  - `at_zone(zone)`:
+    - the options of a flow's first choice whose `zones` include the zone, including choices that filled themselves in;
+    - or the flow, when its first step is a Place whose patterns touch the zone;
+    - and the running flow, for its trays and targets.
+  - `for_drag(token, src)`: the running flow if its step takes the drag, flows whose first step takes it, and `at_zone(src)` entries with a prefill whose next step takes it (a container in an opponent's factory lot gives a Factory Purchase from that seller).
+  - `targets(token, src)` and `run(entry) -> FlowRun`.
+- `turn.py`: `TurnTransaction.begin(state, player)` keeps `checkpoint` and `applied: [Applied(move, before, after, events, note)]`.
+  - `state`, `open`, `moves()`, `apply(move, note)` (on a clone; it raises IllegalMove and changes nothing) and `undo()` (pops; the earlier state object is untouched, so the restore is exact).
+  - `pending_commit` is the first matching `COMMIT_POINTS` row for the latest move:
+    - "the game ends";
+    - "you end your turn";
+    - "your delivery starts an auction and ends your turn";
+    - "your outbid sends the other player's containers back to reshelve";
+    - "your actions are used up: the turn ends";
+    - a catch-all, "another player must decide".
+- `session.py`:
+  - `committed` is the real state the bots see. `state` is the committed state plus the open turn (its setter replaces the game and drops the turn and flow).
+  - `turn`, `flow`, `catalog()`, `start_flow(entry)` (a free-move entry plays at once; End turn calls `request_end_turn`), `flow_step(op, *args)` with ops `choose`, `place`, `done`, `back` and `cancel`.
+  - `drag_targets(token, src)`, `drop(token, src, dst, count=1)` (advances the running flow, or starts the flow the drag fits), `undo()` (cancels the running flow, else takes back the latest move and its log lines and counters).
+  - `request_end_turn()`, `pending_commit`, `turn_moves()`, `confirm_commit()`, `bots_may_act` and `display_state()` (the human's view, uncommitted actions included).
+  - A finished flow is checked with `step`. If the engine refuses, the flow steps back to its last step and the reason is returned.
+  - Moves answering `ChooseAction` go into the transaction. Answers (bids, accept or buy out, reshelve, place in Bank, seize) are committed at once.
+  - `bot_step()` raises `RuntimeError` while a turn is open or awaiting its commit, and plays on `committed` through `observe`.
+  - `play(move)` and `try_play(move)` remain for scripts and tests: they apply through the transaction and confirm any commit point reached.
+  - The log gets the provisional actions too; undo removes their lines.
+- GUI, adapted only as far as needed:
+  - `app.py`: the "Your move" panel shows one of three things:
+    - the catalog's entries as buttons (with Undo when a turn is open);
+    - the running flow's step: option buttons, a spinbox for a range, Done, Back and Cancel;
+    - the confirmation, listing the turn's moves, with Confirm and Undo.
+
+    The bot tick waits on `bots_may_act`. The log is redrawn when undo shortens it.
+  - `drag.py`: press uses `session.drag_targets` and release uses `session.drop`.
+  - `scene.py`: `layout` draws a flow's trays (`draft=session.flow`), and `zone_rects`, `zones_at` and `zone_at` take `extra` zones (trays) for hit-testing.
+  - `pieces.py`: the auction token is draggable; its sprite key is `auction-token`.
+
+The flows table (`flows.FLOWS`):
+| flow (card action) | steps |
+|---|---|
+| Build | Choose what to build (a colour you can build, or a warehouse; by dragging the piece onto your track) |
+| Produce | Choose which factories produce (only when the room forces a choice) → Auto: pay $1 to the right, produce one container per factory into the "new" tray → Place: tray → your factory lots, and shuffles among them; "Done" fills the defaults |
+| Factory Purchase | Choose the seller → Place: pick from their factory lots into the bought tray (priced; at least 1, at most your harbor room) → Auto: to your harbor tray → Place: harbor tray → your harbor lots, and shuffles |
+| Harbor Purchase (docked) | Place: the docked harbor's lots → your ship (at least 1) |
+| Load from holding (at the Bank) | Place: your holding → your ship (at least 1) |
+| Sail | Choose the dock (by dragging the ship) → Place, optional: buy onto the ship (to a harbor) or load from the holding (to the Bank), only when such an anchor is offered |
+| Reprice | Choose the store → Place: shuffles within that store |
+| Call Bank | Choose the lot (by dragging the auction token onto a Bank lot: open it, or outbid on it) → Choose the cash amount (container lot), or Place: your lots → your Bank bid (cash lot; at least the size that outbids) |
+| Delivery bid | Choose the amount → Choose the loans ("Done" takes the fewest needed) |
+| Accept or buy out | Choose the outcome |
+| Reshelve | Auto: the returned containers go into the factory and harbor trays → Place: each tray → its own store's lots, and shuffles |
+| Place in Bank | Auto: the containers won go into the hand tray → Place: dealt onto the next open lot, one at a time ("Done" deals the first offered order) |
+| Seize | Place: from the first of the victim's places that still holds containers (island, ship, holding, harbor, factory) onto the next open lot, exactly the count ("Done" takes the first offered seizure) |
+Free moves (Take loan, Repay loan, End turn) are catalog entries, not flows.
+
+Tests (`tests/test_interact.py`, 16 tests, about 27 s):
+- Round trip, the key test:
+  - Every move of 9 games (random, heuristic and mixed agents at 3, 4 and 5 players) is made from the mover's view through `ActionCatalog.entries()` and its FlowRun:
+    - choices by dragging where the step has drag patterns (the ship, factories and warehouses, the auction token), otherwise by `choose`;
+    - placements solved toward the move's own effect (the move applied with `engine.advance` patched out), one gesture at a time, each checked against `targets()`.
+  - The composed move's `step` result must equal the original's, by state equality and by the ledger `snapshot` helper. All 19 move types are covered.
+  - Result: 2,961 moves: 2,184 through flows and 777 free moves; 669 drags, 861 choices, 1,933 placements.
+  - By flow: Sail 666, Call Bank 438, Delivery bid 228, Produce 224, Reprice 139, Factory Purchase 125, Build 111, Reshelve 88, Accept or buy out 59, Seize 47, Place in Bank 34, Harbor Purchase 15, Load from holding 10.
+  - A 45-game one-off run: seeds 100-104 at 3, 4 and 5 players, for random, heuristic and mixed agents: 45 games and 11,908 moves (8,603 through flows and 3,305 free moves; 2,691 drags, 2,941 choices, 8,077 placements), all 19 move types, all identical, in 79 s.
+- Produce:
+  - the containers are made automatically, one per factory, into the tray, and the wage is paid to the right;
+  - drops onto a harbor lot, an opponent's lot, the ship, a Bank lot or a Bank bid are refused and are not targets;
+  - so are a drop straight from the supply, a colour that was not made, and more than the tray holds;
+  - stored containers may be repriced within the factory store, and "Done" places the rest;
+  - "Done" with no drags is valid at 3, 4 and 5 players;
+  - when room forces a choice of colours, only the engine's combinations are offered.
+- Catalog: every `at_zone` entry for every zone, and every `for_drag` entry of every piece (containers, ships, factories and warehouses in the supply, the auction token) dropped on each of its targets, is finished with defaults in sampled mixed games at 3, 4 and 5 players. Every finished move is accepted by `step` (1,117 at_zone and 1,435 for_drag completions).
+- The auction token chooses the Bank lot, for a cash or a container bid. `by_action` reasons are checked: not your turn, can't afford, the $1 wage, once per turn (Produce, Call Bank), no actions left (while a loan can still be repaid), and answer the current decision first.
+- Undo: Produce, a loan and a Factory Purchase, then undo twice gives the state after Produce exactly, and once more gives the checkpoint exactly. Both are checked by `==` and `snapshot`, and the log and move count come back too.
+- Bots: `bot_step` raises while the turn is open and while it awaits confirmation; every card action then says "confirm or undo first". Confirming lets the bots act.
+- Commit points: End turn (and undoing it), the 2-action end, a delivery sail (by dropping the ship on Container Island), and a Bank outbid with a container bid. The too-small bid is refused by the step minimum; the bid that outbids leaves player 0 to reshelve. Confirming lets the bots act, and the next bot move is played.
+- Answers commit at once (a delivery bid).
+- Hidden information: with two different sealed bids by player 1, player 2's flow preview, options, `by_action` and log lines are identical, and opponents' cards are hidden in previews.
+- A human plays three whole games (4p, 3p and 5p) only through `start_flow` and `flow_step`, confirming at commit points. Log lines match, bot bids are logged as sealed, and the human's events are public or their own.
+- `test_gui.py`: the scripted drag test is rewritten for flows:
+  - Produce from the panel, then a drag from the tray to the $3 lot, then Done;
+  - a refused drop;
+  - a Factory Purchase by dragging into the bought tray, Done, then from the harbor tray to the $4 lot, Done, then Confirm;
+  - Sail with an anchor;
+  - a delivery bid through the amount spinbox.
+- The full suite has 227 tests and passed in 74 s, including both golden traces and the hidden-information tests. `python -m harbor_sim.gui --demo --auto-close --players 4 --seed 7` finished (100 turns, 261 moves, exit code 0).
+
+Decisions:
+- One flow engine and one table. The rule knowledge in the flows is only what decides which pieces may move where:
+  - Produce makes exactly the forced containers;
+  - the seizure order (the first non-empty place, from the order of the `SEIZE` patterns);
+  - the Bank deals onto the next open lot (`_dealing` narrows the step's patterns to that lot);
+  - a container bid's minimum size.
+
+  Everything else (colours, prices, amounts, minimum bids) comes from `legal_moves` or the engine's range, and `step` judges the composed move.
+- Pick steps pay as they pick, as in Phase 8, so `cost` shows the running total.
+- Cash amounts are ranges (`range` objects), not the 4-value SimplePricing shortlist, so every engine-legal amount is reachable.
+- A turn begins at the human's first move answering `ChooseAction`. That equals the state at the start of their actions, since nothing else happens in between. If everything is undone, the turn is dropped.
+- Answers outside the turn's actions commit at once, even when they happen on the human's own turn (Place in Bank at the start of the turn, Accept or buy out). The spec lists them as answers, and they need no confirmation.
+- `play()` stays as a script API that auto-confirms, so the older session tests and tools keep working.
+- `by_action` includes "Load from holding" as its own panel (the Off-Shore Bank anchor box on the card), because a ship already at the Bank loads as a standalone action.
+
+Known issues:
+- The `at_zone` and `for_drag` scratch runs clone the view once per flow per call. Build the catalog once per hover or press, not per motion event.
+- A refused "Done" replays the flow's history (cheap, but it rebuilds the preview).
+- The GUI is minimal on purpose:
+  - no card;
+  - no board-click popups;
+  - no token sprite to drag: the catalog and session accept the token drag, but the scene draws no draggable token yet;
+  - no confirm dialog: the confirmation is a panel row;
+  - trays are drawn in the shared "In hand" region under the large board.
+- `HOW_TO_PLAY.md` still describes the Phase 9 drafts (Confirm per move). Phase 12 updates it.
+
+Notes for Phase 11 (table):
+- Draw from `session.flow.preview` while a flow runs, else `display_state()`. Pass `draft=session.flow` to `layout` for the trays.
+- Give the trays real regions:
+  - `IN_HAND(me, Side.FACTORY)` ("new containers") beside the factory lots;
+  - `IN_HAND(me, Side.HARBOR)` beside the harbor lots;
+  - `IN_HAND(me, "bought")` near the seller's board;
+  - `IN_HAND(me, None)` for containers to place in the Bank;
+  - `BANK_BID(me, side)` at the Bank.
+
+  `zone_rects` and `zones_at` already take `extra` zones; pass `drag.targets` or the flow's `staged` keys.
+- Auction token drop zones are `BANK_LOT(i)` and `BANK_CASH(i)`; the token's source is `SUPPLY` (the tokens resting by the Bank). Draw `bank.auction_tokens` tokens there with `Token(Piece.AUCTION_TOKEN)` (sprite `auction-token`).
+- Ship drags: the source is the ship's `DOCK`; targets come from the Sail flow's options.
+
+Notes for Phase 12 (input):
+- Card: `catalog.by_action()` gives dimming and reasons per `CardAction`. Clicking a panel starts `catalog.entries()` for that action. Highlight the board places with `run.targets(...)` or the option zones (`step.zones(run, value)` for each of `run.options()`).
+- Board click: `session.catalog().at_zone(zone)`. One entry starts at once; several make a popup of `entry.label`. Then `session.start_flow(entry)`.
+- Drag: press uses `session.drag_targets(token, src)`, and release uses `session.drop(token, src, dst)`, which starts the right flow (with the prefill the source implies) or advances the running one.
+- Side panel: `session.flow.describe_step()`, the options (`step.text(run, v)`; a `range` means a spinbox), Done (`flow_step("done")`), Back, Cancel, Undo (`session.undo()`) and End turn (`session.request_end_turn()`).
+- Confirm dialog: when `session.pending_commit` is set, list `session.turn_moves()` (with `describe.option_text`). Confirm calls `session.confirm_commit()`, then schedule the bots. Back or Undo calls `session.undo()`.
+- The three-ways test can drive one turn through `start_flow` (card), `at_zone` entries (board) and `drop` (drags), and compare `session.state`.

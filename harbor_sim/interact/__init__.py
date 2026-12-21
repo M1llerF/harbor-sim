@@ -1,3 +1,4 @@
-"""Headless interaction layer: pieces, move specs, drafts of drag gestures, and the game session.
+"""Headless interaction layer: pieces, gesture patterns, guided action flows, the action catalog,
+the undoable turn and the game session.
 
-Nothing here knows about pixels or tkinter; the GUI drives a Draft through the Session."""
+Nothing here knows about pixels or tkinter; the GUI drives flows through the Session."""

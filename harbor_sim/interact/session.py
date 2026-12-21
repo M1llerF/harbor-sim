@@ -2,9 +2,15 @@
 
 The display only ever gets `display_state()`: the human's PlayerView, or (when spectating
 with no human seat) the full state. Every move, human or bot, goes through the engine.
-The human makes moves by hand through a Draft (`gesture`, `control`, `confirm`), or picks
-one from `legal_moves_for_human`. The log is built from each move's events, filtered to
-what the human may see."""
+
+The human acts through guided flows: `catalog()` says what can be done, `start_flow(entry)`
+starts an action (or plays a free move such as a loan), and `flow_step(...)` makes its
+choices and placements. A finished flow's move is applied at once to the human's turn, an
+undoable TurnTransaction: the human sees it (`display_state()`, the log) and may `undo()`.
+The bots wait until the turn is committed: `pending_commit` says when it must be confirmed
+(End turn, the turn ending by itself, a delivery or an outbid that hands a decision to
+another player), and `confirm_commit()` makes it final. Answers to other players' decisions
+(bids, accept or buy out, reshelve, place in Bank, seize) are committed as soon as they are made."""
 
 from __future__ import annotations
 
@@ -15,17 +21,21 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from ..agents import HeuristicAgent, HeuristicParams, RandomAgent
+from ..decisions import ChooseAction
 from ..engine import IllegalMove, Score, apply_events, final_scores, winners
 from ..events import Event
 from ..movegen import SimplePricing, legal_moves
-from ..moves import Bid, Move
+from ..moves import Bid, EndTurn, Move
 from ..state import GameState, setup_game
 from ..view import observe
 from ..zones import ZoneId
 from . import describe
-from .draft import Draft, DraftError, Verdict
+from .catalog import ActionCatalog, Entry
+from .draft import Verdict
+from .flows import FlowRun
 from .pieces import Token
-from .specs import CONTROLS
+from .specs import FlowError
+from .turn import TurnTransaction
 
 RUNS_DIR = Path(__file__).resolve().parent.parent / "runs"
 BOT_KINDS = {"heuristic": "Heuristic (default)", "evolved": "Evolved", "random": "Random"}
@@ -84,17 +94,28 @@ class GameSession:
         if self.config.seed is None:
             self.config.seed = random.randrange(1_000_000)
         seed = self.config.seed
-        self.state: GameState = setup_game(self.config.players, self.config.length, seed)
+        self.committed: GameState = setup_game(self.config.players, self.config.length, seed)
+        self.turn: Optional[TurnTransaction] = None
+        self.flow: Optional[FlowRun] = None
         self.human = self.config.human_seat
         self.agents = [None if seat == self.human else make_bot(self.config.bot_kind(seat), seed * 10 + seat, self.evolved)
                        for seat in range(self.config.players)]
-        self.names = describe.seat_names(self.state, self.human)
+        self.names = describe.seat_names(self.committed, self.human)
         self.log: list[str] = [f"Game start: {self.config.players} players, {self.config.length} length, seed {seed}.",
-                               describe.turn_header(self.state, self.names)]
+                               describe.turn_header(self.committed, self.names)]
         self.moves_played = 0
-        self.draft: Optional[Draft] = None
         # The last move's events that the human may see, for animation.
         self.last_events: tuple[Event, ...] = ()
+
+    @property
+    def state(self) -> GameState:
+        """The latest state: the committed one, with the human's uncommitted actions if a turn is open."""
+        return self.turn.state if self.turn is not None else self.committed
+
+    @state.setter
+    def state(self, value: GameState) -> None:
+        """Replaces the game (for tests and tools): drops any open turn and flow."""
+        self.committed, self.turn, self.flow = value, None, None
 
     @property
     def spectating(self) -> bool:
@@ -102,7 +123,7 @@ class GameSession:
 
     @property
     def finished(self) -> bool:
-        return self.state.game_over
+        return self.state.game_over and self.turn is None
 
     @property
     def stalled(self) -> bool:
@@ -114,14 +135,25 @@ class GameSession:
 
     @property
     def actor(self) -> Optional[int]:
-        return None if self.over or self.state.pending is None else self.state.pending.actor
+        """Who decides next: the human while their turn awaits confirmation."""
+        if self.pending_commit:
+            return self.human
+        return None if self.state.game_over or self.stalled or self.state.pending is None else self.state.pending.actor
 
     @property
     def human_to_move(self) -> bool:
         return self.human is not None and self.actor == self.human
 
+    @property
+    def pending_commit(self) -> Optional[str]:
+        return self.turn.pending_commit if self.turn is not None else None
+
+    @property
+    def bots_may_act(self) -> bool:
+        return self.turn is None and self.actor is not None and self.actor != self.human
+
     def display_state(self) -> GameState:
-        """What the window may show: the human's view, or everything when spectating."""
+        """What the window may show: the human's view (with their own uncommitted actions), or everything when spectating."""
         if self.spectating:
             return self.state.clone()
         return observe(self.state, self.human).state
@@ -134,21 +166,135 @@ class GameSession:
     def status(self) -> str:
         if self.stalled:
             return f"Game stopped after {self.config.max_turns} turns without ending (stalled)."
+        if self.pending_commit:
+            return f"Confirm your turn: {self.pending_commit}."
         return describe.describe_decision(self.state.pending, self.display_state(), self.names)
 
     def legal_moves_for_human(self) -> list[Move]:
         # Movegen runs on the real state, as play.py does; for the human's own decision it
         # gives the same list as their view.
-        return legal_moves(self.state, self.human_pricing) if self.human_to_move else []
+        return legal_moves(self.state, self.human_pricing) if self.human_to_move and not self.pending_commit else []
 
     def option_text(self, move: Move) -> str:
         return describe.option_text(move, self.display_state(), self.human, self.names)
 
+    def catalog(self) -> ActionCatalog:
+        """What the human can do now (nothing while it is not their decision)."""
+        seat = self.human if self.human is not None else 0
+        return ActionCatalog(observe(self.state, seat), turn=self.turn, flow=self.flow)
+
+    def start_flow(self, entry: Entry) -> Verdict:
+        """Starts the entry's action (finishing it at once if nothing is left to choose), or plays its free move."""
+        if not self.human_to_move or self.pending_commit:
+            return Verdict(False, "confirm or undo first" if self.pending_commit else "it is not your decision")
+        if entry.current and self.flow is not None:
+            return Verdict(True)
+        if entry.move is not None:
+            if self.flow is not None:
+                return Verdict(False, "finish or cancel the current action first")
+            return self.request_end_turn() if isinstance(entry.move, EndTurn) else self._play_human(entry.move)
+        try:
+            self.flow = self.catalog().run(entry)
+        except FlowError as error:
+            return Verdict(False, str(error))
+        return self._finish_flow()
+
+    def flow_step(self, op: str, *args) -> Verdict:
+        """Advances the current flow: ("choose", value), ("place", token, src, dst[, count]) for a drag,
+        ("done",), ("back",) or ("cancel",). The move is applied when the flow is complete."""
+        flow = self.flow
+        if flow is None:
+            return Verdict(False, "no action is in progress")
+        if op == "cancel":
+            self.flow = None
+            return Verdict(True)
+        ops = {"choose": flow.choose, "place": flow.place, "done": flow.done, "back": flow.back}
+        if op not in ops:
+            return Verdict(False, f"unknown step {op!r}")
+        verdict = ops[op](*args)
+        return self._finish_flow() if verdict else verdict
+
+    def drag_targets(self, token: Token, src: ZoneId) -> list[ZoneId]:
+        """Where a dragged piece may go: on the current flow's step, or by starting a flow it fits."""
+        if not self.human_to_move or self.pending_commit:
+            return []
+        catalog = self.catalog()
+        if self.flow is not None and self.flow.targets(token, src):
+            return self.flow.targets(token, src)
+        return catalog.targets(token, src)
+
+    def drop(self, token: Token, src: ZoneId, dst: ZoneId, count: int = 1) -> Verdict:
+        """A drag-and-drop: advances the current flow, or starts the flow the drag fits and advances it."""
+        if not self.human_to_move or self.pending_commit:
+            return Verdict(False, "confirm or undo first" if self.pending_commit else "it is not your decision")
+        if self.flow is not None and dst in self.flow.targets(token, src):
+            return self.flow_step("place", token, src, dst, count)
+        catalog = self.catalog()
+        for entry in catalog.for_drag(token, src):
+            if entry.current:
+                continue
+            run = catalog.run(entry)
+            if dst in run.targets(token, src):
+                if self.flow is not None and self.flow._history:
+                    return Verdict(False, "finish or cancel the current action first")
+                self.flow = run
+                return self.flow_step("place", token, src, dst, count)
+        if self.flow is not None:
+            return self.flow.place(token, src, dst, count)  # for its reason
+        return Verdict(False, "that piece cannot go there now")
+
+    def _finish_flow(self) -> Verdict:
+        flow = self.flow
+        if flow is None or not flow.complete:
+            return Verdict(True)
+        verdict = flow.check()
+        if verdict:
+            verdict = self._play_human(flow.compose())
+        if verdict:
+            self.flow = None
+        elif not flow.back():  # the engine refused: back to the last step, with the reason
+            self.flow = None
+        return verdict
+
+    def request_end_turn(self) -> Verdict:
+        if self.flow is not None:
+            return Verdict(False, "finish or cancel the current action first")
+        return self._play_human(EndTurn())
+
+    def undo(self) -> Verdict:
+        """Cancels the current flow, or else takes back the turn's latest move exactly."""
+        if self.flow is not None:
+            self.flow = None
+            return Verdict(True)
+        if self.turn is None or not self.turn.open:
+            return Verdict(False, "nothing to undo")
+        applied = self.turn.undo()
+        self.log[applied.note[0]:] = []
+        self.moves_played = applied.note[1]
+        self.last_events = ()
+        if not self.turn.open:
+            self.turn = None
+        return Verdict(True)
+
+    def turn_moves(self) -> list[Move]:
+        """The moves of the human's open turn, for the confirmation."""
+        return self.turn.moves() if self.turn is not None else []
+
+    def confirm_commit(self) -> Verdict:
+        """Makes the open turn final, once it has reached a commit point; the bots may then act."""
+        if not self.pending_commit:
+            return Verdict(False, "nothing to confirm yet")
+        self.committed, self.turn = self.turn.state, None
+        return Verdict(True)
+
     def play(self, move: Move) -> None:
-        """Plays the human's move; raises IllegalMove (with the engine's reason) and changes nothing if it is not legal."""
-        if not self.human_to_move:
-            raise IllegalMove("it is not your decision")
-        self._apply(self.human, move)
+        """Plays a whole move for the human and confirms any commit point it reaches (for scripts
+        and tests). Raises IllegalMove, with the engine's reason, and changes nothing if it is not legal."""
+        verdict = self._play_human(move)
+        if not verdict:
+            raise IllegalMove(verdict.reason)
+        if self.pending_commit:
+            self.confirm_commit()
 
     def try_play(self, move: Move) -> Optional[str]:
         try:
@@ -157,65 +303,50 @@ class GameSession:
             return str(error)
         return None
 
-    def begin_draft(self) -> Draft:
-        """A fresh draft of the human's next move, from the human's view."""
-        if not self.human_to_move:
-            raise IllegalMove("it is not your decision")
-        self.draft = Draft(observe(self.state, self.human))
-        return self.draft
-
-    def _current_draft(self) -> Optional[Draft]:
-        if not self.human_to_move:
-            return None
-        return self.draft or self.begin_draft()
-
-    def gesture(self, token: Token, src: ZoneId, dst: ZoneId, count: int = 1) -> Verdict:
-        draft = self._current_draft()
-        return draft.try_gesture(token, src, dst, count) if draft else Verdict(False, "it is not your decision")
-
-    def control(self, name: str, value=None) -> Verdict:
-        """Sets a control on the draft; a control that plays (End turn, Accept...) also confirms."""
-        draft = self._current_draft()
-        if draft is None:
-            return Verdict(False, "it is not your decision")
-        verdict = draft.control(name, value)
-        if verdict and CONTROLS[name].plays:
-            return self.confirm()
-        return verdict
-
-    def confirm(self) -> Verdict:
-        """Plays the draft's move. On a refusal (the draft's or the engine's) the draft stays as it was."""
-        draft = self._current_draft()
-        if draft is None:
-            return Verdict(False, "it is not your decision")
+    def _play_human(self, move: Move) -> Verdict:
+        """Applies a human move: actions and free moves go into the open turn, answers are committed at once."""
+        if not self.human_to_move or self.pending_commit:
+            return Verdict(False, "confirm or undo first" if self.pending_commit else "it is not your decision")
+        before = self.state
+        note = (len(self.log), self.moves_played)
         try:
-            move = draft.compose()
-        except DraftError as error:
+            if isinstance(before.pending, ChooseAction) or self.turn is not None:
+                if self.turn is None:
+                    self.turn = TurnTransaction.begin(before, self.human)
+                events = self.turn.apply(move, note).events
+            else:
+                after = before.clone()
+                events = apply_events(after, move)
+                self.committed = after
+        except IllegalMove as error:
+            if self.turn is not None and not self.turn.open:
+                self.turn = None
             return Verdict(False, str(error))
-        reason = self.try_play(move)
-        return Verdict(reason is None, reason or "")
+        self._record(self.human, move, before, events)
+        return Verdict(True)
 
     def bot_step(self) -> Move:
+        """Plays the next bot's move on the committed state; refused while the human's turn is open."""
+        if self.turn is not None:
+            raise RuntimeError("the human's turn is not committed yet")
         actor = self.actor
         if actor is None or actor == self.human:
             raise RuntimeError("no bot decision is pending")
         agent = self.agents[actor]
-        moves = legal_moves(self.state, getattr(agent, "pricing", self.human_pricing))
-        move = agent.choose(observe(self.state, actor), moves)
-        self._apply(actor, move)
+        moves = legal_moves(self.committed, getattr(agent, "pricing", self.human_pricing))
+        move = agent.choose(observe(self.committed, actor), moves)
+        after = self.committed.clone()
+        events = apply_events(after, move)
+        before, self.committed = self.committed, after
+        self._record(actor, move, before, events)
         return move
 
-    def _apply(self, actor: int, move: Move) -> None:
-        before = self.state
-        after = before.clone()
-        events = apply_events(after, move)  # refused moves raise and leave `before` as it was
-        self.state = after
+    def _record(self, actor: int, move: Move, before: GameState, events) -> None:
         self.moves_played += 1
-        self.draft = None
         self.last_events = tuple(event for event in events if self._may_see(event))
         reveal = actor == self.human or not isinstance(move, Bid)
         self.log.append(describe.describe_move(move, before, actor, self.names, reveal_bid=reveal))
-        self.log.extend(describe.event_lines(self.last_events, self.names, after))
+        self.log.extend(describe.event_lines(self.last_events, self.names, self.state))
 
     def _may_see(self, event: Event) -> bool:
         """Spectators see only public events: sealed bids stay sealed in the log until revealed."""
@@ -232,4 +363,3 @@ class GameSession:
         if not self.over:
             raise RuntimeError("cards stay hidden until the game is over")
         return [player.scoring_card for player in self.state.players]
-

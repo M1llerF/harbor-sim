@@ -1,9 +1,10 @@
 """The one drag-and-drop controller: every piece, every move.
 
-Press picks up the piece under the pointer and lights up the zones its draft would accept;
-the piece follows the pointer; release drops it on the zone under the pointer through
-`session.gesture`. An accepted gesture redraws the table from the draft's preview, so the
-piece snaps into its slot; a refused one slides back and the reason is shown."""
+Press picks up the piece under the pointer and lights up the zones it may go to: the current
+flow step's targets, or those of the flows the drag could start (`session.drag_targets`); the
+piece follows the pointer; release drops it on the zone under the pointer through
+`session.drop`. An accepted drop redraws the table from the flow's preview, so the piece snaps
+into its slot; a refused one slides back and the reason is shown."""
 
 from __future__ import annotations
 
@@ -29,6 +30,8 @@ class Host(Protocol):
     drawn_state: Optional[GameState]
 
     def refresh(self) -> None: ...
+
+    def after_drop(self, played: int) -> None: ...
 
     def message(self, text: str) -> None: ...
 
@@ -71,9 +74,9 @@ class DragController:
             self.host.message("Watching the bots." if session.spectating else "Wait for your turn.")
             return
         sprite = self.renderer.sprites[index]
-        draft = session.draft or session.begin_draft()
-        targets = draft.targets(sprite.token, sprite.zone)
-        rects = [rect for zone, rect, _ in self.host.scene.zone_rects(self.host.drawn_state) if zone in targets]
+        targets = session.drag_targets(sprite.token, sprite.zone)
+        rects = [rect for zone, rect, _ in self.host.scene.zone_rects(self.host.drawn_state, targets)
+                 if zone in targets]
         self.renderer.highlight(rects)
         riders = [k for k, other in enumerate(self.renderer.sprites) if other.carrier == sprite.token]
         original = [item for k in (index, *riders) for item in self.renderer.items[k]]
@@ -107,15 +110,16 @@ class DragController:
         self._carry(drag, event)
         self.renderer.clear_highlight()
         x, y = self._point(event)
-        zones = self.host.scene.zones_at(x, y, self.host.drawn_state)
+        zones = self.host.scene.zones_at(x, y, self.host.drawn_state, drag.targets)
         dst = next((z for z in zones if z in drag.targets), zones[0] if zones else None)
         if dst is None or dst == drag.src:
             verdict = Verdict(False, "" if dst == drag.src else "drop it on a place on the table")
         else:
-            verdict = self.host.session.gesture(drag.token, drag.src, dst)
+            played = self.host.session.moves_played
+            verdict = self.host.session.drop(drag.token, drag.src, dst)
         if verdict:
             self.host.message("")
-            self.host.refresh()
+            self.host.after_drop(played)
         else:
             self._return(drag)
             if verdict.reason:

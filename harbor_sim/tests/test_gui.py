@@ -16,10 +16,11 @@ from harbor_sim.engine import IllegalMove
 from harbor_sim.interact import describe
 from harbor_sim.interact.pieces import container, ship_token
 from harbor_sim.interact.session import GameConfig, GameSession, load_evolved_params
+from harbor_sim.interact.specs import tray
 from harbor_sim.moves import Bid, BuildFactory, EndTurn, FactoryPurchase, HarborPurchase, Produce, Reprice, Sail
 from harbor_sim.state import Location, Side, setup_game
 from harbor_sim.view import HIDDEN_CARD, observe
-from harbor_sim.zones import SUPPLY, dock, lot, ship
+from harbor_sim.zones import dock, lot, ship
 
 from .builders import delivering_game, game, stock
 
@@ -206,7 +207,6 @@ def seat_session(app, state, human):
     app.start(GameConfig(players=players, human_seat=human, bots=["random"] * players, seed=0))
     app._cancel_tick()
     app.session.state = state
-    app.session.draft = None
     app.refresh()
     app.root.update()
 
@@ -237,21 +237,27 @@ class Pointer:
         return next((s.x, s.y) for s in self.app.renderer.sprites if s.zone == zone and s.token == token)
 
     def region(self, zone):
-        return next(r.center for z, r, _ in self.app.scene.zone_rects(self.app.drawn_state) if z == zone)
+        return next(r.center for z, r, _ in self.app.scene.zone_rects(self.app.drawn_state, (zone,)) if z == zone)
+
+
+def entry(app, flow):
+    return next(e for e in app.session.catalog().entries() if e.flow == flow)
 
 
 def test_scripted_drags_play_moves_through_the_engine(window):
     app, pointer = window, Pointer(window)
     names = lambda: app.session.names  # noqa: E731
 
-    # Produce: a container of my factory's colour from the supply onto my $3 factory lot.
+    # Produce from the panel: the new container waits in the tray; drag it onto my $3 factory lot, then Done.
     seat_session(app, game(3, first=0), human=0)
     color = app.session.state.players[0].board.factories[0]
-    verdict, targets = pointer.drag(pointer.sprite(SUPPLY, container(color)), pointer.region(lot(Side.FACTORY, 0, 3)))
-    assert verdict and lot(Side.FACTORY, 0, 3) in targets
+    assert app.start_entry(entry(app, "Produce"))
+    new = tray(0, Side.FACTORY)
+    verdict, targets = pointer.drag(pointer.sprite(new, container(color)), pointer.region(lot(Side.FACTORY, 0, 3)))
+    assert verdict and lot(Side.FACTORY, 0, 3) in targets and lot(Side.HARBOR, 0, 3) not in targets
     assert any(s.zone == lot(Side.FACTORY, 0, 3) for s in app.renderer.sprites)  # drawn from the preview
-    assert app.confirm()
-    assert app.session.log[-1].startswith(f"{names()[0]} produces")
+    assert app.flow_op("done")
+    assert app.session.log[-1].startswith(f"{names()[0]} produces") and app.session.turn.open
 
     # A refused drop slides back with the reason: nothing goes onto another player's lot.
     seller = 1
@@ -259,18 +265,23 @@ def test_scripted_drags_play_moves_through_the_engine(window):
     seller_color = app.session.state.players[seller].board.factories[0]
     verdict, _ = pointer.drag(pointer.sprite(seller_lot, container(seller_color)),
                               pointer.region(lot(Side.FACTORY, 2, 1)))
-    assert not verdict and app.message_label.cget("text")
-    assert app.session.draft.gestures == []
+    assert not verdict and app.message_label.cget("text") and app.session.flow is None
 
-    # Factory purchase: the seller's container onto my $4 harbor lot, then Confirm.
+    # Factory purchase by dragging: the seller's container into my bought tray, then from my harbor tray
+    # onto my $4 harbor lot, then Done. That is the second action: the turn must be confirmed.
     verdict, targets = pointer.drag(pointer.sprite(seller_lot, container(seller_color)),
-                                    pointer.region(lot(Side.HARBOR, 0, 4)))
-    assert verdict and lot(Side.HARBOR, 0, 4) in targets, app.message_label.cget("text")
-    assert app.confirm()
+                                    pointer.region(tray(0, "bought")))
+    assert verdict and tray(0, "bought") in targets, app.message_label.cget("text")
+    assert app.flow_op("done")  # picked: the Auto step moves them to my harbor tray
+    verdict, _ = pointer.drag(pointer.sprite(tray(0, Side.HARBOR), container(seller_color)),
+                              pointer.region(lot(Side.HARBOR, 0, 4)))
+    assert verdict, app.message_label.cget("text")
+    assert app.flow_op("done")
     assert any(line.startswith(f"{names()[0]} buys") for line in app.session.log[-4:])
     assert app.session.state.players[0].board.harbor_district.lots[4][seller_color] == 1
+    assert app.session.pending_commit and app.confirm() and app.session.turn is None
 
-    # Sail with an anchor: my ship to player 1's harbor, then buy from it straight onto my ship.
+    # Sail with an anchor: my ship to player 1's harbor, then buy from it straight onto my ship, then Done.
     state = game(3, first=0)
     stock(state, state.players[1].board.harbor_district.lots[3], W)
     seat_session(app, state, human=0)
@@ -280,18 +291,19 @@ def test_scripted_drags_play_moves_through_the_engine(window):
     verdict, _ = pointer.drag(pointer.sprite(lot(Side.HARBOR, 1, 3), container(W)), pointer.region(ship(0)))
     assert verdict, app.message_label.cget("text")
     before = app.session.state
-    assert app.confirm()
+    assert app.flow_op("done")
     sail = Sail(Location.HARBOR, 1, HarborPurchase(Lots.of({3: Counter({W: 1})})))
     assert describe.describe_move(sail, before, 0, names()) in app.session.log
     assert app.session.state.players[0].ship.cargo[W] == 1
 
-    # A sealed delivery bid through the generated amount control, then Confirm.
+    # A sealed delivery bid through the amount control; it is committed at once.
     seat_session(app, delivering_game(), human=1)
-    bid = next(frame for frame in app.controls.winfo_children() if frame.control == "bid")
-    bid.value.set("3")
-    bid.button.invoke()
-    assert app.session.draft.values == {"bid": 3}
-    assert app.confirm()
+    assert app.start_entry(entry(app, "Delivery bid"))
+    amount = next(frame for frame in app.controls.winfo_children() if getattr(frame, "control", "") == "amount")
+    amount.value.set("3")
+    amount.button.invoke()
+    assert app.session.flow.choices == {"amount": 3}
+    assert app.flow_op("done") and app.session.turn is None
     assert describe.describe_move(Bid(3), delivering_game(), 1, names()) in app.session.log
     assert not app.errors and not app.renderer.images.missing
 

@@ -86,7 +86,7 @@ PIECE_KINDS: dict[Piece, PieceKind] = {
     Piece.SHIP: PieceKind("ship", by_color=False, fungible=False, draggable=True, count=_ships),
     Piece.CASH: PieceKind("cash", by_color=False, fungible=True, draggable=False),
     Piece.LOAN: PieceKind("loan card", by_color=False, fungible=True, draggable=False),
-    Piece.AUCTION_TOKEN: PieceKind("auction token", by_color=False, fungible=True, draggable=False),
+    Piece.AUCTION_TOKEN: PieceKind("auction-token", by_color=False, fungible=True, draggable=True),
     Piece.BID_MARKER: PieceKind("bid marker", by_color=False, fungible=False, draggable=False),
 }
 

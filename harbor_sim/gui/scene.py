@@ -331,41 +331,43 @@ class TableScene:
                 frame.ships[seat] = Placement(around(x, y, size[0] / 2, size[1] / 2), scale)
         return frame
 
-    def zone_rects(self, state: GameState) -> list[tuple[ZoneId, Rect, int]]:
-        """(zone, rect in table units, layer) for every zone with a place on the table."""
+    def zone_rects(self, state: GameState, extra: Iterable[ZoneId] = ()) -> list[tuple[ZoneId, Rect, int]]:
+        """(zone, rect in table units, layer) for every zone with a place on the table; `extra` adds
+        zones that are not in the state (a flow's trays)."""
         frame = self._frame(state)
         found = []
-        for zone in self._zones(state):
+        for zone in self._zones(state, extra):
             placed = self.region_rect(zone, frame)
             if placed is not None:
                 region, rect, _ = placed
                 found.append((zone, rect, region.layer))
         return found
 
-    def _zones(self, state: GameState) -> list[ZoneId]:
+    def _zones(self, state: GameState, extra: Iterable[ZoneId] = ()) -> list[ZoneId]:
         bids = [bank_bid(p, side) for p in range(self.players) for side in (Side.FACTORY, Side.HARBOR)]
-        return list(dict.fromkeys([*zones_of(state), *bids]))
+        return list(dict.fromkeys([*zones_of(state), *bids, *extra]))
 
-    def zones_at(self, x: float, y: float, state: GameState) -> list[ZoneId]:
+    def zones_at(self, x: float, y: float, state: GameState, extra: Iterable[ZoneId] = ()) -> list[ZoneId]:
         """Every zone under the point, topmost first (the focus seat's first among equals)."""
-        hits = [(zone, layer) for zone, rect, layer in self.zone_rects(state) if rect.contains(x, y)]
+        hits = [(zone, layer) for zone, rect, layer in self.zone_rects(state, extra) if rect.contains(x, y)]
         hits.sort(key=lambda hit: (-hit[1], hit[0].owner != self.focus))
         return [zone for zone, _ in hits]
 
-    def zone_at(self, x: float, y: float, state: GameState) -> Optional[ZoneId]:
-        hits = self.zones_at(x, y, state)
+    def zone_at(self, x: float, y: float, state: GameState, extra: Iterable[ZoneId] = ()) -> Optional[ZoneId]:
+        hits = self.zones_at(x, y, state, extra)
         return hits[0] if hits else None
 
     def layout(self, state: GameState, draft=None, sealed_bidders: Iterable[int] = ()) -> list[Sprite]:
-        """Everything to draw for this state. `draft` adds its staged pieces (a container
-        Bank bid not yet played); `sealed_bidders` get a bid marker."""
+        """Everything to draw for this state. `draft` (a running flow) adds the pieces in its trays
+        (new, bought or returned containers, a container Bank bid not yet played); `sealed_bidders`
+        get a bid marker."""
         frame = self._frame(state)
         staged = draft.staged if draft is not None else {}
         sprites = self._surfaces(state)
         shared: dict[Rect, list[tuple[ZoneId, Token]]] = {}
         regions: dict[Rect, tuple[Region, float]] = {}
         existing = set(zones_of(state))
-        for zone in self._zones(state):
+        for zone in self._zones(state, staged):
             placed = self.region_rect(zone, frame)
             if placed is None:
                 continue

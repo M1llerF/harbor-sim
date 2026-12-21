@@ -1,7 +1,9 @@
 """The main window: `python -m harbor_sim.gui [--demo] [--auto-close] [--postscript FILE]`.
 
-The table on the left is drawn from photos (scene.py, renderer.py); the human plays by
-dragging pieces (drag.py) and with the controls in the side panel, all through one Draft."""
+The table on the left is drawn from photos (scene.py, renderer.py). The human plays guided
+actions: the side panel lists what can be done now (the ActionCatalog) and shows the current
+step of the running flow; pieces can also be dragged (drag.py). A turn stays undoable until
+it is confirmed at a commit point; the bots wait for that."""
 
 from __future__ import annotations
 
@@ -15,10 +17,11 @@ from typing import Optional, Sequence
 
 from .. import components as C
 from ..interact import describe
-from ..interact.draft import ControlState, DraftError, Verdict
+from ..interact.catalog import Entry
+from ..interact.draft import Verdict
+from ..interact.flows import Choose
 from ..interact.session import GameConfig, GameSession, load_evolved_params
-from ..interact.specs import ControlKind
-from ..state import GameState, LotKind
+from ..state import GameState
 from ..zones import Piece
 from .animate import plan
 from .dialogs import EndDialog, SetupDialog
@@ -117,13 +120,6 @@ class HarborApp:
         move.pack(fill="x", pady=4)
         self.summary = ttk.Label(move, text="", wraplength=wrap)
         self.summary.pack(fill="x")
-        buttons = ttk.Frame(move)
-        buttons.pack(fill="x", pady=2)
-        self.draft_buttons = [ttk.Button(buttons, text=text, command=command)
-                              for text, command in (("Confirm", self.confirm), ("Undo", self.undo),
-                                                    ("Clear", self.clear))]
-        for button in self.draft_buttons:
-            button.pack(side="left", padx=1)
         self.controls = ttk.Frame(move)
         self.controls.pack(fill="x")
         self.message_label = ttk.Label(move, text="", foreground="#a00", wraplength=wrap)
@@ -171,15 +167,14 @@ class HarborApp:
         self._schedule_tick()
 
     def redraw(self, events=(), skip=(), animation_ms: int = 0) -> None:
-        """Draws the table: the draft's preview while the human is moving pieces, else what the human may see."""
+        """Draws the table: the running flow's preview, else what the human may see."""
         session = self.session
         if session is None:
             return
         before = self.renderer.sprites
-        draft = session.draft
-        drawing_draft = draft is not None and bool(draft.gestures or draft.staged)
-        self.drawn_state = draft.preview if drawing_draft else session.display_state()
-        sprites = self.scene.layout(self.drawn_state, draft if drawing_draft else None, session.sealed_bidders())
+        flow = session.flow
+        self.drawn_state = flow.preview if flow is not None else session.display_state()
+        sprites = self.scene.layout(self.drawn_state, flow, session.sealed_bidders())
         self.animator.forget()
         self.renderer.draw(sprites, banner=self._banner())
         if events:
@@ -230,106 +225,106 @@ class HarborApp:
         for child in self.controls.winfo_children():
             child.destroy()
         session = self.session
+        if session.pending_commit:
+            moves = [describe.option_text(m, session.display_state(), session.human, session.names)
+                     for m in session.turn_moves()]
+            self.summary.configure(text=f"Confirm your turn: {session.pending_commit}.\n" + "\n".join(moves))
+            self._buttons([("Confirm", self.confirm), ("Undo", self.undo)])
+            return
         if not session.human_to_move:
             waiting = "Game over." if session.over else ("Watching the bots." if session.spectating
                                                          else "Waiting for the bots...")
             self.summary.configure(text=waiting)
-            for button in self.draft_buttons:
-                button.state(["disabled"])
             return
-        for button in self.draft_buttons:
-            button.state(["!disabled"])
-        draft = session.draft or session.begin_draft()
-        self.summary.configure(text=self._draft_summary(draft))
-        for row, control in enumerate(draft.pending_controls()):
-            self._control_widget(control).grid(row=row, column=0, sticky="w", pady=1)
+        flow = session.flow
+        if flow is None:
+            self.summary.configure(text="Choose an action, or drag a piece on the table.")
+            entries = session.catalog().entries()
+            self._buttons([(entry.label, lambda e=entry: self.start_entry(e)) for entry in entries], columns=2)
+            if session.turn is not None:
+                self._buttons([("Undo", self.undo)])
+            return
+        self.summary.configure(text=f"{flow.flow.name}: {flow.describe_step()}   cost ${flow.draft.cost}")
+        step = flow.step
+        if isinstance(step, Choose):
+            options = flow.options()
+            if isinstance(options, range):
+                self._amount(options)
+            else:
+                self._buttons([(step.text(flow, value), lambda v=value: self.flow_op("choose", v))
+                               for value in options], columns=2)
+        extra = [("Done", lambda: self.flow_op("done"))] if not isinstance(step, Choose) or step.default else []
+        self._buttons(extra + [("Back", lambda: self.flow_op("back")), ("Cancel", lambda: self.flow_op("cancel"))])
 
-    def _draft_summary(self, draft) -> str:
-        if not draft.gestures and not draft.values:
-            return "Drag a piece on the table, or use a control below."
-        spec = draft.matching_spec()
-        lines = [f"{spec.name if spec else 'Not a whole move yet'}   cost ${draft.cost}"]
-        try:
-            lines.append(describe.option_text(draft.compose(), self.session.display_state(),
-                                              self.session.human, self.session.names))
-        except DraftError as error:
-            lines.append(str(error))
-        return "\n".join(lines)
-
-    def _control_widget(self, control: ControlState) -> ttk.Frame:
+    def _buttons(self, rows: list, columns: int = 3) -> ttk.Frame:
         frame = ttk.Frame(self.controls)
-        frame.control = control.name
-        if control.kind is ControlKind.AMOUNT:
-            low, high = control.bounds
-            ttk.Label(frame, text=control.label).pack(side="left")
-            frame.value = tk.StringVar(value=str(control.value if control.value is not None else low))
-            ttk.Spinbox(frame, from_=low, to=high, textvariable=frame.value, width=5).pack(side="left", padx=3)
-            frame.button = ttk.Button(frame, text="Set", width=4,
-                                      command=lambda: self.use_control(control.name, _as_int(frame.value.get())))
-            frame.button.pack(side="left")
-        elif control.kind is ControlKind.BUTTON and len(control.options) == 1:
-            frame.button = ttk.Button(frame, text=control.label, command=lambda: self.use_control(control.name))
-            frame.button.pack(side="left")
-        else:
-            ttk.Label(frame, text=control.label).grid(row=0, column=0, columnspan=3, sticky="w")
-            for k, option in enumerate(control.options):
-                ttk.Button(frame, text=self._option_text(control.name, option),
-                           command=lambda o=option: self.use_control(control.name, o)).grid(
-                    row=1 + k // 3, column=k % 3, sticky="ew", padx=1)
+        frame.pack(fill="x", pady=1)
+        for k, (text, command) in enumerate(rows):
+            ttk.Button(frame, text=text, command=command).grid(row=k // columns, column=k % columns, sticky="ew",
+                                                                padx=1)
         return frame
 
-    def _option_text(self, name: str, value) -> str:
-        if name == "accept":
-            return self.session.names[value]
-        if name == "bank_lot":
-            kind, lot = value
-            return f"{'cash' if kind is LotKind.CASH else 'container'} lot {describe.ROMAN[lot]}"
-        if name == "buy_out":
-            return f"with {value} loan{'s' if value != 1 else ''}"
-        return str(value)
+    def _amount(self, options: range) -> None:
+        frame = ttk.Frame(self.controls)
+        frame.pack(fill="x", pady=1)
+        frame.control = "amount"
+        frame.value = tk.StringVar(value=str(options[0]))
+        ttk.Spinbox(frame, from_=options[0], to=options[-1], textvariable=frame.value, width=5).pack(side="left")
+        frame.button = ttk.Button(frame, text="Set", width=4,
+                                  command=lambda: self.flow_op("choose", _as_int(frame.value.get())))
+        frame.button.pack(side="left", padx=3)
 
-    def use_control(self, name: str, value=None) -> Verdict:
+    def start_entry(self, entry: Entry) -> Verdict:
         played = self.session.moves_played
-        verdict = self.session.control(name, value)
+        verdict = self.session.start_flow(entry)
+        self._after_human(verdict, played)
+        return verdict
+
+    def flow_op(self, op: str, *args) -> Verdict:
+        played = self.session.moves_played
+        verdict = self.session.flow_step(op, *args)
+        self._after_human(verdict, played)
+        return verdict
+
+    def end_turn(self) -> Verdict:
+        played = self.session.moves_played
+        verdict = self.session.request_end_turn()
         self._after_human(verdict, played)
         return verdict
 
     def confirm(self) -> Verdict:
+        """Confirms the turn at a commit point; the bots then carry on."""
         if self.session is None:
             return Verdict(False, "no game")
-        draft = self.session.draft
-        skip = {(g.src, g.dst) for g in draft.gestures} if draft else set()
-        played = self.session.moves_played
-        verdict = self.session.confirm()
-        self._after_human(verdict, played, skip)
+        verdict = self.session.confirm_commit()
+        self._after_human(verdict, self.session.moves_played)
         return verdict
 
-    def _after_human(self, verdict: Verdict, played: int, skip=frozenset()) -> None:
+    def _after_human(self, verdict: Verdict, played: int) -> None:
         if not verdict:
             self.message(verdict.reason[:1].upper() + verdict.reason[1:])
-            self._refresh_move_panel()
+            self.refresh()
             return
         self.message("")
-        if self.session.moves_played > played:
-            ms = HUMAN_ANIMATION_MS if self.delay.get() > 0 else 0
-            self.refresh(self.session.last_events, skip, ms)
+        ms = HUMAN_ANIMATION_MS if self.delay.get() > 0 else 0
+        self.refresh(self.session.last_events if self.session.moves_played > played else (), animation_ms=ms)
+        if self.session.bots_may_act:
             self._schedule_tick()
-        else:
-            self.refresh()
+
+    def after_drop(self, played: int) -> None:
+        self._after_human(Verdict(True), played)
 
     def undo(self) -> None:
-        if self.session and self.session.draft:
-            self.session.draft.undo()
-            self.message("")
-            self.refresh()
-
-    def clear(self) -> None:
-        if self.session and self.session.draft:
-            self.session.draft.clear()
+        if self.session and self.session.undo():
             self.message("")
             self.refresh()
 
     def _append_log(self) -> None:
+        if len(self.session.log) < self.log_shown:  # undone moves leave the log
+            self.log.configure(state="normal")
+            self.log.delete("1.0", "end")
+            self.log.configure(state="disabled")
+            self.log_shown = 0
         lines = self.session.log[self.log_shown:]
         if not lines:
             return
@@ -368,7 +363,7 @@ class HarborApp:
         if session.over:
             self._finish()
             return
-        if self.paused.get() or session.human_to_move:
+        if self.paused.get() or not session.bots_may_act:
             return
         session.bot_step()
         delay = self.delay.get()
