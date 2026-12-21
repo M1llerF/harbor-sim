@@ -42,6 +42,9 @@ class Piece(str, Enum):
     WAREHOUSE = "warehouse"
     SHIP = "ship"
     LOAN = "loan card"
+    # Markers that no zone stores; they show who leads a Bank auction or has bid on a delivery.
+    AUCTION_TOKEN = "auction token"
+    BID_MARKER = "bid marker"
 
 
 class Role(str, Enum):

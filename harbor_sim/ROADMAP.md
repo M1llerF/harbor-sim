@@ -485,3 +485,118 @@ Notes for Phase 8 (interaction layer):
 - `IN_HAND(actor)` is the source for Reshelve and PlaceInBank gestures. Its contents are `containers_in(state, in_hand(actor))` while the decision is pending.
 - `test_ledger.py` has `snapshot()` and `replay()`, which replay events on a zone snapshot. The round-trip test can reuse them.
 - When rerunning the equivalence check with the Phase 4 best parameters, pass `--params` to both `trace_games` runs; the files carry the agent mix, so heuristic, random and mixed sets can sit side by side.
+
+## Handoff: Phase 8
+What was built (`harbor_sim/interact/`, headless; nothing imports tkinter):
+- `pieces.py`: `PIECE_KINDS[Piece]` is a `PieceKind(sprite, by_color, fungible, draggable, count)` row. It reuses `zones.Piece`, which gained `AUCTION_TOKEN` and `BID_MARKER`; no zone accepts these two. Only containers, factories, warehouses and ships are draggable. `Token(piece, color=None, owner=None)` is one piece on the table; a ship's `owner` is its seat. Helpers: `container(c)`, `factory(c)`, `WAREHOUSE`, `ship_token(p)`, `sprite_key(token)` (for example `"container-red"` or `"ship-2"`) and `count_in(state, zone, token)`.
+- `specs.py`: data plus tiny builders.
+  - `Pattern(piece, src: End, dst: End, price=None, when=None, unmet="", once=False)`, where `End(kind, owner: Owner, keys=None)`. `Owner` is `ME`, `OPPONENT`, `DOCKED` (the harbor where my ship is, in the preview), `VICTIM` (the seizure's victim), `NONE` or `ANY`.
+  - `MoveSpec(name, move_types, build, lead, extra, lead_controls, controls, offers)`. A spec matches a draft when every gesture fits its `lead + extra` patterns, every control set is in its `controls`, and a lead gesture or lead control is present. `build(draft) -> Move` reads the preview layouts and the draft's gestures (`layout`, `lots_from`, `bag_from`, `dealt`).
+  - `SPECS` has 20 rows and covers all 19 move types.
+  - `CONTROLS[name] = Control(label, kind, offered, plays, bounds, spends)`. `kind` is BUTTON, CHOICE or AMOUNT. `offered(move, view)` gives the value an offered move carries, so the options come from `legal_moves`; there is no code per dialog.
+  - The controls are `end_turn`, `take_loan`, `repay_loan`, `produce` (Produce when nothing can be produced), `bank_lot` (`(LotKind, lot)` to open), `bank_cash_bid`, `bid`, `bid_loans`, `accept` and `buy_out`.
+  - `DraftError(ValueError)`.
+- `draft.py`: `Draft(view, decision=None)` holds the one gesture validator.
+  - `check(token, src, dst, count=1) -> Verdict` is a dry run. `try_gesture(...)` is the same check, after which the gesture is applied to `preview`. `Verdict(ok, reason)` is truthy when ok.
+  - `targets(token, src, count=1)` lists the zones that would accept the piece, from `drop_zones()` (the preview's zones plus my `BANK_BID` zones).
+  - `control(name, value=None) -> Verdict`. A button or a lone choice needs no value.
+  - `pending_controls() -> [ControlState(name, label, kind, plays, options, bounds, value)]`.
+  - `compose() -> Move` raises `DraftError` with the reason: "nothing to play yet", "this does not make a whole move yet", "ambiguous: A or B", or a builder's reason such as "choose which cash lot to open" or "deal the containers evenly over the open Bank lots".
+  - Also: `matching_spec()`, `cost` (cash paid in the preview plus spending amounts), `undo()`, `clear()`, and the fields `gestures`, `values`, `staged`, `preview`, `offered` and `specs`.
+  - The checks, in order:
+    1. it is my decision;
+    2. the piece is draggable and mine, if it has an owner;
+    3. src is not dst;
+    4. dst accepts the piece (`ZONE_KINDS`);
+    5. dst exists;
+    6. src holds `count` such pieces in the preview;
+    7. a pattern of an available spec matches kinds, keys, owners and `when`, and fits with the draft's earlier gestures and controls, and `once` is respected;
+    8. room in the preview (`ledger.has_room`), skipped for moves within one store;
+    9. `can_afford` the pattern's price.
+  - A spec is available when it answers the decision (`ANSWERS`) and `legal_moves(view.state)` offers a move of its shape. The shortlist only gates which kinds of move are possible now; layouts, purchases and amounts are free.
+  - The preview uses the ledger on a clone of `view.state`: `transfer`, `arrange` (shuffles within one store, which need no free room), `move_ship`, `build` and `pay` (lot prices to the seller, the $1 wage on the first Produce gesture, track costs).
+  - Containers taken from `IN_HAND` shrink the preview's pending decision. For Reshelve, they shrink the bag of the destination's store, so returned containers can only go back to their own store.
+  - Containers dropped on `BANK_BID(me, side)` leave my lot, and the draft holds them in `staged`, because the bid zone exists only once the auction is opened or taken over.
+- `session.py`, moved from `gui/session.py` (same role and API):
+  - New: `begin_draft()`, `gesture(token, src, dst, count=1) -> Verdict`, `control(name, value=None) -> Verdict` (a control with `plays` confirms at once), `confirm() -> Verdict`, `draft` and `last_events`.
+  - Every move, human or bot, is `apply_events` on a clone, which then replaces `state`, as `step` did. A refusal leaves everything as it was, and the draft stays for fixing. The draft resets after every move.
+  - The log is the move's headline (`describe_move`), then `describe.event_lines(events the human may see, names, state_after)`. Spectators see public events only. Bots' sealed bids are logged as "places a sealed bid" until `BidsRevealed`.
+- `describe.py`, moved from `gui/describe.py`. Move phrasing is unchanged. What a move sets off is phrased from events (`event_lines`): turn headers, interest with the amount actually paid, forced loans, automatic seizures, revealed bids (with loans, and a note when a runoff follows), Bank auctions won and game over. This replaces `reveal_text` and the session's before/after state diffing, and it fixes the Phase 5 known limitation (interest without amounts, unlogged automatic seizures). A runoff reveal shows the runoff amounts, "added to the first bids".
+- `gui/session.py` and `gui/describe.py` are now re-exports, so the Phase 5 window works unchanged. `--demo --auto-close` finished a 4-player game (96 turns, exit code 0).
+
+Gesture patterns (`specs.py`; owners seen from the mover):
+| spec (move) | lead gestures | may also include | controls |
+|---|---|---|---|
+| Build a factory | factory(colour): supply → my factory track (once; pays the next cost) | | |
+| Build a warehouse | warehouse: supply → my warehouse track (once) | | |
+| Produce | container: supply → my factory lot (the first pays the $1 wage to the right) | my factory lot → my factory lot | `produce` (when nothing fits) |
+| Buy from a factory | container: an opponent's factory lot → my harbor lot (pays the lot price) | my harbor lot → my harbor lot | |
+| Buy from a harbor | container: the docked harbor's lot → my ship (pays the lot price) | | |
+| Load from the Bank | container: my holding → my ship (ship at the Bank) | | |
+| Sail | ship: ocean → an opponent's harbor, the Bank, or Container Island (needs cargo); or a dock → ocean (once) | the docked-harbor purchase, the holding load (after the sail) | |
+| Reprice the factory store / the harbor store | container: my lot → my lot, on the same side | | |
+| Bid containers at the Bank | container: my factory lot → `BANK_BID(me, FACTORY)`; my harbor lot → `BANK_BID(me, HARBOR)` | | `bank_lot` (when opening) |
+| Bid cash at the Bank | | | `bank_cash_bid`, `bank_lot` (when opening) |
+| Reshelve | container: in hand → my factory lot or my harbor lot (its own store) | shuffles within either store | |
+| Place in the Bank | container: in hand → a Bank container lot (dealt evenly, lowest lot first) | | |
+| Seize | container: the victim's island, ship, holding, harbor lot or factory lot → a Bank container lot | | |
+| Take a loan, Repay a loan, End the turn, Accept a bid, Buy the cargo out | | | `take_loan`, `repay_loan`, `end_turn`, `accept` (choice), `buy_out` (all play at once) |
+| Sealed delivery bid | | | `bid` (amount), `bid_loans` |
+
+Tests (`tests/test_interact.py`, 16 tests, about 40 s; the round trip itself takes 26 s):
+- Round trip, the key test:
+  - For every move of 9 games (random, heuristic and mixed at 3, 4 and 5 players), the test takes the move's own events from the real journaled state. These are the events recorded before the turn flow carries on: a scratch clone with `engine.advance` patched out gives their count, and the test checks they are a prefix of the real journal.
+  - `ContainersMoved` (not into a hand), `ShipMoved` and `Built` become `try_gesture` calls from the mover's `PlayerView`, and each destination must be in `targets()`. The non-spatial parts become `control` calls.
+  - `compose()` must give a move whose `step` result equals the original's: both state equality and the `snapshot` helper.
+  - Result: 2,961 moves, 2,580 gestures and 1,512 controls, with all 19 move types covered.
+- A larger one-off run (seeds 100-104 at 3, 4 and 5 players, for random, heuristic and mixed agents): 45 games and 12,949 moves (11,499 gestures, 6,219 controls) all round-trip, in 84 s. By move: EndTurn 2,971; Sail 2,745 (plus 233 with a harbor purchase and 179 with a load); Produce 975; Reprice 688; RaiseBankBid 622 cash and 362 containers; Bid 615; FactoryPurchase 553; TakeLoan 447; RepayLoan 380; Reshelve 362; BuildFactory 333; StartBankAuction 314 containers and 271 cash; Seize 229; BuildWarehouse 224; PlaceInBank 170; AcceptBid 155; HarborPurchase 54; LoadFromBank 45; BuyOut 22.
+- Rejections, each with its reason and with the preview, gestures and staged pieces unchanged (and the zone not in `targets()`):
+  - the wrong piece for a zone;
+  - over capacity, in a store and on a ship;
+  - an opponent's lot or harbor dock used as a destination;
+  - another player's ship;
+  - out of turn, for gestures, controls and compose;
+  - a gesture that does not answer the decision ("you cannot produce now" while bidding);
+  - mixing two moves;
+  - not enough cash;
+  - a second ship move.
+- `targets()` agrees with `try_gesture` (then `undo`) on every drop zone, for 60 moves of a mixed game.
+- Hidden information: with two different sealed bids by player 1, player 2's draft preview, `pending_controls()`, cost and event log lines are identical. Opponents' cards are `HIDDEN_CARD` in previews.
+- A human plays a whole 4-player game only through `session.gesture`, `session.control` and `session.confirm`. Each move's log line matches, every bot bid is logged as "places a sealed bid", and `last_events` holds only public events or the human's own.
+- The engine's reason comes back from `confirm` (producing a colour without a factory), and nothing changes.
+- Compose and undo: the reasons, `undo` and `clear` restore the preview, and a staged container bid needs `bank_lot`. Log lines come from events: interest, forced loan, automatic seizure.
+- The full suite has 216 tests and passed in 168 s, including `test_gui.py` (with the Tk smoke test) and both golden traces.
+
+Decisions:
+- One validator, with no per-move checks. The rules it knows are only those in the patterns and in the `ZONE_KINDS` table. Three small things depend on the move kind: returned containers go to their own store (the IN_HAND side); the anchored Sail must come first (in its builder); and the even dealing for Place in the Bank and Seize is checked at compose. Everything else (factory colours, producing the maximum, seizure order, bid minimums) is left to `apply`, and its reason comes back from `confirm`.
+- The Bank lot to open is a control. `BANK_BID`'s key is the side, so a drop does not say which cash lot is wanted. Reprice is two specs, so mixing the two stores is refused when the gesture is made.
+- Control amount bounds (cash, plus $10 per available loan) are hints for the UI; the engine judges.
+- `describe.py` moved into `interact/` because the session builds the log, and `interact` must not depend on `gui`.
+
+Known issues:
+- `try_gesture` accepts some drafts the engine will refuse (a partial Produce, a colour without a factory, a seizure out of order). This is intended: `confirm` returns the engine's reason, and the draft stays.
+- `targets()` costs one check per drop zone (about 40 to 60 zones, well under a millisecond each). Call it once per drag start, not per motion event.
+- A draft is not revalidated if the state changes under it; the session drops it after every move.
+
+Notes for Phase 9:
+- `DragController`:
+  - On press, hit-test a sprite to get `(token, src)`. Pass the zone the piece is in, so the ship's src is its `DOCK` zone and its token is `ship_token(me)`. Call `session.draft or session.begin_draft()`, then `draft.targets(token, src)` to light up the targets.
+  - On release, hit-test the zone under the pointer and call `session.gesture(token, src, dst)`. Snap if it is ok; otherwise animate back and show `verdict.reason`.
+  - Fungible pieces move one at a time, or as a stack with `count`.
+  - Confirm, Undo and Clear call `session.confirm()`, `session.draft.undo()` and `session.draft.clear()`.
+- Side panel: build the widgets from `draft.pending_controls()` (BUTTON, CHOICE or AMOUNT with `bounds`) and call `session.control(name, value)`. Show `draft.matching_spec().name` and `draft.cost`; `describe.option_text(draft.compose(), ...)` gives a sentence when the draft composes.
+- Rendering: draw `session.draft.preview` while a draft has gestures, else `display_state()`. Also draw `draft.staged` at the Bank bid area. Animate `session.last_events`.
+- The scene should map every zone that `draft.drop_zones()` can return to a screen region:
+  - `SUPPLY`: trays by colour for containers and factories, plus warehouses.
+  - `FACTORY_LOT(owner, price)` and `HARBOR_LOT(owner, price)`: one slot per price on that owner's board.
+  - `FACTORY_TRACK(owner)` and `WAREHOUSE_TRACK(owner)`: the track slots.
+  - `SHIP(owner)`: the cargo area on the ship sprite. The ship sprite itself sits in a `DOCK` zone.
+  - `DOCK(OCEAN)`, `DOCK(CONTAINER_ISLAND)`, `DOCK(BANK)` and `DOCK(HARBOR, owner)`: ship berths.
+  - `ISLAND(owner)`: an area on the offshore island photo.
+  - `BANK_LOT(i)` and `BANK_CASH(i)`: the Bank lots.
+  - `BANK_HOLDING(owner)`: the holding areas.
+  - `BANK_BID(owner, side)`: the leader's bid on the auctioned cash lot. For a new bid, place it next to the cash lots and use `bank_lot` to pick the lot.
+  - `IN_HAND(owner)`: a tray shown only while a Reshelve or Place-in-Bank decision is pending.
+  - `PURSE` and `DELIVERY_BID`: text overlays, not drop targets.
+  - Hit-testing needs only the zone at a point; the draft decides what is allowed.
+- Sprites come from `sprite_key(token)`. `PIECE_KINDS[...].draggable` says which sprites respond to a press.
