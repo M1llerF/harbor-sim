@@ -6,7 +6,6 @@ from PIL import Image
 
 from ..font import draw_text
 from .ground import DEEP, RNG, fbm, water
-from .logos import logo
 from .master import MASTER as M
 from .master import snap
 
@@ -161,47 +160,6 @@ def container(color):
     return {"k": "ink", "o": o, "d": d, "l": LIGHT[color]}
 
 
-def ship_pixels(x0, y0, player, cargo=()):
-    """A 38x12 container ship pointing east (bow to the quay): steel deck and holds, player-colour rim,
-    south hull face in the player's shade, white bridge at the stern."""
-    L, T = 38, 10
-    col, dk = PLAYER[player]
-    grid = {}
-    def xe(y):
-        return 37 - int(round(abs(y - 4.5) * 1.15))
-    hull = {(x, y) for y in range(T) for x in range(0, xe(y) + 1)}
-    for (x, y) in hull:
-        edge = any((x + dx, y + dy) not in hull for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-        grid[(x, y)] = "ink" if edge else "steel"
-    for (x, y) in hull:
-        if grid[(x, y)] == "steel" and any(grid.get((x + dx, y + dy)) == "ink" for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-            grid[(x, y)] = col
-    for x in range(1, xe(T - 1) + 1):                     # south hull face
-        grid[(x, T)] = dk
-        grid[(x, T + 1)] = "ink"
-    grid[(0, T)] = "ink"
-    grid[(xe(T - 1) + 1, T)] = "ink"
-    for b in range(5):                                    # five holds
-        bx = 9 + b * 5
-        for x in range(bx, bx + 4):
-            for y in range(2, 8):
-                grid[(x, y)] = "asphalt_dk"
-    for x in range(2, 8):                                 # bridge
-        for y in range(1, 9):
-            grid[(x, y)] = "ink" if x in (2, 7) or y in (1, 8) else "white"
-    for y in range(3, 7):
-        grid[(6, y)] = "ink"
-    grid[(4, 4)] = grid[(4, 5)] = col
-    for b, c in cargo:                                    # crosswise containers in holds
-        o, d = CONTAINER_RGB[c]
-        bx = 9 + b * 5
-        for x in range(bx, bx + 4):
-            for y in range(2, 8):
-                grid[(x, y)] = "ink" if x in (bx, bx + 3) and False else (d if y == 7 or x == bx + 3 else o)
-        grid[(bx, 2)] = LIGHT[c]
-    return [(x0 + x, y0 + y, c) for (x, y), c in grid.items()]
-
-
 # --- the island --------------------------------------------------------------------------------
 PLAYER = {"orange": ("orange", "orange_dk"), "purple": ("purple", "purple_dk"), "teal": ("teal", "teal_dk"),
           "pink": ("pink", "pink_dk"), "black": ("ink", "red")}
@@ -215,11 +173,33 @@ HEXES = {"orange": (CX - DX, CY - DY), "pink": (CX - DX, CY + DY), "purple": (CX
 ROW_A, ROW_B = (-11, 1), (-16, -5, 6)
 SLOTS = ([(x, -18) for x in ROW_A] + [(x, 10) for x in ROW_A] + [(x, -11) for x in ROW_B]
          + [(x, 3) for x in ROW_B] + [(x, -4) for x in ROW_B])
-QUAY_X = (38, 50)
+QUAY_X = (43, 50)
+
+
+def _pad_slots():
+    """Every 10x6 container place (11 x 7 pitch) wholly inside the pad's border, clear of the emblem
+    chip at the top (x -5..5, y -19..-9 plus its shadow); rows centred, filled top to bottom."""
+    def inside(x, y):
+        return max(abs(y) / (SQ3 / 2), abs(x) + abs(y) / SQ3) <= R - 1.5
+    def fits(x, y):
+        clear = not (y <= -8 and x <= 5 and x + 9 >= -5)
+        return clear and all(inside(cx + 0.5, cy + 0.5) for cx in (x, x + 9) for cy in (y, y + 5))
+    out = []
+    for y in range(-18, 16, 7):
+        best = []
+        for start in range(-23, -10):
+            row = [x for x in range(start, 24, 11) if fits(x, y)]
+            if len(row) > len(best) or (len(row) == len(best) and row and abs(row[0] + row[-1] + 9) < abs(best[0] + best[-1] + 9)):
+                best = row
+        out += [(x, y) for x in best]
+    return out
+
+
+PAD_SLOTS = _pad_slots()
 BERTHS = (48, 68, 88, 108)                  # ship centre lines
 
 
-def build(bg, cargo):
+def build(bg, cargo, seated=tuple(HEXES)):
     cv = Canvas(bg)
     h, w = cv.h, cv.w
     xx, yy = cv.xx, cv.yy
@@ -290,16 +270,16 @@ def build(bg, cargo):
         cv.paint(dilate(body, 1) & ~body, "ink")
         cv.paint(body, "steel_dk")
         cv.paint(top, "steel")
+        if k not in seated:                               # a company not in this game: a closed, neutral pad
+            cv.paint(top & ~(cv.hexd(cx, cy - RAISE) <= R - 2.3), "grey3")
+            continue
         col, inner = PLAYER[k]
         cv.paint(top & ~(cv.hexd(cx, cy - RAISE) <= R - 2.3), col)
         cv.paint((cv.hexd(cx, cy - RAISE) <= R - 2.3) & ~(cv.hexd(cx, cy - RAISE) <= R - 3.5), inner if k == "black" else PLAYER[k][1])
         tx, ty = int(round(cx)), int(round(cy - RAISE))
-        plate = ["." + "k" * 18 + "."] + ["k" + "w" * 18 + "k"] * 18 + ["." + "k" * 18 + "."]
-        cv.blit(tx - 10, ty - 10, plate, {"k": "ink", "w": "white"}, shadow=((1, 1),))
-        lg = np.array(logo(k))
-        cv.blit_pixels([(tx - 8 + i, ty - 8 + j, tuple(int(v) for v in lg[j, i, :3]))
-                        for j in range(16) for i in range(16) if lg[j, i, 3] > 0], shadow=())
-        for (sx, sy), c in zip(SLOTS, cargo.get(k, ())):
+        from .emblems import badge
+        badge(cv, tx - 5, ty - 19, k)
+        for (sx, sy), c in zip(PAD_SLOTS, cargo.get(k, ())):
             sx, sy = tx + sx, ty + sy
             cv.blit(sx, sy, CONTAINER, container(c), shadow=((1, 1),))
     # billboard over the north shore
@@ -362,5 +342,6 @@ def render(cargo=DEMO_CARGO, ships=(("orange", ()), ("teal", ((0, "blue"), (1, "
     bg = np.array(snap(Image.fromarray(water(w, h, seed=seed, pal=DEEP, density=22)[..., :3].copy(), "RGB")).convert("RGB"))
     cv, _ = build(bg, dict(cargo))
     for berth, (player, load) in zip(BERTHS, ships):
-        cv.blit_pixels(ship_pixels(0, berth - 6, player, load), shadow=((1, 1), (1, 2)))
+        from .ship import ship_pixels as ship2
+        cv.blit_pixels(ship2(0, berth - 8, player, load), shadow=((1, 1), (1, 2)))
     return snap(Image.fromarray(cv.a, "RGB"))

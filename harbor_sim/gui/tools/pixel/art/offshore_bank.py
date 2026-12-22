@@ -16,6 +16,8 @@ from PIL import Image
 
 from ..font import draw_text, text_size
 from . import container_island as ci
+from .emblems import badge
+from .ship import ship_pixels as ship2
 from .ground import DEEP, RNG, fbm, water
 from .master import MASTER as M
 from .master import snap
@@ -24,8 +26,8 @@ Canvas, dilate, erode, shift, ring_distance = ci.Canvas, ci.dilate, ci.erode, ci
 W, H = 214, 160
 
 # --- layout --------------------------------------------------------------------------------------
-QUAY_X = (38, 50)
-BERTHS = (46, 64, 82, 100)
+QUAY_X = (43, 50)
+BERTHS = (42, 62, 82, 102)
 DEPOT = (50, 28, 98, 138)                     # concrete yard x0, y0, x1, y1
 BAY_X, BAY_W, BAY_H = 56, 37, 17
 BAY_Y = (32, 52, 72, 92, 112)
@@ -36,7 +38,7 @@ HQ = dict(x0=110, x1=200, front=44, depth=14, height=17)          # main block f
 COLS = (108, 140, 172)                       # exchange columns, each 28 wide
 COL_W = 28
 LOT_TOP, LOT_FACE = (55, 69), (69, 77)       # container-lot platform: top face, front face (numeral)
-LOT_TAG = (77, 85)                           # the money-bid tag hangs right under it
+LOT_TAG = (77, 87)                           # the money-bid tag hangs right under it
 HEDGE_Y = (88, 92)
 VAULT_TOP, VAULT_FACE = (94, 103), (103, 113)
 COUNTER_TOP, COUNTER_FACE = (116, 131), (131, 140)
@@ -108,10 +110,11 @@ def ground(cv):
     x0, y0, x1, y1 = DEPOT
     yard_r = rect(cv, x0, y0, x1, y1)
     quay = rect(cv, QUAY_X[0], BERTHS[0] - 10, QUAY_X[1] + 2, BERTHS[-1] + 10)
-    hq_r = rect(cv, HQ["x0"] - 6, 2, HQ["x1"] + 6, 50)
+    hq_r = rect(cv, HQ["x0"] - 6, 9, HQ["x1"] + 6, 50)
     ex_r = rect(cv, *EXCHANGE)
     built = yard_r | quay | hq_r | ex_r
     land |= dilate(built, 3) & ~quay | quay
+    land &= cv.yy > 5 + 3 * fbm(W, H, 10, 77)                     # the island ends inside the cell: water above it
     dist = ring_distance(land, 12)
     wob = fbm(W, H, 14, 73)
     cv.paint(~land & (dist <= 3 + 6 * wob), "shallow")
@@ -183,7 +186,8 @@ def container_lot(cv, x0, numeral, cargo, bid=None):
         cv.paint(t, mark)
         if player == "black":
             cv.paint(rect(cv, x0 + 2, LOT_TAG[1] - 1, x0 + COL_W - 2, LOT_TAG[1]), accent)
-        text(cv, f"${amount}", x0 + COL_W // 2 + 1, LOT_TAG[0] + 0, "white", anchor="mt")
+        badge(cv, x0 + 2, LOT_TAG[0], player)                       # who is bidding
+        text(cv, f"${amount}", x0 + 13, LOT_TAG[0] + 2, "white" if player != "black" else "red")
 
 
 def cash_lot(cv, x0, numeral, cash, bidder=None):
@@ -245,32 +249,46 @@ def cargo_counter(cv, bid=None):
 
 # --- headquarters --------------------------------------------------------------------------------
 def headquarters(cv):
-    """Art Deco with a real footprint: a deep main block, its facade in proportion; a stepped tower set back
-    on the roof, each tier standing on the one below; piers and dark glass; frieze; portal."""
-    x0, x1, front, depth, height = HQ["x0"], HQ["x1"], HQ["front"], HQ["depth"], HQ["height"]
+    """Art Deco with real depth: a long limestone block; corner piers rising above it; a stepped crown set
+    back on the roof; in front, a deep portico of columns whose recess and cast shadow give the facade its
+    relief. The name runs along the frieze. Nothing comes nearer than 5 px to the top of the cell."""
+    x0, x1 = 105, 205
     cx = (x0 + x1) // 2
-    roof_t, face_t, face_b = block(cv, x0, x1, front, depth, height)
-    # tower tiers, set back from the facade, each standing on the roof below it
-    tiers = [(cx - 18, cx + 19, front - 4, 8, 7, height), (cx - 9, cx + 10, front - 6, 5, 5, height + 7)]
-    for tx0, tx1, tf, td, th, el in tiers:
-        t_top, t_face, t_bot = block(cv, tx0, tx1, tf, td, th, el)
-        for x in range(tx0 + 2, tx1 - 1, 3):
-            cv.paint(rect(cv, x, t_face + 1, x + 1, t_bot - 1), "asphalt")
-    cv.paint(rect(cv, cx, t_top - 3, cx + 1, t_top), "yellow")                 # gold finial
-    # facade: frieze with the name and one thin gold line; ground floor of piers and glass; portal
-    cv.paint(rect(cv, x0, face_t, x1, face_t + 8), "asphalt_dk")
-    cv.paint(rect(cv, x0, face_t + 8, x1, face_t + 9), "yellow_dk")
+    # main block: roof 14..23, facade 23..44
+    roof_t, face_t, face_b = block(cv, x0 + 7, x1 - 7, 44, 9, 21)
+    cv.paint(rect(cv, x0 + 7, face_t, x1 - 7, face_t + 9), "asphalt_dk")             # the frieze
+    cv.paint(rect(cv, x0 + 7, face_t + 9, x1 - 7, face_t + 10), "yellow_dk")
     text(cv, "OFF-SHORE BANK", cx + 1, face_t + 1, "yellow", anchor="mt")
-    for x in range(x0 + 2, x1 - 2):
-        if (x - x0) % 4 == 2 and not (cx - 8 <= x <= cx + 8):
-            cv.paint(rect(cv, x, face_t + 10, x + 2, face_b - 1), "asphalt")
-    cv.paint(rect(cv, cx - 7, face_t + 9, cx + 8, face_b), "white")
-    cv.paint(rect(cv, cx - 5, face_t + 10, cx + 6, face_b), "sand")
-    cv.paint(rect(cv, cx - 3, face_t + 10, cx + 4, face_b), "yellow")
-    cv.paint(rect(cv, cx, face_t + 10, cx + 1, face_b), "yellow_dk")
-    # steps down to the forecourt, the reflecting pool
-    for i, y in enumerate(range(face_b, face_b + 2)):
-        cv.paint(rect(cv, cx - 9 - 2 * i, y, cx + 10 + 2 * i, y + 1), "white" if i % 2 == 0 else "sand")
+    for x in range(x0 + 9, x1 - 8, 4):                                         # piers and deep windows
+        cv.paint(rect(cv, x, face_t + 11, x + 2, face_b - 1), "asphalt")
+        cv.paint(rect(cv, x + 2, face_t + 11, x + 3, face_b - 1), "sand_dk")
+    # corner piers, taller than the block, each with a lit west face and a shaded east edge
+    for px0, px1 in ((x0, x0 + 7), (x1 - 7, x1)):
+        t, f, bt = block(cv, px0, px1, 45, 9, 26)
+        cv.paint(rect(cv, px1 - 2, f, px1, bt), "sand_dk")
+        for y in range(f + 3, bt - 2, 4):
+            cv.paint(rect(cv, px0 + 2, y, px1 - 3, y + 2), "asphalt")
+        cv.paint(rect(cv, px0 + 2, t + 2, px1 - 2, t + 4), "yellow_dk")             # lamp on top
+    # stepped crown set back on the roof
+    t1 = block(cv, cx - 16, cx + 17, 28, 4, 5, 9)
+    t2 = block(cv, cx - 8, cx + 9, 26, 3, 4, 14)
+    for tx0, tx1, (tt, tf, tb) in ((cx - 16, cx + 17, t1), (cx - 8, cx + 9, t2)):
+        for x in range(tx0 + 2, tx1 - 1, 3):
+            cv.paint(rect(cv, x, tf + 1, x + 1, tb), "sand_dk")
+    cv.paint(rect(cv, cx, t2[0] - 3, cx + 1, t2[0]), "yellow")                          # gold finial
+    # portico: entablature on columns, a dark recess behind them, the door in its depth
+    px0, px1 = cx - 19, cx + 20
+    pt, pf, pb = block(cv, px0, px1, 50, 3, 11)
+    cv.shade(rect(cv, px1 + 1, pf, px1 + 4, pb) & ~rect(cv, px0, pt, px1, pb))       # shadow on the facade
+    cv.paint(rect(cv, px0, pf, px1, pf + 2), "sand")
+    cv.paint(rect(cv, px0 + 1, pf + 2, px1 - 1, pb), "asphalt_dk")
+    cv.paint(rect(cv, cx - 3, pf + 4, cx + 4, pb), "yellow")
+    cv.paint(rect(cv, cx, pf + 4, cx + 1, pb), "yellow_dk")
+    for x in range(px0 + 1, px1 - 2, 6):
+        if not (cx - 4 <= x <= cx + 2):
+            cv.paint(rect(cv, x, pf + 2, x + 3, pb), "white")
+            cv.paint(rect(cv, x + 2, pf + 2, x + 3, pb), "sand_dk")
+    cv.paint(rect(cv, px0 - 1, pb, px1 + 1, pb + 1), "white")                          # the top step
     return cx
 
 
@@ -279,7 +297,7 @@ def tree(cv, tx, ty):
 
 
 # --- build ---------------------------------------------------------------------------------------
-def build(bg, lots_cargo, holding, cash=(1, 2, 3), money=None, cargo=None):
+def build(bg, lots_cargo, holding, cash=(1, 2, 3), money=None, cargo=None, seated=BAY_ORDER):
     """money: (player, amount, lot index) for a container-lot auction; cargo: (player, lot index,
     factory colours, harbor colours) for a cash-lot auction."""
     cv = Canvas(bg)
@@ -289,9 +307,10 @@ def build(bg, lots_cargo, holding, cash=(1, 2, 3), money=None, cargo=None):
     # tree lines screen the bank from its cargo yard
     hedge(cv, COLS[0], COLS[-1] + COL_W, *HEDGE_Y)
     for y0, player in zip(BAY_Y, BAY_ORDER):
-        bay(cv, BAY_X, y0, player, holding.get(player, ()))
+        if player in seated:                                     # unseated companies: an empty bay
+            bay(cv, BAY_X, y0, player, holding.get(player, ()))
     cx = headquarters(cv)
-    for tx, ty in ((70, 22), (84, 20), (98, 22), (66, 148), (82, 150), (106, 48), (204, 46), (204, 150)):
+    for tx, ty in ((70, 22), (84, 20), (98, 22), (66, 148), (82, 150), (204, 150)):
         if land[min(ty, H - 1), tx] and land[ty - 6, tx]:
             tree(cv, tx, ty)
     for i, (x0, num) in enumerate(zip(COLS, ("I", "II", "III"))):
@@ -311,7 +330,7 @@ def render(state=SAMPLE, ships=(("purple", ((0, "white"),)), ("pink", ()))):
     bg = np.array(snap(Image.fromarray(bg, "RGB")).convert("RGB"))[0:H, 213:213 + W].copy()
     cv = build(bg, **state)
     for berth, (player, load) in zip(BERTHS, ships):
-        cv.blit_pixels(ci.ship_pixels(0, berth - 6, player, load), shadow=((1, 1), (1, 2)))
+        cv.blit_pixels(ship2(0, berth - 8, player, load), shadow=((1, 1), (1, 2)))
     return snap(Image.fromarray(cv.a, "RGB"))
 
 
