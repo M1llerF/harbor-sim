@@ -13,9 +13,9 @@ from harbor_sim.agents import RandomAgent
 from harbor_sim.engine import apply_events
 from harbor_sim.events import ShipMoved
 from harbor_sim.gui.animate import plan, pose_at, snap
-from harbor_sim.gui.assets_index import ASSETS_DIR, SCALES, asset_file
+from harbor_sim.gui.assets_index import ASSETS_DIR, SCALES, asset_file, best_scale
 from harbor_sim.gui.scene import (BANK_BAY, CONTAINER_BAY, HEADINGS, HOLD_SECTIONS, NOTCHES, SCENE, SEATINGS,
-                                  SHIP_LENGTH, SURFACE_SIZES, Mount, Placement, Rect, SlotLayout, Surface,
+                                  SHIP_LENGTH, SHIP_SCALE, SURFACE_SIZES, Mount, Placement, Rect, SlotLayout, Surface,
                                   TableScene, asset_requests, box, direction, inverse, region_of, ship_pose,
                                   transform)
 from harbor_sim.interact.draft import Draft
@@ -124,6 +124,38 @@ def test_seatings_face_the_centre_without_overlaps():
                 assert math.dist(edge, centre) < math.dist(back, centre)
             card, board = scene.card, scene.boards[focus].outline().bbox
             assert card.y0 >= board.y1 and math.isclose(card.center[0], board.center[0])
+
+
+def apart(a: Rect, b: Rect) -> bool:
+    return a.x1 <= b.x0 or b.x1 <= a.x0 or a.y1 <= b.y0 or b.y1 <= a.y0
+
+
+# Canvas sizes of the maximised window: 1920x1080 at 100% and 150% display scaling, and 1366x768.
+WINDOWS = {(1900, 1000): {3: 0.875, 4: 0.875, 5: 0.7}, (1900, 960): {3: 0.8, 4: 0.8, 5: 0.7},
+           (1346, 688): {3: 0.6, 4: 0.6, 5: 0.5}}
+
+
+def test_tables_fit_the_windows_with_the_move_panel_right_of_the_human_board():
+    for (width, height), scales in WINDOWS.items():
+        for players, scale in scales.items():
+            table_w, table_h = SEATINGS[players].size
+            assert best_scale(min(width / table_w, height / table_h)) == scale
+    for players in C.SUPPORTED_PLAYER_COUNTS:
+        for state in sampled_states(players, seed=20 + players, every=12):
+            for focus in range(players):
+                scene = TableScene(players, focus)
+                view = observe(state, focus)
+                width, height = scene.size
+                panel, side, board = scene.panel, scene.side, scene.boards[focus].outline().bbox
+                assert panel.x0 >= board.x1 and panel.y0 <= board.y1 and side.x1 <= board.x0
+                assert panel.w >= 320 and panel.h >= 380 and side.w >= 240 and side.h >= 380
+                taken = [m.outline().bbox for m in (*scene.boards.values(), *scene.islands.values())]
+                taken += [scene.card, *(quad.bbox for zone, quad, _ in scene.zone_rects(view.state)
+                                           if zone != dock(Location.OCEAN))]  # the ocean is the whole table
+                taken += [sprite.quad.bbox for sprite in scene.layout(view.state, sealed_bidders=view.sealed_bidders)]
+                for rect in (panel, side):
+                    assert 0 <= rect.x0 and rect.x1 <= width and 0 <= rect.y0 and rect.y1 <= height
+                    assert all(apart(rect, other) for other in taken), (players, focus, rect)
 
 
 def sampled_states(players: int, seed: int, every: int = 6, max_turns: int = 120):
@@ -347,7 +379,7 @@ def test_cargo_sits_one_container_per_hold_section_at_every_heading():
     region = SCENE[(K.SHIP, None)]
     for p in state.players:
         for heading in HEADINGS:
-            mount = Mount(Placement(700, 500, heading, 0.46), SURFACE_SIZES[Surface.SHIP])
+            mount = Mount(Placement(700, 500, heading, SHIP_SCALE), SURFACE_SIZES[Surface.SHIP])
             rect = mount.units(region.rect)
             items = [(ship(p.index), container(c)) for c in C.COLORS for _ in range(p.ship.cargo[c])]
             sprites = scene._place(state, region, mount, rect, items)
@@ -384,7 +416,7 @@ def test_ship_route_turns_glides_and_slides_in_nose_first():
         for t in (0.0, 0.2, 0.5, 0.8, 1.0):
             x, y, angle = ship_tween.at(t)
             assert angle in HEADINGS
-            mount = Mount(Placement(x, y, angle, 0.46), SURFACE_SIZES[Surface.SHIP])
+            mount = Mount(Placement(x, y, angle, SHIP_SCALE), SURFACE_SIZES[Surface.SHIP])
             rect = mount.units(Rect(0, 0, 1, 1))
             for k, rider in enumerate(riders):
                 rx, ry, rangle = rider.at(t)

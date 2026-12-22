@@ -1269,3 +1269,131 @@ Known issues:
 - While the turn awaits confirmation, the "actions used" plate shows the next player's provisional count (e.g. "Teal's actions: 0 of 2 used") behind the dialog.
 - The table is still height-bound on wide screens, so there are sea margins left and right. The card under your board takes about 22% of the table's height.
 - The assets folder is now 30 MB on disk (24.7 MB of PNG data), under the 40 MB budget; there are 4 more scale folders to commit.
+
+## Phase 13: Bigger table, move panel on the table, keyboard play and multi-select
+- Resize: keep the seating (islands in the middle, opponents around them facing the centre, the human at the bottom with the card under the board). Enlarge the opponents' boards, the islands and the ships; the human's board stays the largest. Tune `SEATINGS` for 3, 4 and 5 players at 1920x1080 (100% and 150% display scaling) and 1366x768.
+- Move panel on the table: "Your move" sits right of the human's board, bottom right, with the prompt, options or amount box, Done, Back, Cancel, Undo and End turn. The log, bot delay, Pause and New game go somewhere sensible; the freed width goes to the table.
+- Keyboard play, one scheme everywhere: digits are prices (1-4 factory, 2-6 harbor); arrows and Tab navigate; Space picks or selects; Enter is Done or confirm; Backspace undoes the last placement; Escape goes back or cancels; option lists work by arrows or digits; action letters B, P, F, H, S, R, C, L, and End turn; an on-screen key hint for the current step. One controller in the GUI layer reads the `FlowRun` step and the catalog; bindings are a data table, with no per-action handlers. Mouse and drags keep working and stay in sync with the keyboard highlight.
+- Multi-select: Ctrl+click toggles a container; Shift+click selects a range and/or a box drawn on empty table. Dragging a selected container moves the selection; clicking a place moves it there. The selection shows clearly, with a count. Keys: Space toggles, Shift+arrow extends, Ctrl+A selects all, a digit moves the selection. In picking steps the selection is the pick and Enter confirms. One selection model for mouse and keyboard; a group move is successive `FlowRun` place gestures, refused atomically with the reason; Backspace and Undo treat it as one step.
+- Design it by trying it: play real turns with synthetic key events on the real window, screenshot them, judge them as a player would, and revise at least twice. Record keypress counts before and after.
+- Tests: key-only turns equal session moves (Produce, Factory Purchase with harbor pricing, Harbor Purchase at a port, Reprice, a Bank container bid, End turn with confirm); disallowed price digits are refused and change nothing; 3, 4 and 5 players fit the window sizes, with the move panel right of the human's board and clear of the pieces; group moves (Ctrl-click drag, keyboard select plus digit, refused group, group picks in a purchase) equal single moves.
+- Update HOW_TO_PLAY.md: keyboard section with a key table and an example turn, multi-select, the new layout.
+
+## Handoff: Phase 13
+The table is larger, both panels sit on it, and the whole game can be played from the keyboard. Several containers can be selected and moved together with the mouse or the keys. The engine is unchanged. `interact/` gained one flow op (`group`).
+
+What was built:
+- `gui/scene.py`:
+  - `OPPONENT_SCALE` 0.55 (was 0.45), `ISLAND_SCALE` 0.6 (was 0.5), `SHIP_SCALE` 0.55 (was 0.46). `HUMAN_SCALE` stays 0.8.
+  - New `SEATINGS`: 3 and 4 players 2120x1141, 5 players 2380x1350. Side opponents sit high, beside the islands. The islands are split by a channel (440 units; 700 at 5 players) where docked ships lie.
+  - `_seating(size, seats, islands, ocean, hands)` derives two rects:
+    - `panel`: right of the human's board, to the table's bottom-right corner;
+    - `side`: left of the supply, to the bottom-left corner.
+  - `Seating.banner` and `TableScene.banner` are gone; `TableScene.panel` and `.side` replace them.
+  - Opponents' "In hand" trays get a spot beside their board (`seating.hands`, `TableScene._opponent_hand`).
+  - The supply sits a little further left (`SUPPLY_LEFT`).
+- `gui/assets_index.py`: `SCALES` adds 0.5, for 5 players at 1366x768. Assets rebuilt with `prepare_assets`: 2,943 PNGs, 32.3 MiB of PNG data, 39 MB on disk. Many piece files changed size, so git shows about 2,360 deletions and new files.
+- `gui/renderer.py`: the banner drawing is removed; `set_table(size)` takes only the size.
+- `gui/app.py`:
+  - Both panels are Tk frames embedded on the canvas (`create_window`) at `scene.panel` and `scene.side`, re-placed after every draw. There is no separate side column, so the table gets the full window width.
+  - "Your move" holds the status line (the old table banner), the step and its numbered options ("▶" marks the keyboard highlight; two columns past four), the amount box, Done, Back, Cancel, "N selected ($cost)", Undo, End turn (E), the red reason and the key hint.
+  - The side panel holds the log, the bot delay, Pause and New game. Buttons take no focus, so keys always reach the table.
+  - `show_keys()` draws the highlighted container (white frame), the selection (cyan frames), and the target lots with their prices while pricing. In a list, it outlines the highlighted option's places in white.
+  - `move_selection(dst=None, price=None)` moves the selection, or the highlighted container, in one `group` op. A price not among `selection.prices()` is refused before the flow is touched: "No $7 lot for this container: use $1/$2/$3/$4."
+  - `take_selection()` (Enter in a picking step) and `done()` (the Done button) take the selection first, then finish the step.
+  - `click(x, y, piece, state)`: Ctrl+click toggles, Shift+click selects the run from the highlighted one, and clicking a place with several selected moves them all. `band()` selects what a box drawn on empty table covers (Ctrl adds). `drop_group(dst)` handles a group drag.
+- `gui/select.py` (new): `Selection`, the one selection model shared by mouse and keyboard.
+  - `refresh(sprites, flow)` lists the containers the current Place step can move, grouped by place: trays, then my own lots, then the rest, cheapest first.
+  - It keeps a cursor and the chosen items. After a move the cursor follows the same piece, else the same spot, else the piece just moved.
+  - It offers `step`, `jump`, `toggle`, `extend`, `range_to`, `select_all` (here, then everything) and `moves(items, dst, price)`. `moves` builds the group's gestures: each container onto its own store's lot of that price, or to a place, or to its one target.
+- `gui/keys.py` (new): `Mode` (WAIT, IDLE, CHOOSE, AMOUNT, PRICE, PICK) comes from the session and the flow step alone. `KEYS` is the binding table (keys, modes, command, modifiers, hint). `KeyboardController.key(event)` finds the row and runs its command through the same entry points as the card and drags (`start_entry`, `flow_op`, `end_turn`, `undo`). The hint line is assembled from the rows that apply.
+- `gui/drag.py`: press and release keep Shift/Ctrl (`state`). Dragging a selected container carries the whole selection, onto the targets that all of them share (`selection.all_targets()`). A press on empty table draws a dashed band, tagged `band`.
+- `interact/flows.py`: `FlowRun.group(moves)`, each move `(token, src, dst or None, count)`; `dst` None means the piece's single target.
+  - It is one history entry, so Back and Backspace take a group back as one step.
+  - A refusal replays the history, so nothing moves.
+  - When a group runs out of targets (cash, room), the last place is tried, so the reason is the real one ("Not enough cash.").
+- `interact/session.py`: `flow_step("group", moves)`.
+
+The key scheme (final):
+| Key | Mode | Does | Why |
+|---|---|---|---|
+| B P F H S R C L | idle, choose | start that card action | the initials on the card; also work inside a list, so a wrong start is one key to fix |
+| E, + / − | idle | end turn, loan / repay | E is printed on the button; +/− read as borrow and repay |
+| digits | choose | option k | options are numbered in the panel |
+| digits | price | the price lot | prices are printed on the lots and are what the player thinks in. A container already on that price counts as allowed |
+| digits | amount | type the bid | |
+| ↑↓, Tab/Shift+Tab | choose | move the highlight | |
+| ←→ | price, pick | container within a place | places are rows on the board |
+| Tab/↓, Shift+Tab/↑ | price, pick | next/previous place (wraps) | reaching another seller's lot or the tray takes one key |
+| Space | price, pick | select / let go | pick and select are one concept |
+| Shift+←→ | price, pick | extend the selection | |
+| Ctrl+A | price, pick | all in this place; again for all | the second press covers "buy everything" |
+| Enter | all | choose / set / take the selection and Done / Done | Enter always finishes the step |
+| Backspace | flow, idle | undo the last placement or choice, or the last action | the same as Back and Undo |
+| Esc | flow | clear the selection, else cancel the action | |
+
+Trials, with synthetic key events on the real window, a crafted 4-player state and screenshots:
+- Round 1 (first scheme, single picks only): Produce with 3 containers took 5 keys (P 1 2 3 Enter). A Factory Purchase of 3 with harbor pricing took 12. Problems:
+  - the cursor jumped to another lot after each Reprice move;
+  - the hint offered prices "2/4/5/6", missing the source lot's own price;
+  - the frames were too thin to see on the photos;
+  - lots were ordered by screen position, not price;
+  - a Sail to "Pink's harbor" finished without buying, because the stock was at Teal's (option 3).
+- Round 2 fixed the cursor rule, the hint prices, the frame widths, the cheapest-first order, and Ctrl+A twice for all.
+- Round 3 key counts:
+
+  | turn | keys |
+  |---|---|
+  | Produce 3 | 5 (P 1 2 3 Enter), or 4 as a group (P Ctrl+A 2 Enter) |
+  | Factory Purchase 3 plus pricing | 9 as a group (F Enter Ctrl+A Ctrl+A Enter 5 5 6 Enter), 12 single |
+  | Sail plus Harbor Purchase of 2 | 6 (S 3 Space Tab Space Enter) |
+  | Reprice 2 | 6 (R 6 5 Tab 2 Enter) |
+  | Bank container bid | 4 (C 3 Space Enter) |
+  | delivery bid | 3 (3 Enter Enter) |
+  | End turn | 2 (E, Enter in the dialog) |
+  | price 7 in a Produce | refused with the allowed prices; state unchanged |
+
+- Mouse trials, in gestures (a drag, a click or a button). Starting the action counts as 1.
+
+  | turn | single | Ctrl+click | Shift+click | box |
+  |---|---|---|---|---|
+  | Produce 3 | 5 | 6 | 5 | 4 |
+  | buy 3 plus pricing | 9 | 10 | | 6 |
+  | Reprice 2 | 4 | 5 | | 4 |
+
+  Kept: the box, for groups that sit together (it is the only gesture that saves clicks); Ctrl+click, for scattered picks; Shift+click, a range within one place. Found in this round: Done ignored the selection in a picking step. Done now takes it, as Enter does.
+- Screenshots: `C:/Users/Equus/AppData/Local/Temp/claude/s/128076291056/scratchpad/phase13/`.
+  - `v1_table4.png`: the new 4-player layout.
+  - `r3_*.png`: round 3.
+    - `r3_produce.png`, `r3_produce_group.png`: the tray cursor, the price badges and the selection.
+    - `r3_factory_selected.png`, `r3_factory_price.png`: "3 selected ($8)", then the harbor pricing.
+    - `r3_sail_selected.png`: two harbor lots chosen at Teal's.
+    - `r3_reprice_moved.png`: the cursor stays on the moved piece.
+    - `r3_bank_pick.png`: the Bank bid pick.
+    - `r3_bid_loans.png`: the delivery bid's loans step.
+    - `r3_end_confirm.png`: the confirm dialog.
+    - `r3_refused.png`: the price 7 refusal.
+  - `m_produce_ctrl.png`, `m_produce_band.png`: the mouse trials.
+  - `final_5p_produce.png`, `final_3p_produce.png`: 5 and 3 players at 1920x1080, 150%.
+
+Tests (`tests/test_keys.py`, new; `tests/test_scene.py`):
+- Six key-only turns produce the same `turn_moves()` and state `repr` as `GameSession.play` of the same moves: Produce, Factory Purchase with harbor pricing, Harbor Purchase at a port, Sail with a Harbor Purchase, Reprice, and a Bank container bid.
+- End turn by keys opens the dialog; Enter confirms; the committed state matches.
+- A disallowed price digit is refused with the reason and changes nothing. The hint follows the step.
+- Keyboard group (Ctrl+A, 2) equals 2 2 2; Backspace takes the group back as one step.
+- A Ctrl+click group drag equals the single moves.
+- Group picks and a box selection in a purchase equal the key picks and the session move.
+- A refused group (not enough cash for all 3) leaves the state, the flow's count and its choices unchanged, with "Not enough cash."
+- `FlowRun.group` is atomic and goes back in one step.
+- Layout: 3, 4 and 5 players pick scale 0.875/0.875/0.7 on a 1900x1000 canvas, 0.8/0.8/0.7 at 1900x960 and 0.6/0.6/0.5 at 1346x688. For every focus seat, in sampled states, the move panel lies right of the human's board and the log left of it. Both are inside the table and clear of boards, islands, the card, every zone rect and every sprite.
+- Full suite: 257 passed in 139 s.
+
+Demo: `python -m harbor_sim.gui --demo --auto-close` finished (76 turns, 185 moves, exit 0).
+
+Known issues:
+- Answering other players' decisions works by keys only once its flow is open in the panel. With no flow (WAIT), keys do nothing.
+- Multi-select works only inside a running Place step. A drag outside an action still moves one piece.
+- The confirm dialog binds only Enter (Confirm); Escape is not bound there.
+- The window opens at nearly the full screen size (`screen - 20` by `screen - 80 x zoom`).
+- At 1366x768, 5 players draw at scale 0.5, where the card text is hard to read.
+- Assets are 39 MB on disk, near the 40 MB budget.

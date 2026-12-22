@@ -6,9 +6,13 @@ piece follows the pointer; release drops it on the zone under the pointer throug
 `session.drop`. An accepted drop redraws the table from the flow's preview, so the piece snaps
 into its slot; a refused one slides back and the reason is shown.
 
-A press and release without moving is a click, handed to the window (`host.click`): a click on
-the card or a board place, or click-to-place: click a piece (`select`), then click where it
-goes, which is the same `session.drop` as a drag."""
+A press and release without moving is a click, handed to the window (`host.click`, with the
+Shift/Ctrl state): a click on the card or a board place, or click-to-place: click a piece
+(`select`), then click where it goes, which is the same `session.drop` as a drag.
+
+Several containers move together: dragging one of the window's selected containers (see
+select.py) carries them all, and the drop is one group move (`host.drop_group`). A drag across
+empty table draws a box that selects the movable containers inside it (`host.band`)."""
 
 from __future__ import annotations
 
@@ -40,7 +44,11 @@ class Host(Protocol):
 
     def message(self, text: str) -> None: ...
 
-    def click(self, x: float, y: float, piece: Optional[int]) -> None: ...
+    def click(self, x: float, y: float, piece: Optional[int], state: int = 0) -> None: ...
+
+    def drop_group(self, dst: ZoneId) -> Verdict: ...
+
+    def band(self, x0: float, y0: float, x1: float, y1: float, state: int) -> None: ...
 
 
 @dataclass
@@ -55,6 +63,7 @@ class _Drag:
     at: tuple[float, float]    # where the piece's centre is now, table units
     moved: bool = False        # the pointer left the click slop: this is a drag
     index: int = -1            # the piece's sprite index
+    group: bool = False        # it carries the window's selected containers
 
 
 @dataclass(frozen=True)
@@ -73,6 +82,8 @@ class DragController:
         self.drag: Optional[_Drag] = None
         self.selected: Optional[Selected] = None
         self.pressed_at: Optional[tuple[float, float]] = None  # screen point of the press
+        self.state = 0                                         # Shift/Ctrl at the press
+        self.band_from: Optional[tuple[float, float]] = None   # table point where a box selection began
         canvas = renderer.canvas
         canvas.bind("<ButtonPress-1>", self.press)
         canvas.bind("<B1-Motion>", self.motion)
@@ -84,27 +95,38 @@ class DragController:
 
     def press(self, event) -> None:
         self.animator.finish()
+        self.renderer.canvas.focus_set()  # keys go to the table again after a click on the panel
         self.pressed_at = (event.x, event.y)
+        self.state = getattr(event, "state", 0)
         x, y = self._point(event)
         index = self.renderer.sprite_at(x, y)
         session = self.host.session
+        self.band_from = None
+        if index is None and session is not None and session.human_to_move and self.host.selection.groups:
+            self.band_from = (x, y)
         if index is None or session is None or not session.human_to_move:
             return  # a click on a place, or out of turn: handled on release
         sprite = self.renderer.sprites[index]
-        targets = session.drag_targets(sprite.token, sprite.zone)
+        selection = self.host.selection
+        item = selection.item_at(index)
+        group = item is not None and item in selection.chosen and len(selection.chosen) > 1
+        targets = selection.all_targets() if group else session.drag_targets(sprite.token, sprite.zone)
         rects = [rect for zone, rect, _ in self.host.scene.zone_rects(self.host.drawn_state, targets)
                  if zone in targets]
         self.renderer.highlight(rects)
+        carried = [selection.sprite_of[other] for other in selection.chosen] if group else [index]
         riders = [k for k, other in enumerate(self.renderer.sprites) if other.carrier == sprite.token]
-        original = [item for k in (index, *riders) for item in self.renderer.items[k]]
-        carried = [item for k in (index, *riders) for item in self.renderer.draw_sprite(self.renderer.sprites[k])]
+        original = [item for k in (*carried, *riders) for item in self.renderer.items[k]]
+        carried = [item for k in (*carried, *riders) for item in self.renderer.draw_sprite(self.renderer.sprites[k])]
         if not region_of(sprite.zone, self.host.drawn_state).stacked:  # one piece comes off a stack
             for item in original:
                 self.renderer.canvas.itemconfigure(item, state="hidden")
         self.drag = _Drag(sprite.token, sprite.zone, sprite, carried, original, targets,
-                          (x - sprite.x, y - sprite.y), (sprite.x, sprite.y), index=index)
+                          (x - sprite.x, y - sprite.y), (sprite.x, sprite.y), index=index, group=group)
 
     def motion(self, event) -> None:
+        if self.band_from is not None and self._wandered(event):
+            self._draw_band(self._point(event))
         if self.drag is not None:
             if not self.drag.moved and self._wandered(event):
                 self.drag.moved = True
@@ -129,6 +151,8 @@ class DragController:
     def release(self, event) -> Verdict:
         drag, self.drag = self.drag, None
         pressed, self.pressed_at = self.pressed_at, None
+        band, self.band_from = self.band_from, None
+        self.renderer.canvas.delete("band")
         if pressed is None:  # a release without its press (the click that closed a popup menu)
             return Verdict(False, "")
         x, y = self._point(event)
@@ -137,8 +161,10 @@ class DragController:
             if drag is not None:
                 self._put_back(drag)
             self.renderer.clear_highlight()
-            if not wandered:  # a sweep across empty table is nothing
-                self.host.click(x, y, drag.index if drag is not None else self.renderer.sprite_at(x, y))
+            if not wandered:
+                self.host.click(x, y, drag.index if drag is not None else self.renderer.sprite_at(x, y), self.state)
+            elif band is not None:  # a box drawn across empty table selects what lies inside
+                self.host.band(*band, x, y, self.state)
             return Verdict(False, "")
         self.select(None)
         self._carry(drag, event)
@@ -147,6 +173,8 @@ class DragController:
         dst = next((z for z in zones if z in drag.targets), zones[0] if zones else None)
         if dst is None or dst == drag.src:
             verdict = Verdict(False, "" if dst == drag.src else "drop it on a place on the table")
+        elif drag.group:
+            return self.host.drop_group(dst)  # the window redraws, or shows why not
         else:
             played = self.host.session.moves_played
             verdict = self.host.session.drop(drag.token, drag.src, dst)
@@ -158,6 +186,12 @@ class DragController:
             if verdict.reason:
                 self.host.message(verdict.reason[0].upper() + verdict.reason[1:] + ".")
         return verdict
+
+    def _draw_band(self, to: tuple[float, float]) -> None:
+        canvas = self.renderer.canvas
+        canvas.delete("band")
+        (x0, y0), (x1, y1) = self.renderer.to_canvas(*self.band_from), self.renderer.to_canvas(*to)
+        canvas.create_rectangle(x0, y0, x1, y1, outline="#ffffff", dash=(3, 3), width=2, tags=("band",))
 
     def select(self, selected: Optional[Selected]) -> None:
         """Click-to-place: holds a clicked piece and lights up where it may go (None lets go)."""

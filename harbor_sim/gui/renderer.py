@@ -66,7 +66,6 @@ class Renderer:
         self.sprites: list[Sprite] = []
         self.items: list[list[int]] = []
         self.table_size: tuple[int, int] = SEATINGS[4].size
-        self.banner_at: Point = (12, 10)
         self.origin: tuple[float, float] = (0.0, 0.0)  # canvas pixels of the table's top-left corner
         canvas.configure(background=SEA)
 
@@ -90,8 +89,8 @@ class Renderer:
         """Whether the table is larger than a canvas of this size (scrollbars are needed)."""
         return self.table_size[0] * self.scale > width + 1 or self.table_size[1] * self.scale > height + 1
 
-    def set_table(self, size: tuple[int, int], banner_at: Point) -> None:
-        self.table_size, self.banner_at = size, banner_at
+    def set_table(self, size: tuple[int, int]) -> None:
+        self.table_size = size
 
     def to_table(self, canvas_x: float, canvas_y: float) -> tuple[float, float]:
         return (canvas_x - self.origin[0]) / self.scale, (canvas_y - self.origin[1]) / self.scale
@@ -103,14 +102,12 @@ class Renderer:
         pixels = -max(8, round(size * self.scale))
         return (FAMILY, pixels, "bold") if bold else (FAMILY, pixels)
 
-    def draw(self, sprites: Sequence[Sprite], banner: str = "") -> None:
+    def draw(self, sprites: Sequence[Sprite]) -> None:
         self.canvas.delete("all")
         self.sprites = list(sprites)
         self.items = [[] for _ in self.sprites]
         for index in sorted(range(len(self.sprites)), key=lambda k: self.sprites[k].layer):
             self.items[index] = self.draw_sprite(self.sprites[index])
-        if banner:
-            self._banner(banner)
 
     def draw_sprite(self, sprite: Sprite) -> list[int]:
         if sprite.frame:
@@ -156,15 +153,6 @@ class Renderer:
             items.append(self.canvas.create_text(x0 + 4, y0 + 2, text=sprite.text, anchor="nw", fill=fg,
                                                  font=self.font(sprite.font * 0.85, bold=False)))
         return items
-
-    def _banner(self, text: str) -> None:
-        s = self.scale
-        x, y = self.to_canvas(*self.banner_at)
-        item = self.canvas.create_text(x, y, text=text, anchor="nw", fill="#ffffff",
-                                       font=self.font(17), width=430 * s)
-        x0, y0, x1, y1 = self.canvas.bbox(item)
-        plate = self.canvas.create_rectangle(x0 - 4, y0 - 2, x1 + 4, y1 + 2, fill=SEA_DARK, outline="")
-        self.canvas.tag_lower(plate, item)
 
     def highlight(self, quads: Iterable[Quad], tag: str = "highlight", dash: tuple = ()) -> None:
         """Outlines places in yellow: a drag's targets ("highlight"), or the running flow's places

@@ -201,14 +201,15 @@ class GameSession:
 
     def flow_step(self, op: str, *args) -> Verdict:
         """Advances the current flow: ("choose", value), ("place", token, src, dst[, count]) for a drag,
-        ("done",), ("back",) or ("cancel",). The move is applied when the flow is complete."""
+        ("group", moves) for several pieces moved together, ("done",), ("back",) or ("cancel",).
+        The move is applied when the flow is complete."""
         flow = self.flow
         if flow is None:
             return Verdict(False, "no action is in progress")
         if op == "cancel":
             self.flow = None
             return Verdict(True)
-        ops = {"choose": flow.choose, "place": flow.place, "done": flow.done, "back": flow.back}
+        ops = {"choose": flow.choose, "place": flow.place, "group": flow.group, "done": flow.done, "back": flow.back}
         if op not in ops:
             return Verdict(False, f"unknown step {op!r}")
         verdict = ops[op](*args)

@@ -7,7 +7,7 @@ from pathlib import Path
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 # Display scales (screen pixels per table unit) the images are prepared at, about 8% apart;
 # the window uses the largest that fits, so the table fills the window closely.
-SCALES = (0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.875, 0.95)
+SCALES = (0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.875, 0.95)
 
 
 def scale_dir(root: Path, scale: float) -> Path:

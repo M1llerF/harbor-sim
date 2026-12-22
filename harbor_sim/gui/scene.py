@@ -323,6 +323,7 @@ CASH_CIRCLES = (0.244, 0.500, 0.756)
 # of the lots they feed, and the hand (returned or won containers) to the left, above the supply.
 RIGHT_OF_BOARD = (1.03, 1.5)
 LEFT_OF_BOARD = (-0.47, -0.03)
+SUPPLY_LEFT = LEFT_OF_BOARD[0] - 0.08
 
 SCENE: dict[tuple[ZoneKind, Any], Region] = {
     **{(K.HARBOR_LOT, price): region for price, region in HARBOR_LOTS.items()},
@@ -348,7 +349,7 @@ SCENE: dict[tuple[ZoneKind, Any], Region] = {
     (K.DOCK, Location.CONTAINER_ISLAND): Region(Surface.CONTAINER_ISLAND,
                                                 Rect(-0.53, CONTAINER_BAY.y0, CONTAINER_BAY.x1, CONTAINER_BAY.y1),
                                                 berths=CONTAINER_BERTHS),
-    (K.SUPPLY, None): Region(Surface.BOARD, Rect(LEFT_OF_BOARD[0] - 0.08, 0.5, LEFT_OF_BOARD[1], 1.0),
+    (K.SUPPLY, None): Region(Surface.BOARD, Rect(SUPPLY_LEFT, 0.5, LEFT_OF_BOARD[1], 1.0),
                              SlotLayout(cols=6, fixed=12), stacked=True, label="Supply"),
     (K.IN_HAND, None): Region(Surface.BOARD, Rect(LEFT_OF_BOARD[0], 0.02, LEFT_OF_BOARD[1], 0.45),
                               SlotLayout(cols=6), label="In hand"),
@@ -385,10 +386,10 @@ PIECE_SIZES = {Piece.CONTAINER: (46, 22), Piece.FACTORY: (40, 34), Piece.WAREHOU
 OVERLAY_SIZES = {"bill-10": (22, 33), "bill-01": (22, 33), "auction-token": (30, 30), "bid-marker": (28, 28)}
 
 HUMAN_SCALE = 0.8      # the focus seat's board
-OPPONENT_SCALE = 0.45  # the other boards
-ISLAND_SCALE = 0.5
+OPPONENT_SCALE = 0.55  # the other boards
+ISLAND_SCALE = 0.6
 # Ships keep one size everywhere; it fits the island bays (a hull fills the bay's width).
-SHIP_SCALE = 0.46
+SHIP_SCALE = 0.55
 SHIP_LENGTH = PIECE_SIZES[Piece.SHIP][0] * SHIP_SCALE
 HEADINGS = tuple(range(0, 360, 15))
 TABLE_SCALE = 0.75     # pieces drawn off the table (the side panel's scoring card)
@@ -405,16 +406,24 @@ PHOTO_COLORS = {Color.WHITE: "white", Color.GREEN: "green", Color.RED: "red", Co
 class Seating(NamedTuple):
     """One player count's table. `seats` are by position around the table: 0 is the focus seat
     at the bottom, then the others in turn order (clockwise: left, top, right). `ocean` is each
-    position's berth in the open sea, as (nose x, nose y, heading) in table units. `card` is
-    the place for the focus player's aid card, under their board; `banner` the status line's
-    top-left corner."""
+    position's berth in the open sea, as (nose x, nose y, heading) in table units; `hands` the
+    place of each other position's "In hand" tray (table units; None for the focus seat, whose
+    tray lies left of its board). `card` is the focus player's aid card, under their board;
+    `panel` the move panel right of their board and its trays; `side` the log and game
+    controls, bottom left."""
     size: tuple[int, int]
     seats: tuple[Placement, ...]
     container_island: Placement
     offshore: Placement
     ocean: tuple[tuple[float, float, int], ...]
+    hands: tuple[Optional[Rect], ...]
     card: Rect
-    banner: Point
+    panel: Rect
+    side: Rect
+
+
+MARGIN = 4    # table units kept clear along the table's edge
+PANEL_GAP = 14
 
 
 def _card_under(seat: Placement) -> Rect:
@@ -423,24 +432,37 @@ def _card_under(seat: Placement) -> Rect:
     return Rect(seat.x - w / 2, top, seat.x + w / 2, top + w * AID_ASPECT)
 
 
-def _seating(size, seats, islands_y, ocean) -> Seating:
+def _seating(size, seats, islands, ocean, hands) -> Seating:
+    """`islands` is (centre x, centre y, gap): the two islands side by side with a channel of
+    `gap` between them, where the ships docked at the boards above and below them lie."""
     seats = tuple(Placement(x, y, rot, HUMAN_SCALE if k == 0 else OPPONENT_SCALE)
                   for k, (x, y, rot) in enumerate(seats))
-    cx = size[0] / 2
-    half = SURFACE_SIZES[Surface.OFFSHORE][0] * ISLAND_SCALE / 2 + 12
-    return Seating(size, seats, Placement(cx - half, islands_y, 0, ISLAND_SCALE),
-                   Placement(cx + half, islands_y, 0, ISLAND_SCALE), tuple(ocean), _card_under(seats[0]), (12, 10))
+    cx, cy, gap = islands
+    half = SURFACE_SIZES[Surface.OFFSHORE][0] * ISLAND_SCALE / 2 + gap / 2
+    you = seats[0]
+    board_w, board_h = SURFACE_SIZES[Surface.BOARD][0] * you.scale, SURFACE_SIZES[Surface.BOARD][1] * you.scale
+    top, bottom = you.y - board_h / 2, size[1] - MARGIN
+    panel = Rect(you.x - board_w / 2 + RIGHT_OF_BOARD[1] * board_w + PANEL_GAP, top, size[0] - MARGIN, bottom)
+    side = Rect(MARGIN, top, you.x - board_w / 2 + (SUPPLY_LEFT * board_w) - PANEL_GAP, bottom)
+    return Seating(size, seats, Placement(cx - half, cy, 0, ISLAND_SCALE), Placement(cx + half, cy, 0, ISLAND_SCALE),
+                   tuple(ocean), tuple(None if r is None else Rect(*r) for r in hands), _card_under(seats[0]),
+                   panel, side)
 
 
-# The layout table: (x, y, rotation) of each position, the islands' centre line, and the ocean berths.
+# The layout table: the table's size; (x, y, rotation) of each position; the islands' centre and
+# the channel between them; the ocean berths; the opponents' "In hand" trays. Opponents' boards
+# sit high, beside the islands, so that the bottom corners hold the move panel and the log.
 SEATINGS: dict[int, Seating] = {
-    3: _seating((1700, 1088), ((850, 583, 0), (115, 285, 90), (1585, 285, 270)), 175,
-                ((660, 367, 0), (380, 360, 90), (1250, 367, 180))),
-    4: _seating((1800, 1362), ((900, 862, 0), (115, 455, 90), (900, 108, 180), (1685, 455, 270)), 455,
-                ((700, 647, 0), (380, 508, 90), (1097, 252, 180), (1420, 508, 90))),
-    5: _seating((1800, 1362), ((900, 862, 0), (115, 455, 90), (640, 108, 180), (1160, 108, 180),
-                               (1685, 455, 270)), 455,
-                ((700, 647, 0), (380, 508, 90), (850, 252, 0), (950, 252, 180), (1420, 508, 90))),
+    3: _seating((2120, 1141), ((1040, 641, 0), (132, 240, 90), (1988, 240, 270)), (1040, 253, 440),
+                ((990, 366, 0), (500, 405, 0), (1745, 210, 270)),
+                (None, (266, 35, 356, 105), (1764, 35, 1854, 105))),
+    4: _seating((2120, 1141), ((1040, 641, 0), (132, 240, 90), (1040, 132, 180), (1988, 240, 270)), (1040, 253, 440),
+                ((990, 366, 0), (500, 405, 0), (1090, 366, 180), (1745, 210, 270)),
+                (None, (266, 35, 356, 105), (1177, 262, 1255, 337), (1764, 35, 1854, 105))),
+    5: _seating((2380, 1350), ((1170, 850, 0), (132, 440, 90), (951, 132, 180), (1389, 132, 180),
+                               (2248, 440, 270)), (1170, 462, 700),
+                ((1110, 520, 0), (500, 150, 0), (970, 400, 180), (1370, 400, 0), (1880, 150, 180)),
+                (None, (20, 140, 110, 210), (648, 20, 734, 100), (1606, 20, 1692, 100), (2270, 140, 2360, 210))),
 }
 
 
@@ -581,8 +603,12 @@ class TableScene:
         return self.seating.card
 
     @property
-    def banner(self) -> Point:
-        return self.seating.banner
+    def panel(self) -> Rect:
+        return self.seating.panel
+
+    @property
+    def side(self) -> Rect:
+        return self.seating.side
 
     def mount(self, surface: Surface, owner: Optional[int], frame: Optional[_Frame] = None) -> Optional[Mount]:
         if surface is Surface.BOARD:  # an owner-less place on a board (the supply) is at the focus seat's
@@ -611,13 +637,23 @@ class TableScene:
 
     def place(self, zone: ZoneId, frame: _Frame) -> Optional[tuple[Region, Mount, Rect]]:
         """The zone's region, the mount it is on, and its rect in surface units."""
-        region = region_of(zone, frame.state)
+        region = self._opponent_hand(zone) or region_of(zone, frame.state)
         if region is None:
             return None
         mount = self.mount(region.surface, zone.owner, frame)
         if mount is None:
             return None
         return region, mount, mount.units(region.rect)
+
+    def _opponent_hand(self, zone: ZoneId) -> Optional[Region]:
+        """An opponent's "In hand" tray (containers to reshelve or place in the Bank) has its own
+        place by their board, from the seating; the focus seat's lies left of its board."""
+        if zone.kind is not K.IN_HAND or zone.key is not None or zone.owner in (None, self.focus):
+            return None
+        rect = self.seating.hands[self.positions[zone.owner]]
+        w, h = self.size
+        return Region(Surface.TABLE, Rect(rect.x0 / w, rect.y0 / h, rect.x1 / w, rect.y1 / h), GRID3,
+                      scale=OPPONENT_SCALE, label="In hand")
 
     def quad_of(self, zone: ZoneId, state: GameState) -> Optional[Quad]:
         placed = self.place(zone, self._frame(state))
@@ -939,6 +975,7 @@ def asset_requests() -> set[tuple[str, int, int, int]]:
         requests.add((name, w, h, 0))
     for name in _piece_assets(Piece.CONTAINER):
         requests.add((name, *piece_size(Piece.CONTAINER, TABLE_SCALE), 0))
+        requests.add((name, *piece_size(Piece.CONTAINER, OPPONENT_SCALE), 0))  # opponents' "In hand" trays
     return requests
 
 

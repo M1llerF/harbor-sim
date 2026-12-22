@@ -1,0 +1,243 @@
+"""Keyboard play: the fourth way to drive the running FlowRun, with one scheme everywhere.
+
+`KEYS` is the binding table. Each row names keys, the modes it works in, a command and the hint
+shown in the move panel. The mode comes from the session and the current flow step alone:
+- IDLE: your decision, no action running: the card's letters start actions;
+- CHOOSE: a Choose step with options (arrows or digits pick, Enter chooses);
+- AMOUNT: a Choose step over a range of amounts (type it, Enter sets it);
+- PRICE: a Place step whose pieces go onto your price lots (a digit is the price);
+- PICK: a Place step whose pieces go to one place each (Space selects, Enter takes them);
+- WAIT: nothing to do (bots, or the turn awaits its confirmation in the dialog).
+`KeyboardController.key(event)` finds the row and runs its command on the shared `Selection`
+and the app's own entry points (`start_entry`, `flow_op`, `end_turn`, `undo`), the same ones
+the card, board clicks and drags use. There are no per-action handlers."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any, Optional
+
+from ..decisions import ChooseAction
+from ..interact.flows import CardAction, Choose, Place
+
+A = CardAction
+
+
+class Mode(str, Enum):
+    WAIT = "wait"
+    IDLE = "idle"
+    CHOOSE = "choose"
+    AMOUNT = "amount"
+    PRICE = "price"
+    PICK = "pick"
+
+
+M = Mode
+FLOWING = frozenset({M.CHOOSE, M.AMOUNT, M.PRICE, M.PICK})
+PLACING = frozenset({M.PRICE, M.PICK})
+LISTING = frozenset({M.CHOOSE, M.PRICE, M.PICK})
+SHIFT, CONTROL = 0x1, 0x4
+DIGITS = tuple(str(d) for d in range(10)) + tuple(f"KP_{d}" for d in range(10))
+
+
+@dataclass(frozen=True)
+class Key:
+    keys: tuple[str, ...]
+    modes: frozenset
+    command: str
+    arg: Any = None
+    shift: bool = False
+    ctrl: bool = False
+    hint: str = ""      # shown in the move panel while the row applies; {prices} and {options} are filled in
+
+
+def _letters(action: CardAction, letter: str) -> Key:
+    return Key((letter,), frozenset({M.IDLE, M.CHOOSE}), "action", action)
+
+
+KEYS: tuple[Key, ...] = (
+    Key(DIGITS, frozenset({M.CHOOSE}), "digit", hint="1–{options} choose"),
+    Key(("Up", "Left"), frozenset({M.CHOOSE}), "move", -1, hint="↑/↓ highlight"),
+    Key(("Down", "Right", "Tab"), frozenset({M.CHOOSE}), "move", 1),
+    Key(("Tab",), frozenset({M.CHOOSE}), "move", -1, shift=True),
+    Key(("Return", "KP_Enter"), frozenset({M.CHOOSE}), "enter", hint="Enter choose"),
+    Key(DIGITS, frozenset({M.AMOUNT}), "digit", hint="type the amount"),
+    Key(("Up",), frozenset({M.AMOUNT}), "adjust", 1, hint="↑/↓ ±1"),
+    Key(("Down",), frozenset({M.AMOUNT}), "adjust", -1),
+    Key(("Return", "KP_Enter"), frozenset({M.AMOUNT}), "enter", hint="Enter set"),
+    Key(DIGITS, frozenset({M.PRICE}), "digit", hint="{prices} price"),
+    Key(DIGITS, frozenset({M.PICK}), "digit"),
+    Key(("Left",), PLACING, "move", -1, hint="←/→ container"),
+    Key(("Right",), PLACING, "move", 1),
+    Key(("Tab", "Down"), PLACING, "jump", 1, hint="Tab/↓ next place"),
+    Key(("Tab",), PLACING, "jump", -1, shift=True),
+    Key(("Up",), PLACING, "jump", -1),
+    Key(("space",), PLACING, "toggle", hint="Space select"),
+    Key(("Left",), PLACING, "extend", -1, shift=True, hint="Shift+←/→ more"),
+    Key(("Right",), PLACING, "extend", 1, shift=True),
+    Key(("a",), PLACING, "all", ctrl=True, hint="Ctrl+A all here"),
+    Key(("Return", "KP_Enter"), frozenset({M.PICK}), "enter", hint="Enter take them"),
+    Key(("Return", "KP_Enter"), frozenset({M.PRICE}), "enter", hint="Enter done"),
+    Key(("BackSpace",), FLOWING, "back", hint="Backspace undo"),
+    Key(("Escape",), FLOWING, "escape", hint="Esc cancel"),
+    _letters(A.BUILD, "b"), _letters(A.PRODUCE, "p"), _letters(A.FACTORY_PURCHASE, "f"),
+    _letters(A.HARBOR_PURCHASE, "h"), _letters(A.SAIL, "s"), _letters(A.REPRICE, "r"), _letters(A.CALL_BANK, "c"),
+    _letters(A.LOAD, "l"),
+    Key(("b", "p", "f", "h", "s", "r", "c", "l"), frozenset({M.IDLE}), "noop",
+        hint="B build · P produce · F factory buy · H harbor buy · S sail · R reprice · C call Bank · L load"),
+    Key(("plus", "equal", "KP_Add"), frozenset({M.IDLE}), "action", A.TAKE_LOAN, hint="+/− loan"),
+    Key(("minus", "KP_Subtract"), frozenset({M.IDLE}), "action", A.REPAY_LOAN),
+    Key(("e",), frozenset({M.IDLE}), "action", A.END_TURN, hint="E end turn"),
+    Key(("BackSpace",), frozenset({M.IDLE}), "undo", hint="Backspace undo"),
+)
+
+
+class KeyboardController:
+    """Reads the current step, keeps the option highlight and the typed amount, and runs the
+    commands of `KEYS` on the app's selection and entry points."""
+
+    def __init__(self, app):
+        self.app = app
+        self.option = 0      # the highlighted option of a Choose step
+        self.amount = ""     # digits typed for an amount
+        self._step: Optional[tuple] = None
+
+    def mode(self) -> Mode:
+        session = self.app.session
+        if session is None or not session.human_to_move or session.pending_commit:
+            return M.WAIT
+        flow = session.flow
+        if flow is None:
+            return M.IDLE if isinstance(session.state.pending, ChooseAction) else M.WAIT
+        self._follow(flow)
+        if isinstance(flow.step, Choose):
+            return M.AMOUNT if isinstance(flow.options(), range) else M.CHOOSE
+        if isinstance(flow.step, Place) and self.app.selection.cursor is not None and self.app.selection.pricing():
+            return M.PRICE
+        return M.PICK
+
+    def _follow(self, flow) -> None:
+        """A new step starts with its first option highlighted and no amount typed."""
+        step = (id(flow), flow.index, len(flow._history))
+        if step != self._step:
+            self._step, self.option, self.amount = step, 0, ""
+
+    def rows(self, mode: Mode) -> list[Key]:
+        return [row for row in KEYS if mode in row.modes]
+
+    def hint(self) -> str:
+        mode = self.mode()
+        if mode is M.WAIT:
+            return ""
+        fill = {"prices": _span(self.app.selection.prices()), "options": len(self._options())}
+        hints = [row.hint.format(**fill) for row in self.rows(mode) if row.hint]
+        return " · ".join(dict.fromkeys(hints))
+
+    def key(self, event) -> Optional[str]:
+        """The window's key handler: runs the matching row; "break" when one matched."""
+        mode = self.mode()
+        name = event.keysym if len(event.keysym) > 1 else event.keysym.lower()
+        state = getattr(event, "state", 0)
+        shift, ctrl = bool(state & SHIFT), bool(state & CONTROL)
+        for row in self.rows(mode):
+            if name in row.keys and row.ctrl == ctrl and (row.shift == shift or not row.shift and name.isalnum()):
+                getattr(self, "_" + row.command)(row.arg, name)
+                self.app.show_keys()
+                return "break"
+        return None
+
+    def _options(self) -> list:
+        flow = self.app.session.flow if self.app.session else None
+        if flow is None or not isinstance(flow.step, Choose):
+            return []
+        options = flow.options()
+        return [] if isinstance(options, range) else list(options)
+
+    def _noop(self, arg, name) -> None:
+        pass
+
+    def _move(self, delta: int, name) -> None:
+        if self.mode() is M.CHOOSE:
+            count = len(self._options())
+            self.option = (self.option + delta) % count if count else 0
+        else:
+            self.app.selection.step(delta)
+
+    def _jump(self, delta: int, name) -> None:
+        self.app.selection.jump(delta)
+
+    def _extend(self, delta: int, name) -> None:
+        self.app.selection.extend(delta)
+
+    def _toggle(self, arg, name) -> None:
+        selection = self.app.selection
+        selection.toggle(selection.cursor)
+
+    def _all(self, arg, name) -> None:
+        self.app.selection.select_all()
+
+    def _adjust(self, delta: int, name) -> None:
+        options = self.app.session.flow.options()
+        value = int(self.amount) if self.amount else options[0]
+        self.amount = str(max(options[0], min(options[-1], value + delta)))
+
+    def _digit(self, arg, name) -> None:
+        digit = int(name[-1])
+        mode = self.mode()
+        if mode is M.CHOOSE:
+            options = self._options()
+            if not 1 <= digit <= len(options):
+                self.app.message(f"Choose 1 to {len(options)}.")
+                return
+            self.option = digit - 1
+            self.app.flow_op("choose", options[digit - 1])
+        elif mode is M.AMOUNT:
+            self.amount = (self.amount + str(digit)).lstrip("0") or "0"
+        elif mode is M.PRICE:
+            self.app.move_selection(price=digit)
+        else:
+            self.app.message("This step takes pieces rather than pricing them: Space selects, Enter takes them.")
+
+    def _enter(self, arg, name) -> None:
+        mode = self.mode()
+        flow = self.app.session.flow
+        if mode is M.CHOOSE:
+            options = self._options()
+            if options:
+                self.app.flow_op("choose", options[min(self.option, len(options) - 1)])
+        elif mode is M.AMOUNT:
+            options = flow.options()
+            self.app.flow_op("choose", int(self.amount) if self.amount else options[0])
+        elif mode is M.PICK:
+            self.app.take_selection()
+        else:
+            self.app.flow_op("done")
+
+    def _back(self, arg, name) -> None:
+        if self.mode() is M.AMOUNT and self.amount:
+            self.amount = self.amount[:-1]
+            return
+        flow = self.app.session.flow
+        self.app.flow_op("back" if flow is not None and flow._history else "cancel")
+
+    def _escape(self, arg, name) -> None:
+        if self.app.selection.chosen:
+            self.app.selection.clear()
+            self.app.sync_held()
+            return
+        self.app.flow_op("cancel")
+
+    def _undo(self, arg, name) -> None:
+        self.app.undo()
+
+    def _action(self, action: CardAction, name) -> None:
+        self.app.start_action(action)
+
+
+def _span(prices: list[int]) -> str:
+    if not prices:
+        return "digit"
+    if prices == list(range(prices[0], prices[-1] + 1)) and len(prices) > 1:
+        return f"{prices[0]}–{prices[-1]}"
+    return "/".join(map(str, prices))

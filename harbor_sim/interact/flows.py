@@ -221,6 +221,13 @@ class FlowRun:
         """A drag: a gesture of the current Place step, or a drop that picks an option of the current Choose."""
         return self._do(("place", token, src, dst, count))
 
+    def group(self, moves: Sequence[tuple[Token, ZoneId, Optional[ZoneId], int]]) -> Verdict:
+        """Several pieces moved together as one step (one entry for `back`): each (token, src,
+        dst, count) is a gesture of the current Place step, judged as usual; a dst of None is
+        the one place the piece may go now (the bought tray, the ship, the next Bank lot). All
+        or nothing: if one is refused, the others are taken back and its reason is returned."""
+        return self._do(("group", tuple(moves)))
+
     def done(self) -> Verdict:
         return self._do(("done",))
 
@@ -241,8 +248,8 @@ class FlowRun:
         if verdict:
             self._history = history + [op]
             self._advance()
-        elif op[0] == "done":
-            self._replay(history)  # a refused "done" may have filled part of a tray
+        elif op[0] in ("done", "group"):
+            self._replay(history)  # a refused "done" may have filled part of a tray; a group, moved some
         return verdict
 
     def _replay(self, history: list[tuple]) -> None:
@@ -277,6 +284,24 @@ class FlowRun:
         if verdict and not self._within_store(src, dst):
             self.moved += count
         return verdict
+
+    def _group(self, moves: tuple) -> Verdict:
+        if not isinstance(self.step, Place):
+            return Verdict(False, "there is nothing to place now")
+        to = None
+        for token, src, dst, count in moves:
+            for _ in range(count if dst is None else 1):
+                if dst is not None:
+                    to = dst
+                else:
+                    found = self.targets(token, src)
+                    if len(found) > 1 or not found and to is None:
+                        return Verdict(False, "choose where they go" if found else "no room for more")
+                    to = found[0] if found else to  # nowhere left: the last place gives the reason
+                verdict = self._place(token, src, to, 1 if dst is None else count)
+                if not verdict:
+                    return verdict
+        return OK
 
     @staticmethod
     def _within_store(src: ZoneId, dst: ZoneId) -> bool:
