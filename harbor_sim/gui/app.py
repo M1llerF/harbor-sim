@@ -32,7 +32,9 @@ from .scene import TABLE_SCALE, TableScene, piece_size
 DEMO_DELAY_MS = 15
 SIDE_WIDTH = 290
 MAX_ANIMATION_MS = 600
+SHIP_ANIMATION_MS = 1600  # a sail turns and docks, so it may take longer, within the bot delay
 HUMAN_ANIMATION_MS = 350
+HUMAN_SHIP_MS = 1100
 
 
 class HarborApp:
@@ -157,6 +159,8 @@ class HarborApp:
         self.config = config
         self.session = GameSession(config, evolved=self.evolved)
         self.scene = TableScene(config.players, self.session.human)
+        self.renderer.set_table(self.scene.size, self.scene.banner)
+        self.renderer.fit(self.canvas.winfo_width(), self.canvas.winfo_height())
         self.end_shown = False
         self.log_shown = 0
         self.log.configure(state="normal")
@@ -166,8 +170,9 @@ class HarborApp:
         self.refresh()
         self._schedule_tick()
 
-    def redraw(self, events=(), skip=(), animation_ms: int = 0) -> None:
-        """Draws the table: the running flow's preview, else what the human may see."""
+    def redraw(self, events=(), skip=(), animation_ms: int = 0, ship_ms: int = 0) -> None:
+        """Draws the table: the running flow's preview, else what the human may see. Pieces
+        move in `animation_ms`; a sailing ship (and everything with it) in `ship_ms`."""
         session = self.session
         if session is None:
             return
@@ -178,18 +183,19 @@ class HarborApp:
         self.animator.forget()
         self.renderer.draw(sprites, banner=self._banner())
         if events:
-            self.animator.play(plan(events, before, sprites, skip), animation_ms)
+            tweens = plan(events, before, sprites, skip)
+            self.animator.play(tweens, ship_ms if any(t.route for t in tweens) else animation_ms)
 
     def _banner(self) -> str:
         session = self.session
         prefix = "Your turn: " if session.human_to_move else ""
         return prefix + session.status()
 
-    def refresh(self, events=(), skip=(), animation_ms: int = 0) -> None:
+    def refresh(self, events=(), skip=(), animation_ms: int = 0, ship_ms: int = 0) -> None:
         session = self.session
         if session is None:
             return
-        self.redraw(events, skip, animation_ms)
+        self.redraw(events, skip, animation_ms, ship_ms)
         self.status.configure(text=self._banner())
         supply = session.state.supply
         self.info.configure(text=f"Seed {session.config.seed}   turn {session.state.turn}   "
@@ -306,8 +312,9 @@ class HarborApp:
             self.refresh()
             return
         self.message("")
-        ms = HUMAN_ANIMATION_MS if self.delay.get() > 0 else 0
-        self.refresh(self.session.last_events if self.session.moves_played > played else (), animation_ms=ms)
+        animate = self.delay.get() > 0
+        self.refresh(self.session.last_events if self.session.moves_played > played else (),
+                     animation_ms=HUMAN_ANIMATION_MS if animate else 0, ship_ms=HUMAN_SHIP_MS if animate else 0)
         if self.session.bots_may_act:
             self._schedule_tick()
 
@@ -367,7 +374,8 @@ class HarborApp:
             return
         session.bot_step()
         delay = self.delay.get()
-        self.refresh(session.last_events, animation_ms=min(MAX_ANIMATION_MS, int(delay * 0.8)))
+        self.refresh(session.last_events, animation_ms=min(MAX_ANIMATION_MS, int(delay * 0.8)),
+                     ship_ms=min(SHIP_ANIMATION_MS, int(delay * 0.8)))
         self._schedule_tick()
 
     def _finish(self) -> None:

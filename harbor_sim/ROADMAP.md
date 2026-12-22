@@ -1029,3 +1029,132 @@ Notes for Phase 12 (input):
 - Side panel: `session.flow.describe_step()`, the options (`step.text(run, v)`; a `range` means a spinbox), Done (`flow_step("done")`), Back, Cancel, Undo (`session.undo()`) and End turn (`session.request_end_turn()`).
 - Confirm dialog: when `session.pending_commit` is set, list `session.turn_moves()` (with `describe.option_text`). Confirm calls `session.confirm_commit()`, then schedule the bots. Back or Undo calls `session.undo()`.
 - The three-ways test can drive one turn through `start_flow` (card), `at_zone` entries (board) and `drop` (drags), and compare `session.state`.
+
+## Handoff: Phase 11
+The table now follows the real one: the two islands in the middle, every board in front of its player facing the centre, ships that turn as they sail and dock nose-in, and the player-aid card under the focus player's board. The engine and `interact/` are unchanged. Interaction semantics are Phase 10's: a drop still resolves to the same zone (`DOCK`, `BANK_LOT`, trays...).
+
+What was built (`harbor_sim/gui/`):
+- `scene.py`, pure geometry and data:
+  - `Placement(x, y, rotation, scale)`: a surface's centre in table units, its clockwise rotation in degrees, and its scale against `SURFACE_SIZES` (the photos' proportions at "physical" scale 1: board 760x465, islands 500x653, ship 230x56).
+  - `transform(placement, size, local)` and `inverse(placement, size, point)` map 0..1 surface coordinates to table units and back. `Mount(placement, size)` wraps them in "surface units" (the surface's own unturned frame at its scale). It offers `point`, `local` (the inverse), `units(rect01)`, `quad(rect)` and `outline()`.
+  - `Quad`: a turned rectangle (4 corners) with `center`, `bbox` and `contains`. `box(cx, cy, w, h, angle)` builds one.
+  - Regions stay in surface-local 0..1 coordinates; the old rows are unchanged. Slots are computed in surface units and then transformed. `zones_at`/`zone_at` take the point into each surface's frame through `Mount.local`, so a hit-test is a plain rect test. `zone_rects(state, extra)` now returns `(zone, Quad, layer)` for outlines.
+  - `Sprite` has `angle` (clockwise degrees; images are prepared per angle) instead of `rotate`, `quad`/`rect` (bbox), `image_key = (asset, w, h, angle)` with w x h the unturned size, and `approach` (a docked ship's approach point). Text sprites are always upright: plates, counts and labels sit at the transformed centre.
+  - `Berth(anchor, heading, slide=1.0)`: where a ship's nose rests (surface 0..1 coordinates) and the way it points (degrees clockwise from east, in the surface's frame). `slide` is how many ship lengths behind the berth its approach point lies (0 for ocean berths). `ship_pose(mount, berth) -> ShipPose(placement, approach)`.
+  - `TableScene(players, focus)`: `size`, `boards` (seat -> Mount), `islands`, `table`, `ocean` berths, `card`, `banner`, `positions` (seat -> table position), `mount(surface, owner)`, `berths(zone, region)`, `berth_index(...)`, `ship_poses(state)`, `quad_of(zone, state)`, `layout`, `zone_rects`, `zones_at`, `zone_at`.
+  - Ships keep one size everywhere (`SHIP_SCALE` 0.46, sized to fill the island bays). Headings are `HEADINGS` (0..345 by 15).
+- `animate.py`:
+  - `ship_route(start, start_approach, end, end_approach)` gives keyframe `Pose`s: back out of the old berth to its approach point, turn toward the new approach point, glide there, turn to the berth's heading, then slide in nose-first. Leaving is this reversed.
+  - `pose_at(route, t)` interpolates by distance plus turning (`TURN_COST` 0.6 units per degree). The drawn heading is `snap`ped to the 15-degree images.
+  - `Tween` gains `route`, `offset` and `spin`. Cargo rides at its offset in the ship's frame, turning with it, so each container stays in its hold section.
+  - The `Animator` moves items absolutely and swaps a sprite's image when its prepared angle changes.
+  - Speed: bot sails take `min(1600, 0.8 x delay)` ms and other pieces `min(600, 0.8 x delay)`; a human move takes 1100 ms (ship) or 350 ms, and 0 when the delay is 0. Bot moves and the human's committed moves both animate.
+- `renderer.py`:
+  - `set_table(size, banner_at)` and `fit()` use the scene's size.
+  - Images are drawn at their angle; frames, highlights and missing-image placeholders are polygons; `sprite_at` tests `sprite.quad`.
+  - `image_for(sprite, angle)`.
+- `app.py`: sets the renderer's table from the scene and passes `ship_ms` for sail animations.
+- `assets_index.py`: `asset_file(root, scale, asset, w, h, angle=0)` names files `<asset>[-a<angle>]-<w>x<h>.png`. `SCALES = (0.55, 0.65, 0.8, 0.95)`.
+- `tools/prepare_assets.py`:
+  - Usage: `python -m harbor_sim.gui.tools.prepare_assets [--zip ".../Container Game Photos.zip"] [--aid ".../instruction_graphic.png"]`. Both default to the folder above `harbor_sim/`. In this worktree, pass the main checkout's paths.
+  - It turns boards and their pieces by quarter turns (exact transposes), and ships and cargo containers by the 24 headings (bicubic, canvas grown).
+  - It writes the aid card as `aid-card`.
+  - Result: 1,304 PNGs, 12.1 MB (s055 2.3, s065 2.8, s080 4.1, s095 5.3 MB).
+
+The layout table (`SEATINGS`, one `Seating` per player count, via `_seating`):
+- Each row gives `size`, `seats` (position 0 is the focus seat at the bottom; then turn order, clockwise from above: the next seat is on your left), the islands' centre line, the ocean berths per position, the card under the focus board, and the banner corner.
+- Scales: focus board 0.8 (608x372), other boards 0.45 (342x209), islands 0.5 (250x327), ship 0.46 (106x26).
+- Container Island sits left of the Off-Shore Bank, so their bays face outward to the side seats.
+
+| players | table | positions (x, y, rotation) | ocean berths (nose x, y, heading) |
+|---|---|---|---|
+| 3 | 1700x1115 | you (850,611,0); left (115,285,90); right (1585,285,270) | (660,395,0) (380,360,90) (1250,395,180) |
+| 4 | 1800x1380 | you (900,877,0); left (115,468,90); top (900,115,180); right (1685,468,270) | (700,661,0) (380,521,90) (1097,262,180) (1420,521,90) |
+| 5 | 1800x1380 | you (900,877,0); left (115,468,90); top-left (640,115,180); top-right (1160,115,180); right (1685,468,270) | (700,661,0) (380,521,90) (850,262,0) (950,262,180) (1420,521,90) |
+
+On a 1920x1080 screen at 150% (canvas about 1445x925 px) the window picks display scale 0.8 at 3 players and 0.65 at 4 and 5.
+
+Berths (measured from the photos' alpha channels):
+- Board notches: 4 along the top edge, `NOTCHES` at u 0.203-0.293, 0.372-0.461, 0.539-0.628, 0.707-0.797, 0.152 deep. `NOTCH_BERTHS` put the nose at each notch's inner end, heading 90 in board coordinates, so the ship points into the board whatever the rotation.
+- A visitor takes a notch by where it sits: `(visitor - owner - 1) mod n`, spread over the 4 notches (3 players use notches 0 and 3).
+- `DOCK(HARBOR)` is the band over the notches and the water just outside.
+- Container Island: the bay `CONTAINER_BAY` (u 0-0.105, v 0.299-0.699) on its left. Off-Shore Bank: `BANK_BAY` (u 0.903-1.0, v 0.305-0.702) on its right.
+- Each bay has 5 berths, heading 270 (bow up, as in `ship_scale_reference.jpg`). The first lies in the bay with its nose at the closed top end; the rest moor beside it, 0.118 island widths apart, overflowing into the water away from the islands. The dock regions cover the bay and that water.
+- Bay ships take slots in seat order (a ship may shift one slot when a lower seat leaves).
+- Ocean: each table position has its own berth in the open water near its board (`Seating.ocean`, in table units). `DOCK(OCEAN)` is the whole table at layer -1, so any open water accepts a ship.
+- Adding a port is still one SCENE row with its `berths`.
+
+Ship cargo:
+- `HOLD_SECTIONS` are the mould's 5 hold sections, measured on the ship photos (the same mould in every colour; checked on teal and black, and the other three share teal's trim box). Edges are at u 0.236/0.341/0.453/0.564/0.674/0.786 and v 0.18-0.93.
+- The `SHIP` row uses `SlotLayout(cells=HOLD_SECTIONS)`: one container per section, centred, turned 90 degrees to the hull, sized by `fit_in` to fill the narrowest section (9x19 units).
+- Sections fill stern first, in a stable colour order: white, green, red, blue, yellow. The state keeps no loading order.
+
+Other places:
+- Trays turn with their board:
+  - `IN_HAND(me, "bought"/HARBOR/FACTORY)` sit to the right of the board, beside the rows they feed;
+  - `IN_HAND(p, None)` (the hand: returned or won containers) sits to the left;
+  - the `SUPPLY` stacks sit left of the focus board.
+- `BANK_BID(p, side)` trays are a shared spot right of the Bank's lower half. Trays are framed only while they exist or hold staged pieces.
+- Auction tokens:
+  - Unused tokens rest at `TOKEN_REST`, right of the Bank's container lots, as draggable sprites (zone `SUPPLY`, token `AUCTION_TOKEN`).
+  - Drop zones are `BANK_LOT` (the 3 squares at the top) and `BANK_CASH` (the 3 round slots at the foot).
+  - A played token sits on its lot: in the lot's corner on a container lot, or beside the circle on a cash lot, with the "X bids ..." caption.
+- Hidden information is unchanged: everything is drawn from `display_state()` or the flow's preview.
+
+Tests (`tests/test_scene.py`, 17 tests, about 34 s; `tests/test_gui.py`, 11 tests):
+- Assets: every request exists at every scale with the turned bounding-box size; every player colour has all 24 ship headings and 4 board rotations; the cargo containers have all 24 angles; the aid card exists; the folder is under 40 MB. They load as PhotoImages.
+- Transform: transform then inverse round trip at all quarter turns and the 24 headings, for three surface sizes and random scales. A surface's local "right" points along its rotation.
+- Seatings: the focus board is the largest; boards, islands and the card don't overlap and stay inside the table; every board's dock edge faces the islands; the card sits under the focus board, centred.
+- Hit-tests, for 3, 4 and 5 players and every focus seat:
+  - every zone `zones_of` gives, and every tray (the 4 `IN_HAND` keys and every `BANK_BID`), hit-tests to itself at its centre. Exceptions: everyone's shared Bank bid tray, and a ship lying on a dock.
+  - every berth of every dock (each harbor, both bays, the ocean) hit-tests to its dock at the ship's centre.
+- Snaps: at the maximum counts the setup allows, every piece stays inside its rotated region (the whole piece wherever it fits), for every focus seat.
+- Nose-in: every notch berth's nose lies inside its notch, the stern lies outside the board, the heading points into the board, and the approach point lies behind. The first bay ship lies inside the bay; all bay ships point up with their noses level, and overflow noses are off the island. Ocean berths are inside the table and apart.
+- Cargo: for every ship colour and every heading, 5 containers each lie inside their own hold section, crosswise, at heading+90; the sections are disjoint and stern first.
+- Route: a sail ends exactly on the berth, its last leg slides along the berth heading, and at sampled times every rider stays inside its section of the ship's pose.
+- Tokens: the unused tokens rest beside the Bank with zone `SUPPLY`; every Bank lot and cash lot hit-tests to itself.
+- Existing tests kept: the drop-zone coverage, prepared assets only, no hidden information, tweens follow events.
+- GUI: the scripted drag test passes unchanged through the new geometry. A new test drags the resting auction token onto Bank lot II and starts Call Bank with that lot.
+- Full suite: 234 passed in 97 s.
+
+Demo: `python -m harbor_sim.gui --demo --auto-close`:
+- 4 players, seed 7: 100 turns, 261 moves, exit 0;
+- 5 players, seed 2, delay 120: 72 turns, 179 moves, exit 0, with ship animation;
+- 3 players, seed 4: 91 turns, 214 moves, exit 0.
+
+No missing images.
+
+Screenshots, checked by eye (`C:/Users/Equus/AppData/Local/Temp/claude/s/128076291056/scratchpad/phase11/`):
+- `p3_early.png` and `p3_mid.png`, `p4_early.png` and `p4_mid.png`, `p5_early.png` and `p5_mid.png`: the full tables;
+- `ships_overview.png`, `ship_notch_zoom.png` (a visitor nose-in at your notch) and `ship_bays_zoom.png` (two ships in Container Island's bay, one in the Bank's);
+- `ship_opponent_notch_zoom.png`: two ships nose-in at the left opponent's notches;
+- `sail_sequence.png` (`sail_frame0-3.png`, `sail_docked.png`): turning, gliding at an angle, turning to 270 and sliding into the Bank bay;
+- `cargo_closeups.png` (`cargo_docked_bay.png`, `cargo_ocean.png`, `cargo_sailing_angle.png`): loaded ships at display scale 0.95, compared with `example_of_ship_with_containers.webp`;
+- `tokens_on_bank_lots.png`: a token on a container lot and the 5-player rest spot;
+- `produce_tray.png`: the human's "New: for your factory" tray beside their board.
+
+Decisions:
+- The focus board is drawn larger (0.8) than the others (0.45), as in Phase 9, for usability. Islands, ships and opponents' boards share roughly one physical scale, so ships fill the island bays and opponents' notches, but look narrow in the larger focus board's notches.
+- Sizes:
+  - the canvas is height-bound: the card under your board takes about a quarter of the table's height;
+  - at 4 and 5 players on a 1080p/150% screen the display scale is 0.65, so your containers are about 24 px, and those on islands and opponents' boards about 15 px.
+- Ship routes are straight lines between approach points; they may cross an island's edge.
+- The aid card is drawn as a plain image (`aid-card` sprite, Layer.SURFACE), so the screenshots show the real table. Phase 12 adds the hotspots.
+
+Known issues:
+- Phase 9's 1.05 display scale is gone. On screens larger than about 1900x1500 px of canvas the window stops growing the table. A larger scale costs about 7 MB.
+- The table is wider than the 4/5-player layout needs, and in a wide window the canvas shows unused sea on the right. Centring the table needs care with `canvasx` in the drag tests.
+- Bay ships are packed by seat order, so one may jump a slot when another leaves.
+- The "Pink bids 6 containers" caption on a cash lot can overlap the neighbouring "$" plate.
+- `TableScene.zone_rects`, `zones_at` and `layout` each recompute the ship poses (cheap).
+
+Notes for Phase 12:
+- The card's place is `scene.card`, a `Rect` in table units under the focus board:
+  - 4 and 5 players: x 596-1204, y 1069-1373;
+  - 3 players: x 546-1154, y 803-1107.
+  - It is 608x304, the board's width, keeping `instruction_graphic.png`'s 1774x887 aspect.
+- Hotspots: give `AID_HOTSPOTS` in the card's own 0..1 coordinates (fractions of the 1774x887 image, read straight off the graphic). Map them with `Rect.on(scene.card)`, or a `Mount(Placement(*card.center, 0, 1), (card.w, card.h))` if you want the same transform API. The card is never rotated.
+- The card sprite is the `aid-card` image added in `TableScene._surfaces`. Replace it with `gui/aid.py`'s drawing, or draw the dimming and hotspots on top of it; it is prepared at every scale as `aid-card-608x304`.
+- Board clicks: `scene.zone_at(x, y, state, extra=trays)` already resolves through the transforms. Use `catalog.at_zone(zone)`.
+- Highlights take `Quad`s (`renderer.highlight(quads)`). Option zones come from `zone_rects(state, extra)`.
+- The banner is at `scene.banner`, top-left. The side panel can shrink; the table is height-bound, so a narrower panel doesn't raise the display scale.

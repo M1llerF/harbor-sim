@@ -1,8 +1,9 @@
 """Draws a scene layout on a tk Canvas with the prepared photos, plus target highlights.
 
 Table units become screen pixels at `scale`, one of the prepared asset scales (the largest
-that fits the canvas). Every sprite's canvas items are kept, by sprite index, for the drag
-controller and the animator."""
+that fits the canvas). Turned sprites use the image prepared at their angle; text stays
+upright. Every sprite's canvas items are kept, by sprite index, for the drag controller and
+the animator."""
 
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from typing import Iterable, Optional, Sequence
 
 from ..interact.pieces import PIECE_KINDS
 from .assets_index import ASSETS_DIR, SCALES, asset_file, best_scale
-from .scene import TABLE_H, TABLE_W, Rect, Sprite
+from .scene import SEATINGS, Point, Quad, Sprite
 
 SEA = "#2b5f8c"
 SEA_DARK = "#214d74"
@@ -42,10 +43,10 @@ class ImageBank:
             self.scale = scale
             self.cache.clear()
 
-    def get(self, asset: str, w: int, h: int, rotate: bool = False) -> Optional[tk.PhotoImage]:
-        key = (asset, w, h, rotate)
+    def get(self, asset: str, w: int, h: int, angle: int = 0) -> Optional[tk.PhotoImage]:
+        key = (asset, w, h, angle)
         if key not in self.cache:
-            path = asset_file(self.root, self.scale, asset, w, h, rotate)
+            path = asset_file(self.root, self.scale, asset, w, h, angle)
             if path.is_file():
                 # Read in Python rather than through Tcl's file channels, which can fail without
                 # a message when the process's standard streams are redirected (pytest, pythonw).
@@ -63,6 +64,8 @@ class Renderer:
         self.images = images or ImageBank(canvas)
         self.sprites: list[Sprite] = []
         self.items: list[list[int]] = []
+        self.table_size: tuple[int, int] = SEATINGS[4].size
+        self.banner_at: Point = (12, 10)
 
     @property
     def scale(self) -> float:
@@ -70,11 +73,15 @@ class Renderer:
 
     def fit(self, width: int, height: int) -> bool:
         """Picks the display scale for a canvas of this size; True if it changed."""
-        scale = best_scale(min(width / TABLE_W, height / TABLE_H))
+        table_w, table_h = self.table_size
+        scale = best_scale(min(width / table_w, height / table_h))
         changed = scale != self.images.scale
         self.images.set_scale(scale)
-        self.canvas.configure(scrollregion=(0, 0, TABLE_W * scale, TABLE_H * scale))
+        self.canvas.configure(scrollregion=(0, 0, table_w * scale, table_h * scale))
         return changed
+
+    def set_table(self, size: tuple[int, int], banner_at: Point) -> None:
+        self.table_size, self.banner_at = size, banner_at
 
     def to_table(self, canvas_x: float, canvas_y: float) -> tuple[float, float]:
         return canvas_x / self.scale, canvas_y / self.scale
@@ -90,7 +97,7 @@ class Renderer:
         canvas = self.canvas
         canvas.delete("all")
         s = self.scale
-        canvas.create_rectangle(0, 0, TABLE_W * s, TABLE_H * s, fill=SEA, outline="")
+        canvas.create_rectangle(0, 0, self.table_size[0] * s, self.table_size[1] * s, fill=SEA, outline="")
         self.sprites = list(sprites)
         self.items = [[] for _ in self.sprites]
         for index in sorted(range(len(self.sprites)), key=lambda k: self.sprites[k].layer):
@@ -109,10 +116,14 @@ class Renderer:
         x, y = self.to_canvas(sprite.x, sprite.y)
         image = self.images.get(*sprite.image_key)
         if image is None:  # a missing asset still shows where the piece is
-            r = sprite.rect
-            return [self.canvas.create_rectangle(*self.to_canvas(r.x0, r.y0), *self.to_canvas(r.x1, r.y1),
-                                                 fill="#999", outline="#333")]
+            return [self.canvas.create_polygon(*self._points(sprite.quad), fill="#999", outline="#333")]
         return [self.canvas.create_image(x, y, image=image)]
+
+    def image_for(self, sprite: Sprite, angle: int) -> Optional[tk.PhotoImage]:
+        return self.images.get(sprite.asset, sprite.w, sprite.h, angle)
+
+    def _points(self, quad: Quad) -> list[float]:
+        return [v for x, y in quad.points for v in self.to_canvas(x, y)]
 
     def _text(self, sprite: Sprite) -> list[int]:
         fg, fill, _ = STYLES.get(sprite.style, STYLES[""])
@@ -131,10 +142,9 @@ class Renderer:
         fg, _, outline = STYLES.get(sprite.style, STYLES["caption"])
         r = sprite.rect
         x0, y0 = self.to_canvas(r.x0, r.y0)
-        x1, y1 = self.to_canvas(r.x1, r.y1)
         width = max(2, round(4 * self.scale)) if sprite.style == "active" else 1
-        items = [self.canvas.create_rectangle(x0, y0, x1, y1, outline=outline, width=width,
-                                              dash=() if sprite.style == "active" else (4, 3))]
+        items = [self.canvas.create_polygon(*self._points(sprite.quad), fill="", outline=outline, width=width,
+                                            dash=() if sprite.style == "active" else (4, 3))]
         if sprite.text:
             items.append(self.canvas.create_text(x0 + 4, y0 + 2, text=sprite.text, anchor="nw", fill=fg,
                                                  font=self.font(sprite.font * 0.85, bold=False)))
@@ -142,18 +152,19 @@ class Renderer:
 
     def _banner(self, text: str) -> None:
         s = self.scale
-        item = self.canvas.create_text(14 * s, 334 * s, text=text, anchor="sw", fill="#ffffff",
-                                       font=self.font(17), width=900 * s)
+        x, y = self.banner_at
+        item = self.canvas.create_text(x * s, y * s, text=text, anchor="nw", fill="#ffffff",
+                                       font=self.font(17), width=430 * s)
         x0, y0, x1, y1 = self.canvas.bbox(item)
         plate = self.canvas.create_rectangle(x0 - 4, y0 - 2, x1 + 4, y1 + 2, fill=SEA_DARK, outline="")
         self.canvas.tag_lower(plate, item)
 
-    def highlight(self, rects: Iterable[Rect]) -> None:
+    def highlight(self, quads: Iterable[Quad]) -> None:
         self.clear_highlight()
         width = max(2, round(4 * self.scale))
-        for r in rects:
-            self.canvas.create_rectangle(*self.to_canvas(r.x0, r.y0), *self.to_canvas(r.x1, r.y1),
-                                         outline=HIGHLIGHT, width=width, tags=("highlight",))
+        for quad in quads:
+            self.canvas.create_polygon(*self._points(quad), fill="", outline=HIGHLIGHT, width=width,
+                                       tags=("highlight",))
 
     def clear_highlight(self) -> None:
         self.canvas.delete("highlight")
@@ -162,5 +173,5 @@ class Renderer:
         """Index of the topmost piece under the point that a player can pick up."""
         hits = [k for k, sprite in enumerate(self.sprites)
                 if sprite.token is not None and sprite.zone is not None
-                and PIECE_KINDS[sprite.token.piece].draggable and sprite.rect.contains(x, y)]
+                and PIECE_KINDS[sprite.token.piece].draggable and sprite.quad.contains(x, y)]
         return max(hits, key=lambda k: (self.sprites[k].layer, k), default=None)

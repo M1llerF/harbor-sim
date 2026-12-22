@@ -1,11 +1,14 @@
 """Rebuilds gui/assets/ from the component photos (build time only; needs Pillow).
 
-    python -m harbor_sim.gui.tools.prepare_assets [--zip "Container Game Photos.zip"]
+    python -m harbor_sim.gui.tools.prepare_assets [--zip "Container Game Photos.zip"] [--aid instruction_graphic.png]
 
 The zip holds one zip per kind of piece. Each photo is trimmed to its visible pixels and
-written at every size the scene draws it (scene.asset_requests()), once per display scale in
-SCALES, because tkinter's PhotoImage can only scale by whole numbers at runtime. Output:
-assets/s<percent>/<asset>[-r]-<w>x<h>.png, where w x h is the size in table units."""
+written at every size and angle the scene draws it (scene.asset_requests()), once per display
+scale in SCALES, because tkinter's PhotoImage can neither scale by fractions nor rotate at
+runtime. Boards and the pieces on them are turned by quarter turns; ships and their cargo by
+the 24 headings. The player-aid card comes from instruction_graphic.png. Output:
+assets/s<percent>/<asset>[-a<angle>]-<w>x<h>.png, where w x h is the unturned size in table
+units and the angle is clockwise in degrees."""
 
 from __future__ import annotations
 
@@ -19,9 +22,11 @@ from PIL import Image
 
 from ...components import COLORS, PLAYER_COLORS
 from ..assets_index import ASSETS_DIR, SCALES, asset_file
-from ..scene import PHOTO_COLORS, asset_requests
+from ..scene import AID_ASSET, PHOTO_COLORS, asset_requests
 
-DEFAULT_ZIP = Path(__file__).resolve().parents[3] / "Container Game Photos.zip"
+HOME = Path(__file__).resolve().parents[3]  # the folder above harbor_sim/
+DEFAULT_ZIP = HOME / "Container Game Photos.zip"
+DEFAULT_AID = HOME / "instruction_graphic.png"
 
 
 def sources() -> dict[str, str]:
@@ -75,24 +80,41 @@ def fitted(image: Image.Image, width: int, height: int) -> Image.Image:
     return image.resize(size, Image.Resampling.LANCZOS)
 
 
-def build(zip_path: Path, out: Path = ASSETS_DIR) -> int:
+def turned(image: Image.Image, angle: int) -> Image.Image:
+    """The image turned clockwise by `angle` degrees, its canvas grown to hold it."""
+    quarter = {90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}
+    if angle % 360 == 0:
+        return image
+    if angle in quarter:
+        return image.transpose(quarter[angle])
+    return image.rotate(-angle, resample=Image.Resampling.BICUBIC, expand=True)
+
+
+def build(zip_path: Path, aid_path: Path, out: Path = ASSETS_DIR) -> int:
     photos = read_photos(zip_path)
     names = sources()
-    missing = sorted({names[a] for a, *_ in asset_requests() if names.get(a) not in photos})
+    missing = sorted({names[a] for a, *_ in asset_requests() if a != AID_ASSET and names.get(a) not in photos})
     if missing:
         raise SystemExit(f"not in {zip_path.name}: {', '.join(missing)}")
+    if not aid_path.is_file():
+        raise SystemExit(f"no player-aid card at {aid_path}: pass --aid")
     if out.exists():
         shutil.rmtree(out)
-    cache: dict[str, Image.Image] = {}
+    sources_cache: dict[str, Image.Image] = {}
+    sized: dict[tuple, Image.Image] = {}
     written = 0
-    for asset, w, h, rotate in sorted(asset_requests()):
-        source = cache.setdefault(asset, trimmed(photos[names[asset]]))
-        if rotate:
-            source = source.rotate(90, expand=True)
+    for asset, w, h, angle in sorted(asset_requests()):
+        if asset not in sources_cache:
+            sources_cache[asset] = (Image.open(aid_path).convert("RGBA") if asset == AID_ASSET
+                                    else trimmed(photos[names[asset]]))
         for scale in SCALES:
-            path = asset_file(out, scale, asset, w, h, rotate)
+            size = max(1, round(w * scale)), max(1, round(h * scale))
+            key = asset, size
+            if key not in sized:
+                sized[key] = fitted(sources_cache[asset], *size)
+            path = asset_file(out, scale, asset, w, h, angle)
             path.parent.mkdir(parents=True, exist_ok=True)
-            fitted(source, max(1, round(w * scale)), max(1, round(h * scale))).save(path, optimize=True)
+            turned(sized[key], angle).save(path, optimize=True)
             written += 1
     return written
 
@@ -100,9 +122,10 @@ def build(zip_path: Path, out: Path = ASSETS_DIR) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--zip", type=Path, default=DEFAULT_ZIP, help="the component photo zip")
+    parser.add_argument("--aid", type=Path, default=DEFAULT_AID, help="the player-aid card image")
     parser.add_argument("--out", type=Path, default=ASSETS_DIR)
     args = parser.parse_args()
-    count = build(args.zip, args.out)
+    count = build(args.zip, args.aid, args.out)
     size = sum(p.stat().st_size for p in args.out.rglob("*.png"))
     print(f"wrote {count} images to {args.out} ({size / 2**20:.1f} MB)")
 

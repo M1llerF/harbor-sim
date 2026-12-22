@@ -319,3 +319,17 @@ def test_window_plays_bots_with_animation(window):
         app.root.update()
     assert app.session.moves_played == 25
     assert not app.errors and not app.renderer.images.missing
+
+
+def test_auction_token_drags_from_its_rest_onto_a_bank_lot(window):
+    from harbor_sim.interact.pieces import Token
+    from harbor_sim.zones import SUPPLY, Piece, bank_cash, bank_lot
+    app, pointer = window, Pointer(window)
+    seat_session(app, game(4, first=0), human=0)
+    token = Token(Piece.AUCTION_TOKEN)
+    start = pointer.sprite(SUPPLY, token)
+    verdict, targets = pointer.drag(start, pointer.region(bank_lot(1)))
+    assert verdict, app.message_label.cget("text")
+    assert bank_lot(1) in targets and bank_cash(0) in targets
+    assert app.session.flow.flow.name == "Call Bank" and app.session.flow.choices["lot"] == bank_lot(1)
+    assert not app.errors and not app.renderer.images.missing
