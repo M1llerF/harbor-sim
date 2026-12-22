@@ -115,6 +115,21 @@ Build reusable systems, not interactions coded case by case.
 
 The full approved plan, with diagrams, is saved at `C:/Users/Equus/.claude/plans/synchronous-leaping-bachman-of-274682f4-8833-48b9-bdf8-025290f68bb4.md`. Read it.
 
+## Graphics standards (permanent, project-wide; set by the user on 2026-12-21)
+
+These apply to all graphical work from now on. The rendering system stays independent of the game engine and mechanics.
+
+- **Logical resolution: 640 x 360.** The whole game screen is composed on one 640 x 360 logical pixel grid.
+- **One pixel grid and density** for all artwork: boards, islands, ships, pieces, effects. No asset is drawn at a different density or scaled by a different factor.
+- **Integer scaling with nearest-neighbour filtering only:** 720p = 2x, 1080p = 3x, 1440p = 4x, 4K = 6x. Other window sizes use the largest whole factor that fits, centred.
+- **All player boards have equal dimensions.**
+- **Gameplay-critical information is readable without zooming.** There is no zoom.
+- **UI text is rendered independently at native screen resolution** where needed (prices, cash, counts, panels), above the pixel layer.
+- **No excessive grain, dithering or repetitive environmental textures.**
+- **Consistent sprite proportions and one artistic perspective** (top-down with a slight lift) across all assets.
+- **A small master palette:** every asset snaps to it; as few colours as reasonable.
+- **Supported displays:** 720p, 1080p, 1440p and 4K.
+
 ## Phase 6: (superseded by Phases 7–9)
 
 ## Phase 7: Engine shared systems
