@@ -124,7 +124,7 @@ These apply to all graphical work from now on. The rendering system stays indepe
 - **Integer scaling with nearest-neighbour filtering only:** 720p = 2x, 1080p = 3x, 1440p = 4x, 4K = 6x. Other window sizes use the largest whole factor that fits, centred.
 - **All player boards have equal dimensions.**
 - **Gameplay-critical information is readable without zooming.** There is no zoom.
-- **UI text is rendered independently at native screen resolution** where needed (prices, cash, counts, panels), above the pixel layer.
+- **All text on the table is pixel text** (the pixel font on the 640 x 360 grid, scaled with everything else): board and island labels, prices, cash, bids, counts. No smooth text over the art (user, 2026-12-21). Native-resolution text is only for the control strip and pop-up panels, if needed at all.
 - **No excessive grain, dithering or repetitive environmental textures.**
 - **Consistent sprite proportions and one artistic perspective** (top-down with a slight lift) across all assets.
 - **A small master palette:** every asset snaps to it; as few colours as reasonable.
