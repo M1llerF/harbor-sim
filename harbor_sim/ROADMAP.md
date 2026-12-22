@@ -1397,3 +1397,21 @@ Known issues:
 - The window opens at nearly the full screen size (`screen - 20` by `screen - 80 x zoom`).
 - At 1366x768, 5 players draw at scale 0.5, where the card text is hard to read.
 - Assets are 39 MB on disk, near the 40 MB budget.
+
+## Handoff: Phase 14 (partial)
+
+Stopped early: the user redirected the table design (equal grid, one pixel size, personality, calm tiles, natural islands; see the plan file). Committed as a checkpoint.
+
+**Built and reusable**
+- `gui/tools/pixel/slices.py`: reads the Pixel Harbor zips (`--pack`), renders voxel slices at any angle with a screen-up lift, sharp scaling (nearest to the next whole multiple, then area-averaged), outlines.
+- `gui/tools/pixel/palette.py`: recolour maps for the 5 container colours (white by recolour) and the player hulls; the pack's outline and shade.
+- `gui/tools/pixel/pieces.py`: containers, grey warehouse, a procedural sawtooth factory in the container colour, tokens; the recipe table and fit rules.
+- `gui/tools/pixel/font.py`, `gui/skins.py` (photo and pixel skins as data), the `prepare_assets.py --skin pixel --pack <dir>` build (2,916 images, about 9 MB on disk in `gui/assets/pixel/`, git-ignored).
+- Board numbers come out of the art: `BOARD_MARKS` and the `printed` flag. Lot prices, unbuilt track costs and storage numbers are upright text from state.
+
+**Tied to the old geometry (to be redone in the grid redesign)**
+- `gui/tools/pixel/compose.py` (boards, islands, quarter-turn finishing), the ship's bay layout, and the mark positions in `scene.py`.
+
+**Feedback handled:** trucks and trains removed, factories redrawn, whole-hexagon pads, clean company signs, no baked numerals, no money art, lighter pads, neutral hold decks.
+
+**Checks:** full suite 269 passed (after fixing the PNG signature constant in `test_pixel_assets.py`); `--demo --auto-close` exits 0 with the pixel skin.

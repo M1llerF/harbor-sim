@@ -1,6 +1,7 @@
-"""The main window: `python -m harbor_sim.gui [--demo] [--auto-close] [--postscript FILE]`.
+"""The main window: `python -m harbor_sim.gui [--demo] [--auto-close] [--skin pixel|photo] [--postscript FILE]`.
 
-The table is drawn from photos (scene.py, renderer.py), centred in the window at the largest
+The table is drawn in a skin (skins.py: the pixel art by default, or the component photos;
+scene.py, renderer.py), centred in the window at the largest
 prepared scale that fits. The human acts in three equivalent ways, which all select and fill
 in one guided flow through the session's ActionCatalog:
 - the player-aid card under their board (aid.py): click a panel;
@@ -39,6 +40,7 @@ from .keys import KeyboardController, Mode
 from .renderer import HIGHLIGHT, Renderer
 from .scene import Rect, TableScene
 from .select import Item, Selection
+from .skins import DEFAULT_SKIN, SKINS, resolve
 
 DEMO_DELAY_MS = 15
 MAX_ANIMATION_MS = 600
@@ -53,8 +55,13 @@ CTRL, SHIFT = 0x4, 0x1
 
 class HarborApp:
     def __init__(self, root: tk.Tk, *, delay_ms: int = 600, auto_close: bool = False,
-                 postscript: Optional[str] = None):
+                 postscript: Optional[str] = None, skin: Optional[str] = None):
         self.root = root
+        # The look: the one asked for (the default skin if none), or the photos if its images
+        # are not built (the note says how to build them).
+        self.skin, self.skin_note = resolve(skin)
+        if self.skin_note:
+            print(self.skin_note, file=sys.stderr)
         self.auto_close = auto_close
         self.postscript = postscript
         self.errors: list[str] = []
@@ -109,7 +116,7 @@ class HarborApp:
         self.canvas.bind("<Configure>", self._fit_table)
         self.canvas.bind("<Motion>", self._hover)
         self.canvas.bind("<Leave>", lambda _: self._show_tip(None))
-        self.renderer = Renderer(self.canvas)
+        self.renderer = Renderer(self.canvas, skin=self.skin)
         self.drag = DragController(self.renderer, self)
         self.animator = self.drag.animator
         return frame
@@ -210,7 +217,7 @@ class HarborApp:
         self._close_confirm()
         self.config = config
         self.session = GameSession(config, evolved=self.evolved)
-        self.scene = TableScene(config.players, self.session.human)
+        self.scene = TableScene(config.players, self.session.human, printed=self.skin.printed)
         self.aid = AidCard(self.renderer, self.scene.card)
         self.selection = Selection()
         self.renderer.set_table(self.scene.size)
@@ -806,6 +813,8 @@ def parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=None, help="seed for a --demo game")
     parser.add_argument("--delay", type=int, default=None, help="bot delay in ms (default 600, or 15 with --demo)")
     parser.add_argument("--postscript", help="save the table as PostScript at the end of the game")
+    parser.add_argument("--skin", choices=tuple(SKINS), default=DEFAULT_SKIN,
+                        help=f"the table's look (default {DEFAULT_SKIN}; photo if its images are not built)")
     return parser.parse_args(argv)
 
 
@@ -823,7 +832,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     use_screen_pixels()
     root = tk.Tk()
     delay = args.delay if args.delay is not None else (DEMO_DELAY_MS if args.demo else 600)
-    app = HarborApp(root, delay_ms=delay, auto_close=args.auto_close, postscript=args.postscript)
+    app = HarborApp(root, delay_ms=delay, auto_close=args.auto_close, postscript=args.postscript, skin=args.skin)
     if args.demo:
         config = GameConfig(players=args.players, human_seat=None, bots=["heuristic"] * args.players, seed=args.seed)
         root.after(50, lambda: app.start(config))

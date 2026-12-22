@@ -15,7 +15,9 @@ the way it points). One transform per surface (`Mount`) turns local coordinates 
 units for sprites, snaps, hit-tests and outlines; rotated rectangles become `Quad`s.
 
 `layout(state)` turns a state (a PlayerView's state, or a flow's preview) into Sprites;
-`zones_at(x, y, state)` is the inverse, for drops."""
+`zones_at(x, y, state)` is the inverse, for drops. A skin whose boards do not print their numbers
+(lot prices, build costs, storage) gets them as upright text sprites from the state (`printed`):
+the BOARD_MARKS rows say where they go."""
 
 from __future__ import annotations
 
@@ -369,6 +371,25 @@ SCENE: dict[tuple[ZoneKind, Any], Region] = {
     (K.BANK_BID, None): Region(Surface.OFFSHORE, Rect(1.03, 0.745, 1.66, 1.0), layer=0),
 }
 
+# Board numbers, for a skin whose boards do not print them, in the board's 0..1 coordinates:
+# each lot's price on the clear ground beside it (above a harbor lot, left of a factory lot's
+# top); each build track's cost in its cells not yet built; the storage a built cell gives,
+# beside the track (outside it: -1 left, +1 right).
+HARBOR_PRICE_V = 0.3275                 # between the dock road and the harbor lots
+FACTORY_PRICE_AT = (-0.037, 0.037)      # from a factory lot's top-left corner
+STORAGE_BESIDE = 0.018
+
+
+class TrackMarks(NamedTuple):
+    kind: ZoneKind
+    costs: tuple[int, ...]
+    storage: int        # storage each built cell adds
+    side: int
+
+
+BOARD_MARKS = (TrackMarks(K.FACTORY_TRACK, C.FACTORY_TRACK_COSTS, C.FACTORY_STORAGE_PER_FACTORY, -1),
+               TrackMarks(K.WAREHOUSE_TRACK, C.WAREHOUSE_TRACK_COSTS, C.HARBOR_STORAGE_PER_WAREHOUSE, +1))
+
 # The unused auction tokens rest right beside the Bank's container lots (their zone is the supply).
 TOKEN_REST = Region(Surface.OFFSHORE, Rect(1.03, 0.02, 1.45, 0.2), ROW, label="Auction tokens")
 # A cash lot's leading bid is captioned above the bid trays, clear of the "$" plates on the lots.
@@ -398,9 +419,6 @@ FONT = 15  # caption height in table units
 AID_ASSET = "aid-card"
 AID_DIM_ASSET = "aid-card-dim"  # the card darkened, cut into the panels of unavailable actions
 AID_ASPECT = 887 / 1774  # instruction_graphic.png
-
-PHOTO_COLORS = {Color.WHITE: "white", Color.GREEN: "green", Color.RED: "red", Color.BLUE: "blue_gray",
-                Color.YELLOW: "yellow"}
 
 
 class Seating(NamedTuple):
@@ -583,8 +601,9 @@ class _Frame:
 class TableScene:
     """The table for one game, from the SEATINGS row for its player count."""
 
-    def __init__(self, players: int, focus: Optional[int] = None):
+    def __init__(self, players: int, focus: Optional[int] = None, printed: bool = True):
         self.players = players
+        self.printed = printed  # the boards' art carries their numbers; else they are drawn
         self.focus = 0 if focus is None else focus
         self.seating = SEATINGS[players]
         self.size = self.seating.size
@@ -742,6 +761,38 @@ class TableScene:
             sprites += self._place(state, *places[key], items)
         sprites += self._tokens(state)
         sprites += self._overlays(state, frame, sealed_bidders)
+        if not self.printed:
+            sprites += self._marks(state)
+        return sprites
+
+    def _marks(self, state: GameState) -> list[Sprite]:
+        """The boards' numbers, upright on every seat: lot prices, the costs of track cells not
+        yet built (a built cell shows its building), and the storage each cell gives."""
+        sprites = []
+        for seat, board in self.boards.items():
+            scale = board.placement.scale
+            player = state.players[seat].board
+
+            def mark(u: float, v: float, text: str, style: str, size: float) -> None:
+                font = FONT * size * scale
+                sprites.append(Sprite(*board.point(u * board.w, v * board.h), round(font * 0.6 * max(2, len(text))),
+                                      round(font), Layer.FRAME, text=text, font=font, style=style))
+
+            for price, region in HARBOR_LOTS.items():
+                mark(region.rect.center[0], HARBOR_PRICE_V, f"${price}", "price", 1.15)
+            for price, region in FACTORY_LOTS.items():
+                mark(region.rect.x0 + FACTORY_PRICE_AT[0], region.rect.y0 + FACTORY_PRICE_AT[1], f"${price}",
+                     "price", 1.15)
+            built = {K.FACTORY_TRACK: len(player.factories), K.WAREHOUSE_TRACK: player.warehouses}
+            for track in BOARD_MARKS:
+                region = SCENE[(track.kind, None)]
+                rect = region.rect
+                cells = region.slots.place(region.slots.fixed, (0, 0), rect)
+                for k, ((u, v), cost) in enumerate(zip(cells, track.costs)):
+                    if k >= built[track.kind]:
+                        mark(u, v, f"${cost}" if cost else "FREE", "cost", 0.8 if cost else 0.62)
+                    side = rect.x0 - STORAGE_BESIDE if track.side < 0 else rect.x1 + STORAGE_BESIDE
+                    mark(side, v, str(track.storage * (k + 1)), "ink", 0.85)
         return sprites
 
     def _surfaces(self, state: GameState) -> list[Sprite]:
