@@ -6,7 +6,9 @@ The zip holds one zip per kind of piece. Each photo is trimmed to its visible pi
 written at every size and angle the scene draws it (scene.asset_requests()), once per display
 scale in SCALES, because tkinter's PhotoImage can neither scale by fractions nor rotate at
 runtime. Boards and the pieces on them are turned by quarter turns; ships and their cargo by
-the 24 headings. The player-aid card comes from instruction_graphic.png. Output:
+the 24 headings. The player-aid card comes from instruction_graphic.png, plus a darkened,
+greyed copy that the window cuts into the panels of unavailable actions (Tk has no alpha
+blending). Output:
 assets/s<percent>/<asset>[-a<angle>]-<w>x<h>.png, where w x h is the unturned size in table
 units and the angle is clockwise in degrees."""
 
@@ -18,11 +20,11 @@ import shutil
 import zipfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageEnhance
 
 from ...components import COLORS, PLAYER_COLORS
 from ..assets_index import ASSETS_DIR, SCALES, asset_file
-from ..scene import AID_ASSET, PHOTO_COLORS, asset_requests
+from ..scene import AID_ASSET, AID_DIM_ASSET, PHOTO_COLORS, asset_requests
 
 HOME = Path(__file__).resolve().parents[3]  # the folder above harbor_sim/
 DEFAULT_ZIP = HOME / "Container Game Photos.zip"
@@ -90,10 +92,19 @@ def turned(image: Image.Image, angle: int) -> Image.Image:
     return image.rotate(-angle, resample=Image.Resampling.BICUBIC, expand=True)
 
 
+def dimmed(image: Image.Image) -> Image.Image:
+    """The card as an unavailable panel looks: greyed and darkened toward the table's sea."""
+    grey = ImageEnhance.Color(image).enhance(0.25)
+    dark = ImageEnhance.Brightness(grey).enhance(0.42)
+    sea = Image.new("RGBA", image.size, (20, 45, 75, 255))
+    return Image.blend(dark, sea, 0.3)
+
+
 def build(zip_path: Path, aid_path: Path, out: Path = ASSETS_DIR) -> int:
     photos = read_photos(zip_path)
     names = sources()
-    missing = sorted({names[a] for a, *_ in asset_requests() if a != AID_ASSET and names.get(a) not in photos})
+    cards = {AID_ASSET, AID_DIM_ASSET}
+    missing = sorted({names[a] for a, *_ in asset_requests() if a not in cards and names.get(a) not in photos})
     if missing:
         raise SystemExit(f"not in {zip_path.name}: {', '.join(missing)}")
     if not aid_path.is_file():
@@ -105,8 +116,11 @@ def build(zip_path: Path, aid_path: Path, out: Path = ASSETS_DIR) -> int:
     written = 0
     for asset, w, h, angle in sorted(asset_requests()):
         if asset not in sources_cache:
-            sources_cache[asset] = (Image.open(aid_path).convert("RGBA") if asset == AID_ASSET
-                                    else trimmed(photos[names[asset]]))
+            if asset in cards:
+                card = Image.open(aid_path).convert("RGBA")
+                sources_cache[asset] = dimmed(card) if asset == AID_DIM_ASSET else card
+            else:
+                sources_cache[asset] = trimmed(photos[names[asset]])
         for scale in SCALES:
             size = max(1, round(w * scale)), max(1, round(h * scale))
             key = asset, size

@@ -1,4 +1,5 @@
-"""The setup dialog (players, length, seat, bots, seed) and the end-of-game score table."""
+"""The setup dialog (players, length, seat, bots, seed), the turn's confirm dialog and the
+end-of-game score table."""
 
 from __future__ import annotations
 
@@ -106,6 +107,48 @@ class SetupDialog(tk.Toplevel):
                                  bots=[by_label.get(var.get(), "heuristic") for var in self.bot_vars],
                                  seed=int(text) if text else None)
         self.destroy()
+
+
+class ConfirmDialog(tk.Toplevel):
+    """Asks the human to confirm their turn at a commit point: it lists the turn's actions and
+    why the turn must be confirmed now. "Confirm" makes it final; "Undo last" takes back the
+    latest move; "Back" (when the latest move came from a flow) reopens that action at its last
+    step. Closing the dialog is "Undo last"."""
+
+    def __init__(self, master: tk.Misc, reason: str, actions: list[str], on_confirm: Callable[[], object],
+                 on_undo: Callable[[], object], on_back: Optional[Callable[[], object]] = None):
+        super().__init__(master)
+        self.title("Harbor Sim - confirm your turn")
+        self.resizable(False, False)
+        frame = ttk.Frame(self, padding=14)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text=f"Confirm your turn: {reason}.", font=("Segoe UI", 11, "bold"),
+                  wraplength=420).pack(anchor="w")
+        ttk.Label(frame, text="This turn:", foreground="#555").pack(anchor="w", pady=(8, 2))
+        for number, text in enumerate(actions, start=1):
+            ttk.Label(frame, text=f"{number}. {text}", wraplength=420).pack(anchor="w", padx=(8, 0))
+        buttons = ttk.Frame(frame)
+        buttons.pack(pady=(14, 0))
+        self.buttons: dict[str, ttk.Button] = {}
+        rows = [("Confirm", on_confirm), ("Undo last", on_undo)] + ([("Back", on_back)] if on_back else [])
+        for text, command in rows:
+            self.buttons[text] = ttk.Button(buttons, text=text, command=command)
+            self.buttons[text].pack(side="left", padx=4)
+        self.protocol("WM_DELETE_WINDOW", on_undo)
+        self.bind("<Return>", lambda _: on_confirm())
+        self.transient(master)
+        self.update_idletasks()
+        x = master.winfo_rootx() + (master.winfo_width() - self.winfo_reqwidth()) // 3
+        y = master.winfo_rooty() + (master.winfo_height() - self.winfo_reqheight()) // 2
+        self.geometry(f"+{max(0, x)}+{max(0, y)}")
+        self.after_idle(self._grab)
+
+    def _grab(self) -> None:
+        try:
+            self.grab_set()
+            self.buttons["Confirm"].focus_set()
+        except tk.TclError:  # not viewable yet, or already closed
+            pass
 
 
 class EndDialog(tk.Toplevel):

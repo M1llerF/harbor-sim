@@ -249,7 +249,7 @@ class GameSession:
             return Verdict(True)
         verdict = flow.check()
         if verdict:
-            verdict = self._play_human(flow.compose())
+            verdict = self._play_human(flow.compose(), flow)
         if verdict:
             self.flow = None
         elif not flow.back():  # the engine refused: back to the last step, with the reason
@@ -274,6 +274,25 @@ class GameSession:
         self.last_events = ()
         if not self.turn.open:
             self.turn = None
+        return Verdict(True)
+
+    @property
+    def can_back(self) -> bool:
+        """Whether the turn's latest move came from a flow that can be reopened at its last step."""
+        if self.flow is not None or self.turn is None or not self.turn.open:
+            return False
+        flow = self.turn.applied[-1].note[2]
+        return flow is not None and bool(flow._history)
+
+    def back(self) -> Verdict:
+        """Takes back the turn's latest move and reopens its flow one step before the end, so a
+        choice or a placement can be changed (the confirm dialog's Back)."""
+        if not self.can_back:
+            return Verdict(False, "nothing to go back to")
+        flow = self.turn.applied[-1].note[2]
+        self.undo()
+        flow.back()
+        self.flow = flow
         return Verdict(True)
 
     def turn_moves(self) -> list[Move]:
@@ -303,12 +322,13 @@ class GameSession:
             return str(error)
         return None
 
-    def _play_human(self, move: Move) -> Verdict:
-        """Applies a human move: actions and free moves go into the open turn, answers are committed at once."""
+    def _play_human(self, move: Move, flow: Optional[FlowRun] = None) -> Verdict:
+        """Applies a human move: actions and free moves go into the open turn, answers are committed at once.
+        `flow` is the finished flow that made the move, kept so that `back()` can reopen it."""
         if not self.human_to_move or self.pending_commit:
             return Verdict(False, "confirm or undo first" if self.pending_commit else "it is not your decision")
         before = self.state
-        note = (len(self.log), self.moves_played)
+        note = (len(self.log), self.moves_played, flow)
         try:
             if isinstance(before.pending, ChooseAction) or self.turn is not None:
                 if self.turn is None:
@@ -322,6 +342,7 @@ class GameSession:
             if self.turn is not None and not self.turn.open:
                 self.turn = None
             return Verdict(False, str(error))
+        self.flow = None  # a move played outside the running flow (a script's) ends it too
         self._record(self.human, move, before, events)
         return Verdict(True)
 

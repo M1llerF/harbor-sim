@@ -5,7 +5,10 @@
 - `entries()`: the flows that can start now, plus the free moves (loans, End turn);
 - `at_zone(zone)`: the entries that involve a board place, with the choice it implies filled
   in (the factory track gives one entry per colour you can build);
-- `for_drag(piece, src)`: the entries a drag of that piece could start or advance.
+- `for_drag(piece, src)`: the entries a drag of that piece could start or advance;
+- `choices(entry)`: an entry split by its flow's first choice (the card's "Build A: a factory"
+  lists one entry per colour);
+- `flow_zones()`: the board places the running flow's current step involves, to highlight.
 An entry starts a FlowRun (`run(entry)`), or is a free move played at once."""
 
 from __future__ import annotations
@@ -182,6 +185,7 @@ class ActionCatalog:
             entries.append(self._current())
         for flow in self.flows():
             run = self._start(flow)
+            found = len(entries)
             for done in flow.steps[:run.index]:  # choices that filled themselves in
                 if isinstance(done, Choose) and done.field in run.auto and zone in done.zones(run, run.choices[done.field]):
                     value = run.choices[done.field]
@@ -193,8 +197,8 @@ class ActionCatalog:
                     if zone in step.zones(run, value):
                         entries.append(Entry(flow.action, f"{flow.name}: {step.text(run, value)}", flow.name,
                                              ((step.field, value),)))
-            elif isinstance(step, Place) and any(self._touches(run, end, zone) for p in run.patterns()
-                                                 for end in (p.src, p.dst)):
+            elif (isinstance(step, Place) and len(entries) == found  # not again after its filled-in choice
+                  and any(self._touches(run, end, zone) for p in run.patterns() for end in (p.src, p.dst))):
                 entries.append(Entry(flow.action, flow.name, flow.name))
         return list(dict.fromkeys(entries))
 
@@ -206,6 +210,30 @@ class ActionCatalog:
     def _current(self) -> Entry:
         flow = self.flow.flow
         return Entry(flow.action, flow.name, flow.name, tuple(self.flow.prefill.items()), current=True)
+
+    def choices(self, entry: Entry) -> list[Entry]:
+        """The entry split by its flow's first choice: one entry per option, with that option
+        filled in (a single one if it filled itself in). A free move, a flow without a choice or
+        a choice of an amount stays one entry."""
+        if entry.flow is None or entry.prefill or entry.current:
+            return [entry]
+        run = self.run(entry)
+        first = next((step for step in run.flow.steps if isinstance(step, Choose)), None)
+        if first is None:
+            return [entry]
+        if first.field in run.choices:
+            values = [run.choices[first.field]]
+        elif run.step is first and not isinstance(run.options(), range):
+            values = list(run.options())
+        else:
+            return [entry]
+        return [Entry(entry.action, f"{run.flow.name}: {first.text(run, value)}", run.flow.name,
+                      ((first.field, value),)) for value in values]
+
+    def flow_zones(self) -> set[ZoneId]:
+        """The board places of the running flow's current step: its options' places, or where
+        its pieces may come from and go to, and its trays."""
+        return self._current_zones() if self.flow is not None else set()
 
     def _current_zones(self) -> set[ZoneId]:
         run = self.flow

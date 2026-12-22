@@ -1158,3 +1158,114 @@ Notes for Phase 12:
 - Board clicks: `scene.zone_at(x, y, state, extra=trays)` already resolves through the transforms. Use `catalog.at_zone(zone)`.
 - Highlights take `Quad`s (`renderer.highlight(quads)`). Option zones come from `zone_rects(state, extra)`.
 - The banner is at `scene.banner`, top-left. The side panel can shrink; the table is height-bound, so a narrower panel doesn't raise the display scale.
+
+## Handoff: Phase 12
+The human now acts in three equivalent ways: the player-aid card, board clicks (popup menus, and click-to-place inside an action) and drags. All three only select and fill in one `FlowRun` through the session and its `ActionCatalog`; there is no per-method game logic. Turns are confirmed in a dialog at every commit point. The engine is unchanged; `interact/` gained two small catalog methods and a session `back()`.
+
+What was built:
+- `gui/aid.py`, the card as an input method:
+  - `Hotspot(name, rect, action, pick=None, none="")`: `rect` is in the card image's 0..1 coordinates, written as pixels of the 1774x887 `instruction_graphic.png` through `_px`. `pick` narrows the action to some options of its flow's first choice; `none` is the reason when nothing fits.
+  - `AID_HOTSPOTS` (the table below), `TURN_STEPS` (the banner's three stages, keyed by `state.Stage`).
+  - `hotspot_entries(catalog, hotspot)`: the action's catalog entries, split by `catalog.choices` and filtered by `pick`. `availability(catalog, by_action, hotspot)`: `by_action()`'s answer, and also unavailable when a narrowed hotspot has no entry. `menu_label(entry)` adds the $1 wage to Produce.
+  - `AidCard(renderer, rect)`:
+    - `sprites(state, human)`: your scoring card left of the card (moved off the side panel) and "Your actions: N of 2 used" to its right;
+    - `draw(catalog, stage)`: unavailable panels covered by a crop of the darkened card (`aid-card-dim`, cropped with Tk's photo `copy -from`; a stipple fallback if it is missing), the current turn step outlined, and the END TURN button;
+    - `hotspot_at(x, y)`, `hotspot_rect(h)`, `tooltip(h)` ("Produce: once per turn", or "...: click to start"), and `state` (each hotspot's availability as last drawn).
+- `interact/catalog.py`:
+  - `choices(entry)`: an entry split by its flow's first choice, one entry per option (one if it filled itself in);
+  - `flow_zones()`: the running flow's current places, for the dashed highlight;
+  - `at_zone` no longer lists a bare flow entry after the same flow's filled-in choice (it listed "Reprice: factory store" and "Reprice").
+- `interact/session.py`:
+  - `can_back` and `back()`: take back the turn's latest move and reopen its flow one step before the end. The finished flow is kept in the transaction note.
+  - A move played outside the running flow (`play`, `_play_human`) now ends that flow.
+- `gui/drag.py`:
+  - A press and release within `CLICK_SLOP` (4 px) is a click, handed to `host.click(x, y, piece)`. A release without its press (the click that closes a popup) is ignored, and so is a sweep across empty table.
+  - `Selected` and `select()` hold a clicked piece for click-to-place, with its targets outlined. Drags are unchanged.
+- `gui/app.py`:
+  - `click()` routes a click in this order:
+    1. a card hotspot (`card_click`);
+    2. a held piece goes to the clicked target (`session.drop`, the same as a drag);
+    3. a piece the running flow can move is selected;
+    4. a place that is an option of the running Choose step chooses it (a menu if there are several);
+    5. otherwise `at_zone(zone)` gives a popup menu, or runs a single entry at once. A piece with no menu entries but with drag targets is selected instead (your ship at sea: click it, then a dock).
+  - Board menus are refused while an action with progress is running ("finish or cancel the current action first").
+  - `offer(rows, at)` and `post_menu(menu, x, y)` (`tk_popup`; tests replace it). `menu` and `menu_entries` hold the last menu.
+  - Side panel: only "Your move" (the step's prompt, option buttons or amount box, Done, Back, Cancel, the red reason), Undo, End turn, the log, the bot delay with Pause, and New game. The status line is the table banner; the seed, turn and counters are in the window title.
+  - An answer to another player's decision (bid, outcome, reshelve, place in Bank, seize) opens its flow by itself (`_start_answer`), unless it would finish with no choice made.
+  - `ConfirmDialog` (`gui/dialogs.py`) opens whenever `session.pending_commit` is set. It shows the reason and the turn's actions (`describe.option_text`), with Confirm, Undo last and Back (only when `session.can_back`). Closing it is Undo last. End turn (side panel or card button) always reaches it.
+  - `_hover` shows the card tooltips (drawn on the canvas, tag `tooltip`). The running flow's places are outlined with a dashed line (tag `flow`) after every redraw, so a card click highlights the board places involved.
+  - Scrollbars appear only when the table overflows the canvas.
+- `gui/renderer.py`: `origin` centres the table in the canvas (`fit` sets it; `to_canvas`/`to_table` include it). The canvas background is the sea, so the margins are continuous water. `highlight(quads, tag, dash)`, `tooltip(x, y, text)`, `overflows(w, h)`.
+- `gui/scene.py`:
+  - Tighter seatings: 3 players 1700x1088 (was 1115), 4 and 5 players 1800x1362 (was 1380). The islands, the focus board and the top boards moved up; the 3-player side boards stay at y 285 (their hand tray reaches toward the table edge).
+  - Ocean berths moved with them: 3p (660,367) (380,360) (1250,367); 4p (700,647) (380,508) (1097,252) (1420,508); 5p (700,647) (380,508) (850,252) (950,252) (1420,508).
+  - `TOKEN_REST` is now right beside the Bank's container lots (Bank u 1.03-1.45, v 0.02-0.2). The `BANK_BID` trays sit right beside its foot (u 1.03-1.33 and 1.36-1.66, v 0.745-1.0), below the bay's moored ships.
+  - A cash-lot bid caption ("Orange bids 3 containers") is drawn at `CASH_BID_CAPTION`, above the bid trays and clear of the "$" plates.
+  - `AID_DIM_ASSET` is requested with the card.
+- `gui/assets_index.py`: `SCALES = (0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.875, 0.95)` (0.875 is folder `s088`).
+- `gui/tools/prepare_assets.py`: `dimmed()` writes `aid-card-dim` (colour 0.25, brightness 0.42, blended 30% toward the sea).
+  - Rerun result: 2,616 PNGs, 24.7 MB. The 1,304 existing files are byte-identical; 1,312 are new.
+
+The hotspot table (`AID_HOTSPOTS`; pixels of the 1774x887 card; none overlap):
+| hotspot | x0,y0 - x1,y1 | CardAction | narrowed to |
+|---|---|---|---|
+| Build A: a factory | 13,123 - 265,380 | Build | factory colours (a menu with costs) |
+| Build B: a warehouse | 13,380 - 265,581 | Build | the warehouse |
+| Produce | 269,123 - 506,581 | Produce | |
+| Factory Purchase | 511,123 - 750,581 | Factory Purchase | |
+| Harbor Purchase | 755,123 - 1005,581 | Harbor Purchase | |
+| Sail | 1010,123 - 1242,581 | Sail | |
+| Reprice | 1247,123 - 1487,581 | Reprice | |
+| Call Bank | 1492,123 - 1762,826 | Call Bank | |
+| Request Loan (free actions, line 1 with the title) | 20,657 - 527,768 | Request loan | |
+| Repay Loan (free actions, line 2) | 20,768 - 527,828 | Repay loan | |
+| Container Island (anchor box) | 561,658 - 860,824 | Sail | to Container Island |
+| Off-Shore Bank (anchor box) | 875,658 - 1159,824 | Load from holding | |
+| Opponent's Harbor (anchor box) | 1173,658 - 1466,824 | Sail | to an opponent's harbor (a menu if several) |
+| End turn (a drawn button in the empty strip right of the legend) | 340,586 - 700,646 | End turn | |
+
+The TURN STEPS banner: 1 at 455,34 - 852,106; 2 at 858,34 - 1278,106; 3 at 1284,34 - 1758,106.
+
+Display scale on a 1920x1080 screen at 150% (canvas about 1555x960 px): 0.7 at 4 and 5 players (was 0.65), and 0.875 at 3 players (was 0.8). The table is centred, with equal sea margins left and right.
+
+Tests: `tests/test_input.py` has 8 tests (about 15 s). `tests/test_gui.py`'s `Pointer` now maps through `renderer.to_canvas` (the centring offset) and gained `click()`. The `window` fixture with `capfd.disabled()` is unchanged, and `test_input.py` reuses it.
+- Hotspots: every rectangle lies within the card and none overlap; the banner stages don't overlap them. Every `CardAction` in `by_action()` has a hotspot.
+- Dimming: at the human's action decisions in random 3/4/5-player games, every unnarrowed hotspot's availability equals `by_action()`. A narrowed one is available exactly when its action is and it has entries, which all satisfy `pick`. Every unavailable hotspot has a reason.
+- Drawn card: `app.aid.state` matches `availability`, with one dim image per dimmed panel. Hovering Repay Loan shows "Repay Loan: no loan to repay", and clicking it only says so. The current stage is outlined.
+- Board clicks: in sampled 4p and 3p states, a click at the centre of each sampled zone offers exactly `at_zone(zone)` (minus the running entry), as menu labels. The zones: your factory and warehouse tracks, your factory and harbor lots, opponents' factory lots and docks, the Bank and Container Island docks, the 3 Bank lots and 3 cash lots. A zone with no entries offers nothing. Every kind was exercised.
+- A board menu starts the chosen entry: the factory track lists "Build: <colour> factory ($6)"; your factory lot lists "Produce (pay the $1 wage)" and "Reprice: factory store".
+- The same turn three ways, on a real Tk root through `session` and `app`. A crafted 4p state where you hold a loan you could repay, so two actions don't end the turn. Build a factory, then Produce, then End turn and Confirm in the dialog:
+  - (a) card: Build A's menu, the Produce panel and Done, then the card's END TURN;
+  - (b) board: the factory track's menu, your factory lot's menu (Produce), click-to-place of each new container, Done, and the End turn button;
+  - (c) drags: the factory from the supply to the track; a stored container to $3 and back, which starts Produce; the new containers onto their lots; Done; End turn.
+
+  The three committed states are equal.
+- Confirmations: in random 3p and 4p games, after every human action the dialog is open exactly when `pending_commit` is set. Undo last restores the state before that move exactly (30% of the time), Confirm commits, and answers never open it. "You end your turn" and "your actions are used up" were both seen.
+- Back: after Produce and a sail to the Bank, the dialog offers Back, which reopens the Sail at "Sail to" with the state after Produce. A delivery opens the dialog with "your delivery starts an auction and ends your turn", and Undo last restores the state.
+- Full suite: 242 passed in 106 s.
+
+Demo: `python -m harbor_sim.gui --demo --auto-close` (4 players, random seed) finished: 81 turns, 194 moves, exit 0, no missing images. A refresh on the human's turn takes about 6 ms.
+
+Screenshots, checked by eye (`C:/Users/Equus/AppData/Local/Temp/claude/s/128076291056/scratchpad/phase12/`):
+- `table4_window.png`, `table5_window.png`, `table3_window.png`: the whole window. The table is centred and fills the height (scales 0.7, 0.7 and 0.875), the side panel is slim, and the scoring card and "actions used" sit beside the card.
+- `card_dimmed_tooltip.png`: after Produce, Produce, Harbor Purchase, Repay Loan and two anchor boxes are dimmed, with the tooltip "Produce: once per turn". "Your actions: 1 of 2 used"; stage 3 is outlined.
+- `board_click_factory_track.png`: the popup on your factory track, "Build: white/green/red/yellow factory ($6)".
+- `click_to_place_produce.png`: in a Produce, the new container in the "New: for your factory" tray is selected and the four factory lots light up.
+- `end_turn_confirm.png`: the End turn dialog ("Confirm your turn: you end your turn. 1. Ends the turn", Confirm, Undo last). The card is dimmed behind it.
+- `cash_lot_caption.png`: a cash-lot auction. The caption sits above the bid trays, the bid containers sit in "Bid: factory", and the token rest sits beside the container lots.
+
+Decisions:
+- End turn has no panel on the card, so it is a drawn button in the card's empty strip right of the "limit once per turn" legend. That gives every `by_action()` action a hotspot.
+- The Off-Shore Bank anchor box is "Load from holding", as in Phase 10's `by_action`. The Container Island and Opponent's Harbor boxes are Sails narrowed to those docks.
+- Clicking a panel whose action has a single entry starts it at once. The flow's first step then shows its options in the panel, and its places are outlined on the board. Menus appear only when a hotspot or place stands for several entries.
+- Placements need Done in every method (the side panel's Done), as Phase 10's flows require. The card test uses Done for Produce's default prices; the board and drag tests place the containers where Done would.
+- Back in the confirm dialog reopens the latest action at its last step, and is offered only when that action came from a flow with recorded steps. Undo last always takes the whole move back.
+- The scoring card moved from the side panel onto the table, left of the aid card.
+
+Known issues:
+- Windows popup menus are modal: `tk_popup` blocks until the menu closes. Tests replace `post_menu`.
+- During the screenshot runs, a stray "Nothing to do there now." appeared once after a popup closed. A real pointer event outside the script is the likely cause; it did not reproduce under tracing. Releases without a press are ignored.
+- The END TURN button and the card text are small at scale 0.7 (the card is 425 px wide). Hover tooltips help.
+- While the turn awaits confirmation, the "actions used" plate shows the next player's provisional count (e.g. "Teal's actions: 0 of 2 used") behind the dialog.
+- The table is still height-bound on wide screens, so there are sea margins left and right. The card under your board takes about 22% of the table's height.
+- The assets folder is now 30 MB on disk (24.7 MB of PNG data), under the 40 MB budget; there are 4 more scale folders to commit.

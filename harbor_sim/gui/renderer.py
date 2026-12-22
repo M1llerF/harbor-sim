@@ -1,7 +1,8 @@
 """Draws a scene layout on a tk Canvas with the prepared photos, plus target highlights.
 
 Table units become screen pixels at `scale`, one of the prepared asset scales (the largest
-that fits the canvas). Turned sprites use the image prepared at their angle; text stays
+that fits the canvas), and the table is centred in the canvas (`origin`); the sea fills the
+rest. Turned sprites use the image prepared at their angle; text stays
 upright. Every sprite's canvas items are kept, by sprite index, for the drag controller and
 the animator."""
 
@@ -66,38 +67,44 @@ class Renderer:
         self.items: list[list[int]] = []
         self.table_size: tuple[int, int] = SEATINGS[4].size
         self.banner_at: Point = (12, 10)
+        self.origin: tuple[float, float] = (0.0, 0.0)  # canvas pixels of the table's top-left corner
+        canvas.configure(background=SEA)
 
     @property
     def scale(self) -> float:
         return self.images.scale
 
     def fit(self, width: int, height: int) -> bool:
-        """Picks the display scale for a canvas of this size; True if it changed."""
+        """Picks the display scale for a canvas of this size and centres the table in it; True
+        if the drawing must change."""
         table_w, table_h = self.table_size
         scale = best_scale(min(width / table_w, height / table_h))
-        changed = scale != self.images.scale
+        origin = (max(0.0, (width - table_w * scale) / 2) // 1, max(0.0, (height - table_h * scale) / 2) // 1)
+        changed = scale != self.images.scale or origin != self.origin
         self.images.set_scale(scale)
-        self.canvas.configure(scrollregion=(0, 0, table_w * scale, table_h * scale))
+        self.origin = origin
+        self.canvas.configure(scrollregion=(0, 0, max(width, table_w * scale), max(height, table_h * scale)))
         return changed
+
+    def overflows(self, width: int, height: int) -> bool:
+        """Whether the table is larger than a canvas of this size (scrollbars are needed)."""
+        return self.table_size[0] * self.scale > width + 1 or self.table_size[1] * self.scale > height + 1
 
     def set_table(self, size: tuple[int, int], banner_at: Point) -> None:
         self.table_size, self.banner_at = size, banner_at
 
     def to_table(self, canvas_x: float, canvas_y: float) -> tuple[float, float]:
-        return canvas_x / self.scale, canvas_y / self.scale
+        return (canvas_x - self.origin[0]) / self.scale, (canvas_y - self.origin[1]) / self.scale
 
     def to_canvas(self, x: float, y: float) -> tuple[float, float]:
-        return x * self.scale, y * self.scale
+        return x * self.scale + self.origin[0], y * self.scale + self.origin[1]
 
     def font(self, size: float, bold: bool = True) -> tuple:
         pixels = -max(8, round(size * self.scale))
         return (FAMILY, pixels, "bold") if bold else (FAMILY, pixels)
 
     def draw(self, sprites: Sequence[Sprite], banner: str = "") -> None:
-        canvas = self.canvas
-        canvas.delete("all")
-        s = self.scale
-        canvas.create_rectangle(0, 0, self.table_size[0] * s, self.table_size[1] * s, fill=SEA, outline="")
+        self.canvas.delete("all")
         self.sprites = list(sprites)
         self.items = [[] for _ in self.sprites]
         for index in sorted(range(len(self.sprites)), key=lambda k: self.sprites[k].layer):
@@ -152,22 +159,42 @@ class Renderer:
 
     def _banner(self, text: str) -> None:
         s = self.scale
-        x, y = self.banner_at
-        item = self.canvas.create_text(x * s, y * s, text=text, anchor="nw", fill="#ffffff",
+        x, y = self.to_canvas(*self.banner_at)
+        item = self.canvas.create_text(x, y, text=text, anchor="nw", fill="#ffffff",
                                        font=self.font(17), width=430 * s)
         x0, y0, x1, y1 = self.canvas.bbox(item)
         plate = self.canvas.create_rectangle(x0 - 4, y0 - 2, x1 + 4, y1 + 2, fill=SEA_DARK, outline="")
         self.canvas.tag_lower(plate, item)
 
-    def highlight(self, quads: Iterable[Quad]) -> None:
-        self.clear_highlight()
-        width = max(2, round(4 * self.scale))
+    def highlight(self, quads: Iterable[Quad], tag: str = "highlight", dash: tuple = ()) -> None:
+        """Outlines places in yellow: a drag's targets ("highlight"), or the running flow's places
+        ("flow", dashed, kept until the next drawing)."""
+        self.clear_highlight(tag)
+        width = max(2, round((4 if not dash else 3) * self.scale))
         for quad in quads:
-            self.canvas.create_polygon(*self._points(quad), fill="", outline=HIGHLIGHT, width=width,
-                                       tags=("highlight",))
+            self.canvas.create_polygon(*self._points(quad), fill="", outline=HIGHLIGHT, width=width, dash=dash,
+                                       tags=(tag,))
 
-    def clear_highlight(self) -> None:
-        self.canvas.delete("highlight")
+    def clear_highlight(self, tag: str = "highlight") -> None:
+        self.canvas.delete(tag)
+
+    def tooltip(self, x: float, y: float, text: str) -> None:
+        """A small note at a table point (hover help on the card); empty text removes it."""
+        self.canvas.delete("tooltip")
+        if not text:
+            return
+        cx, cy = self.to_canvas(x, y)
+        item = self.canvas.create_text(cx + 14, cy + 16, text=text, anchor="nw", fill="#1d2a38",
+                                       font=self.font(15, bold=False), width=max(160, 330 * self.scale),
+                                       tags=("tooltip",))
+        x0, y0, x1, y1 = self.canvas.bbox(item)
+        right = float(self.canvas.cget("scrollregion").split()[2] or 0) if self.canvas.cget("scrollregion") else 0
+        if right and x1 + 6 > right:  # keep it inside the window
+            self.canvas.move(item, right - x1 - 6, 0)
+            x0, y0, x1, y1 = self.canvas.bbox(item)
+        plate = self.canvas.create_rectangle(x0 - 5, y0 - 3, x1 + 5, y1 + 3, fill="#fff8d6", outline="#1d2a38",
+                                             tags=("tooltip",))
+        self.canvas.tag_lower(plate, item)
 
     def sprite_at(self, x: float, y: float) -> Optional[int]:
         """Index of the topmost piece under the point that a player can pick up."""

@@ -218,8 +218,16 @@ class Pointer:
         self.app = app
 
     def event(self, x, y):
-        scale = self.app.renderer.scale
-        return SimpleNamespace(x=x * scale, y=y * scale)
+        canvas = self.app.canvas
+        cx, cy = self.app.renderer.to_canvas(x, y)  # the table is centred in the canvas
+        return SimpleNamespace(x=cx - canvas.canvasx(0), y=cy - canvas.canvasy(0))
+
+    def click(self, at):
+        """A press and release without moving: a click on the card, a piece or a place."""
+        controller = self.app.drag
+        controller.press(self.event(*at))
+        controller.release(self.event(*at))
+        self.app.root.update()
 
     def drag(self, start, end, steps=4):
         controller = self.app.drag

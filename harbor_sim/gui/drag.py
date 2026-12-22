@@ -1,10 +1,14 @@
-"""The one drag-and-drop controller: every piece, every move.
+"""The one pointer controller: every piece, every move, by drag or by click.
 
 Press picks up the piece under the pointer and lights up the zones it may go to: the current
 flow step's targets, or those of the flows the drag could start (`session.drag_targets`); the
 piece follows the pointer; release drops it on the zone under the pointer through
 `session.drop`. An accepted drop redraws the table from the flow's preview, so the piece snaps
-into its slot; a refused one slides back and the reason is shown."""
+into its slot; a refused one slides back and the reason is shown.
+
+A press and release without moving is a click, handed to the window (`host.click`): a click on
+the card or a board place, or click-to-place: click a piece (`select`), then click where it
+goes, which is the same `session.drop` as a drag."""
 
 from __future__ import annotations
 
@@ -21,6 +25,7 @@ from .renderer import Renderer
 from .scene import Sprite, TableScene, region_of
 
 RETURN_MS = 180
+CLICK_SLOP = 4  # screen pixels the pointer may wander between press and release of a click
 
 
 class Host(Protocol):
@@ -35,6 +40,8 @@ class Host(Protocol):
 
     def message(self, text: str) -> None: ...
 
+    def click(self, x: float, y: float, piece: Optional[int]) -> None: ...
+
 
 @dataclass
 class _Drag:
@@ -46,6 +53,16 @@ class _Drag:
     targets: list[ZoneId]
     grab: tuple[float, float]  # pointer offset from the piece's centre, table units
     at: tuple[float, float]    # where the piece's centre is now, table units
+    moved: bool = False        # the pointer left the click slop: this is a drag
+    index: int = -1            # the piece's sprite index
+
+
+@dataclass(frozen=True)
+class Selected:
+    """A piece picked by a click, waiting for a click on where it goes."""
+    token: Token
+    src: ZoneId
+    targets: tuple[ZoneId, ...]
 
 
 class DragController:
@@ -54,6 +71,8 @@ class DragController:
         self.host = host
         self.animator = Animator(renderer)
         self.drag: Optional[_Drag] = None
+        self.selected: Optional[Selected] = None
+        self.pressed_at: Optional[tuple[float, float]] = None  # screen point of the press
         canvas = renderer.canvas
         canvas.bind("<ButtonPress-1>", self.press)
         canvas.bind("<B1-Motion>", self.motion)
@@ -65,14 +84,12 @@ class DragController:
 
     def press(self, event) -> None:
         self.animator.finish()
+        self.pressed_at = (event.x, event.y)
         x, y = self._point(event)
         index = self.renderer.sprite_at(x, y)
         session = self.host.session
-        if index is None or session is None:
-            return
-        if not session.human_to_move:
-            self.host.message("Watching the bots." if session.spectating else "Wait for your turn.")
-            return
+        if index is None or session is None or not session.human_to_move:
+            return  # a click on a place, or out of turn: handled on release
         sprite = self.renderer.sprites[index]
         targets = session.drag_targets(sprite.token, sprite.zone)
         rects = [rect for zone, rect, _ in self.host.scene.zone_rects(self.host.drawn_state, targets)
@@ -85,13 +102,19 @@ class DragController:
             for item in original:
                 self.renderer.canvas.itemconfigure(item, state="hidden")
         self.drag = _Drag(sprite.token, sprite.zone, sprite, carried, original, targets,
-                          (x - sprite.x, y - sprite.y), (sprite.x, sprite.y))
-        if not targets:
-            self.host.message("That piece cannot move now.")
+                          (x - sprite.x, y - sprite.y), (sprite.x, sprite.y), index=index)
 
     def motion(self, event) -> None:
         if self.drag is not None:
+            if not self.drag.moved and self._wandered(event):
+                self.drag.moved = True
+                self.select(None)
             self._carry(self.drag, event)
+
+    def _wandered(self, event) -> bool:
+        if self.pressed_at is None:
+            return True
+        return max(abs(event.x - self.pressed_at[0]), abs(event.y - self.pressed_at[1])) > CLICK_SLOP
 
     def _carry(self, drag: _Drag, event) -> None:
         """Moves the carried piece so that it stays under the pointer where it was grabbed."""
@@ -105,11 +128,21 @@ class DragController:
 
     def release(self, event) -> Verdict:
         drag, self.drag = self.drag, None
-        if drag is None:
+        pressed, self.pressed_at = self.pressed_at, None
+        if pressed is None:  # a release without its press (the click that closed a popup menu)
             return Verdict(False, "")
+        x, y = self._point(event)
+        wandered = max(abs(event.x - pressed[0]), abs(event.y - pressed[1])) > CLICK_SLOP
+        if drag is None or not (drag.moved or wandered):
+            if drag is not None:
+                self._put_back(drag)
+            self.renderer.clear_highlight()
+            if not wandered:  # a sweep across empty table is nothing
+                self.host.click(x, y, drag.index if drag is not None else self.renderer.sprite_at(x, y))
+            return Verdict(False, "")
+        self.select(None)
         self._carry(drag, event)
         self.renderer.clear_highlight()
-        x, y = self._point(event)
         zones = self.host.scene.zones_at(x, y, self.host.drawn_state, drag.targets)
         dst = next((z for z in zones if z in drag.targets), zones[0] if zones else None)
         if dst is None or dst == drag.src:
@@ -126,11 +159,23 @@ class DragController:
                 self.host.message(verdict.reason[0].upper() + verdict.reason[1:] + ".")
         return verdict
 
+    def select(self, selected: Optional[Selected]) -> None:
+        """Click-to-place: holds a clicked piece and lights up where it may go (None lets go)."""
+        self.selected = selected
+        self.renderer.clear_highlight("selected")
+        if selected is None or self.host.scene is None:
+            return
+        quads = [quad for zone, quad, _ in self.host.scene.zone_rects(self.host.drawn_state, selected.targets)
+                 if zone in selected.targets]
+        self.renderer.highlight(quads, tag="selected")
+
+    def _put_back(self, drag: _Drag) -> None:
+        for item in drag.items:
+            self.renderer.canvas.delete(item)
+        for item in drag.hidden:
+            self.renderer.canvas.itemconfigure(item, state="normal")
+
     def _return(self, drag: _Drag) -> None:
         """Slides the carried piece back, then shows the original again."""
-        def restore() -> None:
-            for item in drag.items:
-                self.renderer.canvas.delete(item)
-            for item in drag.hidden:
-                self.renderer.canvas.itemconfigure(item, state="normal")
-        self.animator.glide(drag.items, drag.at, (drag.sprite.x, drag.sprite.y), RETURN_MS, restore)
+        self.animator.glide(drag.items, drag.at, (drag.sprite.x, drag.sprite.y), RETURN_MS,
+                            lambda: self._put_back(drag))

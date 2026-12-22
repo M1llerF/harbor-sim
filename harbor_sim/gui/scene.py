@@ -358,17 +358,20 @@ SCENE: dict[tuple[ZoneKind, Any], Region] = {
                                      label="For your harbor"),
     (K.IN_HAND, Side.FACTORY): Region(Surface.BOARD, Rect(RIGHT_OF_BOARD[0], 0.68, RIGHT_OF_BOARD[1], 0.99), GRID4,
                                       label="New: for your factory"),
-    # The leader's containers bid on a Bank cash lot, beside the Bank (one auction at a time).
-    (K.BANK_BID, Side.FACTORY): Region(Surface.OFFSHORE, Rect(1.55, 0.735, 1.92, 1.0), GRID3, scale=0.9,
+    # The leader's containers bid on a Bank cash lot, right beside the Bank's lower right corner,
+    # next to its cash lots and below the ships moored in its bay (one auction at a time).
+    (K.BANK_BID, Side.FACTORY): Region(Surface.OFFSHORE, Rect(1.03, 0.745, 1.33, 1.0), GRID3, scale=0.9,
                                        label="Bid: factory"),
-    (K.BANK_BID, Side.HARBOR): Region(Surface.OFFSHORE, Rect(1.95, 0.735, 2.32, 1.0), GRID3, scale=0.9,
+    (K.BANK_BID, Side.HARBOR): Region(Surface.OFFSHORE, Rect(1.36, 0.745, 1.66, 1.0), GRID3, scale=0.9,
                                       label="Bid: harbor"),
     # A cash bid on a container lot is shown as text by its lot; this is only its place.
-    (K.BANK_BID, None): Region(Surface.OFFSHORE, Rect(1.55, 0.735, 2.32, 1.0), layer=0),
+    (K.BANK_BID, None): Region(Surface.OFFSHORE, Rect(1.03, 0.745, 1.66, 1.0), layer=0),
 }
 
-# The unused auction tokens rest beside the Bank (their zone is the supply).
-TOKEN_REST = Region(Surface.OFFSHORE, Rect(1.12, 0.02, 1.62, 0.2), ROW, label="Auction tokens")
+# The unused auction tokens rest right beside the Bank's container lots (their zone is the supply).
+TOKEN_REST = Region(Surface.OFFSHORE, Rect(1.03, 0.02, 1.45, 0.2), ROW, label="Auction tokens")
+# A cash lot's leading bid is captioned above the bid trays, clear of the "$" plates on the lots.
+CASH_BID_CAPTION = (1.345, 0.716)
 
 # Trays are framed only while they exist or a flow holds something in them.
 TRAY_KINDS = frozenset({K.IN_HAND, K.BANK_BID})
@@ -392,6 +395,7 @@ TABLE_SCALE = 0.75     # pieces drawn off the table (the side panel's scoring ca
 FONT = 15  # caption height in table units
 
 AID_ASSET = "aid-card"
+AID_DIM_ASSET = "aid-card-dim"  # the card darkened, cut into the panels of unavailable actions
 AID_ASPECT = 887 / 1774  # instruction_graphic.png
 
 PHOTO_COLORS = {Color.WHITE: "white", Color.GREEN: "green", Color.RED: "red", Color.BLUE: "blue_gray",
@@ -430,13 +434,13 @@ def _seating(size, seats, islands_y, ocean) -> Seating:
 
 # The layout table: (x, y, rotation) of each position, the islands' centre line, and the ocean berths.
 SEATINGS: dict[int, Seating] = {
-    3: _seating((1700, 1115), ((850, 611, 0), (115, 285, 90), (1585, 285, 270)), 203,
-                ((660, 395, 0), (380, 360, 90), (1250, 395, 180))),
-    4: _seating((1800, 1380), ((900, 877, 0), (115, 468, 90), (900, 115, 180), (1685, 468, 270)), 468,
-                ((700, 661, 0), (380, 521, 90), (1097, 262, 180), (1420, 521, 90))),
-    5: _seating((1800, 1380), ((900, 877, 0), (115, 468, 90), (640, 115, 180), (1160, 115, 180),
-                               (1685, 468, 270)), 468,
-                ((700, 661, 0), (380, 521, 90), (850, 262, 0), (950, 262, 180), (1420, 521, 90))),
+    3: _seating((1700, 1088), ((850, 583, 0), (115, 285, 90), (1585, 285, 270)), 175,
+                ((660, 367, 0), (380, 360, 90), (1250, 367, 180))),
+    4: _seating((1800, 1362), ((900, 862, 0), (115, 455, 90), (900, 108, 180), (1685, 455, 270)), 455,
+                ((700, 647, 0), (380, 508, 90), (1097, 252, 180), (1420, 508, 90))),
+    5: _seating((1800, 1362), ((900, 862, 0), (115, 455, 90), (640, 108, 180), (1160, 108, 180),
+                               (1685, 455, 270)), 455,
+                ((700, 647, 0), (380, 508, 90), (850, 252, 0), (950, 252, 180), (1420, 508, 90))),
 }
 
 
@@ -799,7 +803,9 @@ class TableScene:
                                   style="plate"))
         for auction in state.bank.auctions:
             lot_zone = bank_lot(auction.lot) if auction.kind is LotKind.CONTAINER else bank_cash(auction.lot)
-            sprites += _auction_marker(state, auction, self.quad_in(lot_zone, frame).bbox)
+            bank = self.islands[Surface.OFFSHORE]
+            caption_at = bank.point(CASH_BID_CAPTION[0] * bank.w, CASH_BID_CAPTION[1] * bank.h)
+            sprites += _auction_marker(state, auction, self.quad_in(lot_zone, frame).bbox, caption_at)
         return sprites
 
     def quad_in(self, zone: ZoneId, frame: _Frame) -> Quad:
@@ -871,8 +877,9 @@ def _delivery_bid(state: GameState, seat: int, quad: Quad, sealed: bool, scale: 
     return []
 
 
-def _auction_marker(state: GameState, auction, rect: Rect) -> list[Sprite]:
-    """The played token sits on the lot it bid on, with the leading bid beside it."""
+def _auction_marker(state: GameState, auction, rect: Rect, caption_at: Point) -> list[Sprite]:
+    """The played token sits on the lot it bid on, with the leading bid beside it: under a
+    container lot, or at `caption_at` (above the bid trays) for a cash lot."""
     w, h = OVERLAY_SIZES["auction-token"]
     leader = state.players[auction.bidder].color.value.title()
     if auction.kind is LotKind.CONTAINER:
@@ -882,12 +889,11 @@ def _auction_marker(state: GameState, auction, rect: Rect) -> list[Sprite]:
     # On a container lot the token sits in the lot's corner; a cash lot's circle carries its
     # amount, so the token sits just beside it.
     x, y = (rect.x1 - w / 2, rect.y0 + h / 2) if auction.kind is LotKind.CONTAINER else (rect.x1 + w / 3, rect.center[1])
-    # The cash lots sit at the island's foot, so their caption goes above them.
-    label_y = rect.y1 + FONT * 0.7 if auction.kind is LotKind.CONTAINER else rect.y0 - FONT * 0.8
+    label = (rect.center[0], rect.y1 + FONT * 0.7) if auction.kind is LotKind.CONTAINER else caption_at
     # A cash bid is money in the bidder's BANK_BID zone; a container bid is drawn in the bid trays.
     zone = bank_bid(auction.bidder) if auction.kind is LotKind.CONTAINER else None
     return [Sprite(x, y, w, h, Layer.OVERLAY, "auction-token", zone=zone),
-            Sprite(rect.center[0], label_y, round(rect.w * 1.4), FONT, Layer.LABEL,
+            Sprite(*label, round(rect.w * 1.4), FONT, Layer.LABEL,
                    text=f"{leader} bids {offer}", zone=zone, style="plate")]
 
 
@@ -913,7 +919,8 @@ def asset_requests() -> set[tuple[str, int, int, int]]:
         w, h = SURFACE_SIZES[surface]
         requests.add((asset, round(w * ISLAND_SCALE), round(h * ISLAND_SCALE), 0))
     card = SEATINGS[3].card
-    requests.add((AID_ASSET, round(card.w), round(card.h), 0))
+    for asset in (AID_ASSET, AID_DIM_ASSET):
+        requests.add((asset, round(card.w), round(card.h), 0))
     for heading in HEADINGS:
         for name in _piece_assets(Piece.SHIP):
             requests.add((name, *ship_size(), heading))
