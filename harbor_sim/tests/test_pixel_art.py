@@ -55,14 +55,60 @@ def test_every_company_board_fits_its_cell_and_the_palette(company):
 
 
 @pytest.mark.parametrize("company", COMPANIES)
+@pytest.mark.parametrize("quay", ("top", "bottom"))
 @pytest.mark.parametrize("state,ships", [(board.START, ()), (board.MIDGAME, board.SHIPS), (FULL, FOUR_SHIPS)])
-def test_board_has_no_overlaps(company, state, ships):
+def test_board_has_no_overlaps(company, quay, state, ships):
     """Scenery never touches game pieces, roads, berths, quay fittings or other scenery, and every
-    building, plot and yard stays inside its own cell."""
+    building, plot and yard stays inside its own cell -- for both orientations of the board."""
     bg = np.zeros((board.H, board.W, 3), np.uint8)
     bg[:] = master.MASTER["deep"]
-    cv = board.build(bg, company, state, ships)
+    cv = board.build(bg, company, state, ships, quay)
     assert cv.problems == []
+
+
+def test_both_board_orientations_hold_the_same_game_in_mirrored_bands():
+    top, bottom = board.GEO["top"], board.GEO["bottom"]
+    assert top.F_CELLS[0][0] < top.F_CELLS[-1][0] and bottom.F_CELLS[0][0] > bottom.F_CELLS[-1][0]
+    for a, b in ((top.F_CELLS, bottom.F_CELLS), (top.W_CELLS, bottom.W_CELLS)):
+        assert [y1 - y0 for y0, y1 in a] == [y1 - y0 for y0, y1 in b]
+    assert top.PANEL[1] > top.H_HEAD[0] and bottom.PANEL[3] < bottom.F_HEAD[0]   # panel on the landward side
+    assert top.SHIP_Y < top.LAND[1] and bottom.SHIP_Y >= bottom.LAND[3]           # ships on the strait side
+
+
+WATER = {master.MASTER[c] for c in ("deep", "deep_dk", "crest", "shallow", "shallow_lt", "foam")}
+
+
+def _berths_are_open_water(a, ship_x, ship_y):
+    for sx in ship_x:
+        under = {tuple(int(v) for v in px) for px in a[ship_y:ship_y + ship.DECK + 2, sx:sx + ship.L].reshape(-1, 3)}
+        assert under <= WATER, (sx, ship_y, under - WATER)
+
+
+def test_every_berth_is_open_water_on_the_strait_side():
+    for quay in ("top", "bottom"):
+        bg = np.zeros((board.H, board.W, 3), np.uint8)
+        bg[:] = master.MASTER["deep"]
+        g = board.GEO[quay]
+        land = board.ground(container_island.Canvas(bg), board.THEMES["orange"], g)
+        del land
+        _berths_are_open_water(bg, board.SHIP_X, g.SHIP_Y)
+    bg = np.zeros((offshore_bank.H, offshore_bank.W, 3), np.uint8)
+    bg[:] = master.MASTER["deep"]
+    _berths_are_open_water(offshore_bank.build(bg, **offshore_bank.SAMPLE).a, offshore_bank.SHIP_X, offshore_bank.SHIP_Y)
+    bg = np.zeros((container_island.CELL[1], container_island.CELL[0], 3), np.uint8)
+    bg[:] = master.MASTER["deep"]
+    cv, _ = container_island.build(bg, container_island.DEMO_CARGO)
+    _berths_are_open_water(cv.a, container_island.SHIP_X, container_island.SHIP_Y)
+
+
+def test_the_strait_holds_every_ship_at_sea_clear_of_the_berths():
+    assert table.ROW_H == board.H == offshore_bank.H == container_island.CELL[1]
+    assert 2 * table.ROW_H + table.STRAIT + 28 == 360
+    places = table.ANCHORAGE
+    assert len(places) >= 5 and places[0] >= 0 and places[-1] + ship.L <= 640
+    assert all(b - a > ship.L for a, b in zip(places, places[1:]))                  # ships at anchor never touch
+    rows = [(table.ANCHOR_Y, table.ANCHOR_Y + ship.DECK + 2), (table.PASSAGE_Y, table.PASSAGE_Y + ship.DECK + 2)]
+    assert table.ROW_H <= rows[0][0] and rows[0][1] <= rows[1][0] and rows[1][1] <= table.BOTTOM
 
 
 def test_ship_carries_the_container_sprite_turned_a_quarter():
@@ -86,7 +132,7 @@ def test_island_pads_hold_ten_containers_inside_the_pad():
 
 def test_unseated_companies_have_no_island_pad_or_bank_bay():
     seated = ("orange", "purple", "pink", "black")
-    bg = np.zeros((160, 214, 3), np.uint8)
+    bg = np.zeros((container_island.CELL[1], container_island.CELL[0], 3), np.uint8)
     bg[:] = master.MASTER["deep"]
     cv, _ = container_island.build(bg.copy(), {"teal": ("red",)}, seated=seated)
     teal = tuple(int(round(v)) for v in container_island.HEXES["teal"])

@@ -1,6 +1,12 @@
 
 
-"""A player board on the 640x360 grid: one 213x160 cell (approved by the user 2026-12-21).
+"""A player board on the 640x360 grid: one 213x148 cell (art approved by the user 2026-12-21; cell trimmed
+from 160 to 148 for the strait layout, 2026-12-21: container rows 10 -> 9 apart, apron 9 -> 7, panel 23 -> 19).
+
+Two orientations of one layout (Geo): quay='top' for the bottom row of the table, quay='bottom' for the
+top row, both facing the strait between the rows. Only the arrangement mirrors; sprites, light and text
+stay upright. A bottom quay shows its harbour wall (fenders hang on it), and the left-corner landmark
+stands on a short pier, since factories, not open water, are above it there.
 
 The functional geometry is the same for every company; THEMES gives each its own place.
   water    four berths (ships 43 x 16) with fenders, bollards, mooring lines and gangways
@@ -29,29 +35,59 @@ from .ship import ship_pixels
 
 Canvas, dilate, erode, shift = ci.Canvas, ci.dilate, ci.erode, ci.shift
 rect, raised, text, slabs = ob.rect, ob.raised, ob.text, ob.slabs
-W, H = 213, 160
-LAND = (4, 19, 209, 156)
-APRON = (19, 28)
+W, H = 213, 148
 SHIP_X = (24, 70, 116, 162)
 F_TRACK = (5, 38)
 LANE_L = (38, 45)
 LOTS_X = (45, 170)
 LANE_R = (170, 177)
 W_TRACK = (177, 208)
-F_CELLS = [(30 + i * 25, 30 + (i + 1) * 25) for i in range(4)]
-W_CELLS = [(30 + i * 20, 30 + (i + 1) * 20) for i in range(5)]
-H_HEAD, H_YARD = (29, 37), (37, 68)
-ROAD = (69, 78)
-F_HEAD, F_YARD = (79, 87), (87, 130)
-VERGE = (130, 131)
-PANEL = (6, 132, 207, 155)
 H_LOTS = [45 + i * 25 for i in range(5)]
 F_LOTS = [46 + i * 31 for i in range(4)]
 H_PRICES, F_PRICES = (6, 5, 4, 3, 2), (4, 3, 2, 1)
 W_COSTS, F_COSTS = (0, 4, 5, 6, 7), (0, 6, 9, 12)
-H_SLOTS = [(1 + c * 12, 3 + r * 10) for r in range(3) for c in range(2)]
-F_SLOTS = [(4 + c * 12, 3 + r * 10) for r in range(4) for c in range(2)]
+H_SLOTS = [(1 + c * 12, 3 + r * 9) for r in range(3) for c in range(2)]
+F_SLOTS = [(4 + c * 12, 3 + r * 9) for r in range(4) for c in range(2)]
 
+
+class Geo:
+    """Every y position of a board, laid out for a quay on top and mirrored band by band for quay='bottom'."""
+
+    def __init__(self, quay="top"):
+        f = self.flip = quay == "bottom"
+        self.quay = quay
+
+        def band(y0, y1):
+            return (H - y1, H - y0) if f else (y0, y1)
+        self.row = (lambda r: H - 1 - r) if f else (lambda r: r)
+        ly0, ly1 = band(19, 145)
+        self.LAND = (4, ly0, 209, ly1)
+        self.APRON = band(19, 26)
+        self.EDGE, self.BACK = self.row(19), self.row(25)       # quay edge; the apron's landward edge
+        self.SHIP_Y = 131 if f else 1
+        self.FENDER_Y = 129 if f else 17
+        self.BOLLARD_Y = self.row(23)
+        self.F_CELLS = [band(28 + i * 24, 52 + i * 24) for i in range(4)]
+        self.W_CELLS = [band(28 + i * 19, 47 + i * 19) for i in range(5)]
+        hb, fb = band(27, 65), band(76, 124)
+        self.H_HEAD, self.H_YARD = (hb[0], hb[0] + 8), (hb[0] + 8, hb[1])
+        self.F_HEAD, self.F_YARD = (fb[0], fb[0] + 8), (fb[0] + 8, fb[1])
+        self.ROAD = band(66, 75)
+        self.LANES = band(25, 124)
+        p = band(125, 144)
+        self.PANEL = (6, p[0], 207, p[1])
+        self.FACE = (129, 131) if f else (145, 148)       # the visible wall: harbour wall, or the board's south face
+        self.PIER = (4, 129, 23, 145) if f else None       # its top surface; its face is the 2 rows below
+        self.AL, self.AR = (138, 120) if f else (19, 19)   # landmark anchors: left corner, right corner
+
+    def water(self, y):
+        return y >= self.LAND[3] if self.flip else y < self.LAND[1]
+
+    def berth(self):
+        return (129, H) if self.flip else (0, 19)
+
+
+GEO = {"top": Geo("top"), "bottom": Geo("bottom")}
 
 def oval(cv, cx, cy, rx, ry):
     return ((cv.xx - cx) / rx) ** 2 + ((cv.yy - cy) / ry) ** 2 <= 1.0
@@ -169,22 +205,22 @@ ICON_F = ["k......", "kk..k..", "kkk.kk.", "kkkkkkk", "kkkkkkk"]
 ICON_H = ["...k...", "..kkk..", "...k...", "k..k..k", ".kkkkk."]
 
 
-def panel(cv, player, th, cash, loans, f_use, h_use):
-    x0, y0, x1, y1 = PANEL
+def panel(cv, player, th, cash, loans, f_use, h_use, g):
+    x0, y0, x1, y1 = g.PANEL
     mark, _ = ob.owner(player)
     raised(cv, x0, y0, x1, y1 - 2, y1, "asphalt_dk", "ink")
     cv.paint(rect(cv, x0, y0, x1, y0 + 1), mark if player != "black" else "red")
-    cv.blit(x0 + 2, y0 + 2, ["." + "w" * 17 + "."] + ["w" * 19] * 17 + ["." + "w" * 17 + "."], {"w": "white"}, shadow=())
+    cv.blit(x0 + 2, y0 + 1, ["." + "w" * 16 + "."] + ["w" * 18] * 16 + ["." + "w" * 16 + "."], {"w": "white"}, shadow=())
     lg = np.array(logo(player))
-    cv.blit_pixels([(x0 + 4 + i, y0 + 4 + j, tuple(int(v) for v in lg[j, i, :3]))
+    cv.blit_pixels([(x0 + 3 + i, y0 + 2 + j, tuple(int(v) for v in lg[j, i, :3]))
                     for j in range(16) for i in range(16) if lg[j, i, 3] > 0], shadow=())
-    tx = x0 + 25
-    text(cv, th["name"], tx, y0 + 4, "white")
+    tx = x0 + 24
+    text(cv, th["name"], tx, y0 + 2, "white")
     # second row: loans (two cards, red when taken), then storage used/room
-    cy = y0 + 13
+    cy = y0 + 10
     text(cv, "LOAN", tx, cy, "grey2")
     for i in range(2):
-        card = rect(cv, tx + 26 + i * 7, cy - 1, tx + 31 + i * 7, cy + 8)
+        card = rect(cv, tx + 26 + i * 7, cy, tx + 31 + i * 7, cy + 7)
         cv.paint(card & ~erode(card, 1), "grey3")
         if i < loans:
             cv.paint(card, "red")
@@ -195,8 +231,7 @@ def panel(cv, player, th, cash, loans, f_use, h_use):
         s = f"{used}/{room}"
         text(cv, s, sx + 9, cy, "white" if used < room else "red")
         sx += 9 + len(s) * 6 + 4
-    text(cv, f"${cash}", x1 - 4 - (len(f"${cash}") * 12 - 2), y0 + 4, "yellow", scale=2)
-
+    text(cv, f"${cash}", x1 - 4 - (len(f"${cash}") * 12 - 2), y0 + 2, "yellow", scale=2)
 
 START = dict(factories=("red",), warehouses=1, factory={2: ("red",)}, harbor={}, cash=20, loans=0)
 MIDGAME = dict(factories=("red", "blue", "yellow", "green"), warehouses=3,
@@ -262,63 +297,84 @@ def hatch(cv, mask, colour, period=4):
     cv.paint(mask & (((cv.xx + cv.yy).astype(int) % period) < 2), colour)
 
 
-def ground(cv, th):
-    x0, y0, x1, y1 = LAND
+def ground(cv, th, g):
+    x0, y0, x1, y1 = g.LAND
     land = rect(cv, x0, y0, x1, y1)
-    face = rect(cv, x0, y1, x1, y1 + 3)
-    cv.shade(shift(land | face, 2, 2) & ~(land | face))
-    cv.paint(face, "grey3" if th["edge"] != "rocks" else "steel_dk")
-    cv.paint(rect(cv, x0, y1 + 2, x1, y1 + 3), "steel_dk" if th["edge"] != "rocks" else "asphalt_dk")
+    face = rect(cv, x0, g.FACE[0], x1, g.FACE[1])
+    pier = rect(cv, *g.PIER) if g.flip else np.zeros_like(land)
+    pier_face = rect(cv, g.PIER[0], g.PIER[3], g.PIER[2], g.PIER[3] + 2) if g.flip else pier
+    whole = land | face | pier | pier_face
+    cv.shade(shift(whole, 2, 2) & ~whole)
+    if g.flip:                                                # harbour wall in the quay's own material
+        top_c, low_c = {"timber": ("wood", "wood_dk"), "rocks": ("steel_dk", "asphalt_dk")}.get(th["edge"], ("grey3", "steel_dk"))
+        for m in (face, pier_face):
+            cv.paint(m, top_c)
+            cv.paint(m & ~shift(m, 0, -1), low_c)
+    else:
+        cv.paint(face, "grey3" if th["edge"] != "rocks" else "steel_dk")
+        cv.paint(rect(cv, x0, g.FACE[1] - 1, x1, g.FACE[1]), "steel_dk" if th["edge"] != "rocks" else "asphalt_dk")
     base, joint, alt, sw, sh, p_alt = th["ground"]
-    g = slabs(W, H, base, joint, alt, sw, sh, 7, p_alt)
-    cv.a[land] = g[land]
+    gnd = slabs(W, H, base, joint, alt, sw, sh, 7, p_alt)
+    cv.a[land] = gnd[land]
     if th["name"] == "BLACKREEF":
         stains(cv, land, 13, 22, "asphalt_dk")
-    cv.paint(rect(cv, x0, y0, x0 + 1, y1) | rect(cv, x1 - 1, y0, x1, y1) | rect(cv, x0, y1 - 1, x1, y1), "ink")
-    # apron
-    ap = rect(cv, x0, APRON[0], x1, APRON[1])
+    far = rect(cv, x0, y0, x1, y0 + 1) if g.flip else rect(cv, x0, y1 - 1, x1, y1)
+    cv.paint(rect(cv, x0, y0, x0 + 1, y1) | rect(cv, x1 - 1, y0, x1, y1) | far, "ink")
+    # apron (and the pier, when the quay is at the bottom)
+    a0, a1 = g.APRON
+    ap = rect(cv, x0, a0, x1, a1) | pier
     if th["apron"] == "planks":
         planks(cv, ap, seed=3)
-        cv.paint(rect(cv, x0, APRON[1] - 1, x1, APRON[1]), "wood_dk")
+        cv.paint(rect(cv, x0, g.BACK, x1, g.BACK + 1), "wood_dk")
     elif th["apron"] == "steel":
         cv.paint(ap, "steel_dk")
         for px in range(x0 + 10, x1, 16):
-            cv.paint(rect(cv, px, APRON[0], px + 1, APRON[1]), "asphalt")
-        cv.paint(rect(cv, x0, APRON[1] - 1, x1, APRON[1]), "asphalt_dk")
+            cv.paint(rect(cv, px, a0, px + 1, a1), "asphalt")
+        cv.paint(rect(cv, x0, g.BACK, x1, g.BACK + 1), "asphalt_dk")
     else:
         cv.paint(ap, "grey1" if th["name"] != "KRAKEN GLOBAL" else "grey2")
-        cv.paint(rect(cv, x0, APRON[1] - 1, x1, APRON[1]), "grey3")
+        cv.paint(rect(cv, x0, g.BACK, x1, g.BACK + 1), "grey3")
+    if g.flip:                                                # the pier's sides
+        cv.paint(rect(cv, g.PIER[0], a1, g.PIER[0] + 1, g.PIER[3]) | rect(cv, g.PIER[2] - 1, a1, g.PIER[2], g.PIER[3]), "ink")
     # quay edge
-    edge = rect(cv, x0, APRON[0], x1, APRON[0] + 1)
+    if g.flip:
+        edge = rect(cv, g.PIER[2], g.EDGE, x1, g.EDGE + 1) | rect(cv, x0, g.PIER[3] - 1, g.PIER[2], g.PIER[3])
+    else:
+        edge = rect(cv, x0, g.EDGE, x1, g.EDGE + 1)
     if th["edge"] == "timber":
         cv.paint(edge, "wood_dk")
-        for px in range(x0 + 2, x1 - 1, 7):
-            cv.blit(px, APRON[0] - 1, ["kk"], {"k": "wood_dk"}, shadow=())
+        for px in range(x0 + 2, x1 - 1, 7):                   # pile heads
+            if g.flip:
+                py = g.FACE[0] if px >= g.PIER[2] else g.PIER[3]
+                cv.blit(px, py, ["kk", "kk"], {"k": "wood_dk"}, shadow=())
+            else:
+                cv.blit(px, g.EDGE - 1, ["kk"], {"k": "wood_dk"}, shadow=())
     elif th["edge"] == "rocks":
         cv.paint(edge, "asphalt_dk")
     else:
         cv.paint(edge, "white")
         if th["accent"] in ("purple", "pink"):
-            cv.paint(rect(cv, x0, APRON[0] + 1, x1, APRON[0] + 2), th["accent"] if th["name"] == "KRAKEN GLOBAL" else "grey1")
+            inner = shift(edge, 0, -1) if g.flip else shift(edge, 0, 1)
+            cv.paint(inner, th["accent"] if th["name"] == "KRAKEN GLOBAL" else "grey1")
     # roads
     rb, rm = th["road"]
-    lanes = rect(cv, LANE_L[0], APRON[1] - 1, LANE_L[1], F_YARD[1]) | rect(cv, LANE_R[0], APRON[1] - 1, LANE_R[1], F_YARD[1])
-    trunk = rect(cv, LANE_L[0], ROAD[0], LANE_R[1], ROAD[1])
+    ly0, ly1 = g.LANES
+    lanes = rect(cv, LANE_L[0], ly0, LANE_L[1], ly1) | rect(cv, LANE_R[0], ly0, LANE_R[1], ly1)
+    trunk = rect(cv, LANE_L[0], g.ROAD[0], LANE_R[1], g.ROAD[1])
     cv.paint(lanes | trunk, rb)
-    mid = (ROAD[0] + ROAD[1]) / 2
+    mid = (g.ROAD[0] + g.ROAD[1]) / 2
     cv.paint(trunk & (np.abs(cv.yy - mid) < 0.6) & ((cv.xx.astype(int) // 3) % 2 == 0)
              & (cv.xx > LANE_L[1] + 1) & (cv.xx < LANE_R[0] - 1), rm)
     for lx0, lx1 in (LANE_L, LANE_R):                         # stop lines where the lanes meet the road
-        for yy in (ROAD[0] - 2, ROAD[1] + 1):
+        for yy in (g.ROAD[0] - 2, g.ROAD[1] + 1):
             cv.paint(rect(cv, lx0 + 1, yy, lx1 - 1, yy + 1), rm)
     kerb = "grey3" if th["name"] not in ("BLACKREEF", "KRAKEN GLOBAL") else "asphalt_dk"
-    cv.paint(rect(cv, LOTS_X[0], ROAD[0] - 1, LOTS_X[1], ROAD[0]) | rect(cv, LOTS_X[0], ROAD[1], LOTS_X[1], ROAD[1] + 1), kerb)
+    cv.paint(rect(cv, LOTS_X[0], g.ROAD[0] - 1, LOTS_X[1], g.ROAD[0]) | rect(cv, LOTS_X[0], g.ROAD[1], LOTS_X[1], g.ROAD[1] + 1), kerb)
     return land
 
-
-def coast(cv, th, land):
+def coast(cv, th, land, g):
     """What meets the water along the board's sides (the 4 px of open water beside the land)."""
-    x0, y0, x1, y1 = LAND
+    x0, y0, x1, y1 = g.LAND
     if th["edge"] == "rocks":                                 # Blackreef: jagged reef rocks
         rng = RNG(41)
         for x, ys in ((x0 - 4, range(y0 + 3, y1 - 2, 7)), (x1, range(y0 + 6, y1 - 2, 7))):
@@ -456,112 +512,115 @@ FORKLIFT = ["..kkkk",
             "k.k..k"]
 
 
-def gangway(cv, sx):
+def gangway(cv, sx, g):
     """A boarding ramp from the apron to the ship's bridge deck."""
-    g = rect(cv, sx + 2, SHIP_Y + 13, sx + 6, APRON[0] + 4)
-    cv.paint(dilate(g, 1) & ~g, "ink")
-    cv.paint(g, "grey1")
-    for y in range(SHIP_Y + 14, APRON[0] + 4, 2):
+    if g.flip:
+        y0, y1 = g.row(22), g.SHIP_Y + 3
+    else:
+        y0, y1 = g.SHIP_Y + 13, g.APRON[0] + 4
+    gw = rect(cv, sx + 2, y0, sx + 6, y1)
+    cv.paint(dilate(gw, 1) & ~gw, "ink")
+    cv.paint(gw, "grey1")
+    for y in range(y0 + 1, y1, 2):
         cv.paint(rect(cv, sx + 2, y, sx + 6, y + 1), "grey2")
 
 
-def moor(cv, sx):
+def moor(cv, sx, g):
     """Stern and bow lines from a moored ship to the bollards either side of its berth."""
     left = max(b for b in BOLLARDS if b < sx) + 1
     right = min(b for b in BOLLARDS if b > sx) + 1
-    yb = APRON[0] + 3
-    for (ax, ay), (bx, by) in (((sx - 1, SHIP_Y + 9), (left, yb)), ((sx + SHIP_L, SHIP_Y + 6), (right, yb))):
+    yb = g.BOLLARD_Y + 1
+    sy = (g.SHIP_Y + 4, g.SHIP_Y + 7) if g.flip else (g.SHIP_Y + 9, g.SHIP_Y + 6)
+    for (ax, ay), (bx, by) in (((sx - 1, sy[0]), (left, yb)), ((sx + SHIP_L, sy[1]), (right, yb))):
         n = max(abs(bx - ax), abs(by - ay))
         for i in range(n):
             x = round(ax + (bx - ax) * i / n)
             y = round(ay + (by - ay) * i / n)
-            cv.a[y, x] = M["sand_lt"] if y < APRON[0] else M["wood"]
+            cv.a[y, x] = M["sand_lt"] if g.water(y) else M["wood"]
 
 
-SHIP_Y = 1
-
-
-def quay(cv, th):
+def quay_fittings(cv, th, g):
     """Fenders on the quay face and bollards on the apron at every berth."""
     for sx in SHIP_X:
         for fx in (sx + 8, sx + 20, sx + 32):
             fc = {"k": "ink", "s": "asphalt" if th["name"] != "SAINT KRILL" else "pink_dk"}
-            cv.blit(fx, APRON[0] - 2, ["kkkk", "kssk"], fc, shadow=())
+            cv.blit(fx, g.FENDER_Y, ["kkkk", "kssk"], fc, shadow=())
     for bx in BOLLARDS:
-        cv.blit(bx, APRON[0] + 2, [".k.", "ksk", ".k."], {"k": "ink", "s": "steel" if th["name"] != "BLACKREEF" else "red"},
+        cv.blit(bx, g.BOLLARD_Y, [".k.", "ksk", ".k."], {"k": "ink", "s": "steel" if th["name"] != "BLACKREEF" else "red"},
                 shadow=((1, 1),))
 
-
-def landmarks(cv, th):
-    """Left quay corner: open water above it (berth 1 starts at x 23), so tall landmarks stand here.
-    Right corner: berth 4 is overhead, so only low goods and gear on the apron (y 19..27)."""
+def landmarks(cv, th, g):
+    """Left quay corner: no berth in front of it (berth 1 starts at x 23), so tall landmarks stand here, rising
+    over open water (quay on top) or standing on a pier (quay at the bottom). Right corner: berth 4 is in
+    front of it, so only low goods and gear, on the apron. A and R anchor the two corners."""
     n = th["name"]
-    A = APRON[0]
+    A, R = g.AL, g.AR
     if n == "UNITED MISCELLANY":
         cv.blit(5, A - 4, STALL, {"k": "ink", "a": "orange", "b": "white", "d": "orange_dk", "g": "orange",
                                   "y": "yellow", "l": "wood_lt"}, shadow=((1, 1), (2, 1)))
-        cv.blit(17, A + 4, CRATE, {"k": "ink", "l": "wood_lt", "w": "wood"})
-        for x, y in ((181, A + 3), (187, A + 3), (184, A)):
+        cv.blit(15, A + 4, CRATE, {"k": "ink", "l": "wood_lt", "w": "wood"})
+        for x, y in ((181, R + 3), (187, R + 3), (184, R)):
             cv.blit(x, y, CRATE, {"k": "ink", "l": "wood_lt", "w": "wood"})
         for x in (194, 199):
-            cv.blit(x, A + 3, BARREL, {"k": "ink", "d": "wood_lt", "s": "steel"})
+            cv.blit(x, R + 3, BARREL, {"k": "ink", "d": "wood_lt", "s": "steel"})
     elif n == "KRAKEN GLOBAL":
-        raised(cv, 6, 2, 21, 6, A + 7, "purple_dk", "crest")          # the glass tower: headquarters
-        cv.paint(rect(cv, 6, 2, 21, 3), "purple")
-        for y in range(9, A + 7, 3):
+        raised(cv, 6, A - 17, 21, A - 13, A + 7, "purple_dk", "crest")          # the glass tower: headquarters
+        cv.paint(rect(cv, 6, A - 17, 21, A - 16), "purple")
+        for y in range(A - 10, A + 7, 3):
             cv.paint(rect(cv, 6, y, 21, y + 1), "deep")
         for x in (9, 13, 17):
-            cv.paint(rect(cv, x, 6, x + 1, A + 7), "deep")
+            cv.paint(rect(cv, x, A - 13, x + 1, A + 7), "deep")
         for k in range(6):
-            cv.paint(rect(cv, 7 + k, 8 + k * 2, 8 + k, 10 + k * 2), "shallow_lt")
-        cv.paint(rect(cv, 6, 6, 21, 8), "purple")
+            cv.paint(rect(cv, 7 + k, A - 11 + k * 2, 8 + k, A - 9 + k * 2), "shallow_lt")
+        cv.paint(rect(cv, 6, A - 13, 21, A - 11), "purple")
         cv.paint(rect(cv, 11, A + 3, 16, A + 7), "ink")
-        raised(cv, 186, A + 5, 200, A + 7, A + 8, "grey1", "grey3")    # the octopus on its plinth
-        cv.blit(189, A, OCTO[:5] + [OCTO[6]], {"k": "ink", "o": "purple", "d": "purple_dk", "w": "white"},
+        raised(cv, 186, R + 5, 200, R + 7, R + 8, "grey1", "grey3")    # the octopus on its plinth
+        cv.blit(189, R, OCTO[:5] + [OCTO[6]], {"k": "ink", "o": "purple", "d": "purple_dk", "w": "white"},
                 shadow=((1, 1), (2, 1)))
     elif n == "PORT N STUFF":
         cv.blit(5, A - 4, STALL, {"k": "ink", "a": "teal", "b": "white", "d": "teal_dk", "g": "crest",
                                   "y": "white", "l": "wood"}, shadow=((1, 1), (2, 1)))
         cv.blit(17, A + 4, FISHBOX, {"k": "ink", "c": "crest", "w": "white"})
-        cv.paint(rect(cv, 182, A, 183, A + 8) | rect(cv, 197, A, 198, A + 8), "wood_dk")   # net rack
-        cv.paint(rect(cv, 182, A, 198, A + 1), "wood_dk")
-        net = rect(cv, 183, A + 1, 197, A + 6)
+        cv.paint(rect(cv, 182, R, 183, R + 8) | rect(cv, 197, R, 198, R + 8), "wood_dk")   # net rack
+        cv.paint(rect(cv, 182, R, 198, R + 1), "wood_dk")
+        net = rect(cv, 183, R + 1, 197, R + 6)
         cv.paint(net & (((cv.xx.astype(int) + cv.yy.astype(int)) % 3) == 0), "green_dk")
-        cv.paint(rect(cv, 183, A + 5, 197, A + 6), "green_dk")
-        cv.blit(200, A + 4, FISHBOX, {"k": "ink", "c": "crest", "w": "white"})
-        for gx, gy in ((6, 3), (14, 6)):
+        cv.paint(rect(cv, 183, R + 5, 197, R + 6), "green_dk")
+        cv.blit(200, R + 4, FISHBOX, {"k": "ink", "c": "crest", "w": "white"})
+        for gx, gy in ((6, A - 16), (14, A - 13)):
             cv.blit(gx, gy, GULL, {"w": "white", "k": "ink"}, shadow=())
     elif n == "SAINT KRILL":
         for x, y in ((5, A + 3), (10, A + 3), (7, A)):
             cv.blit(x, y, PARCEL, {"k": "ink", "l": "sand_lt", "w": "sand_dk"})
         cv.blit(15, A + 2, FORKLIFT, {"k": "ink", "p": "pink"})
-        belt = rect(cv, 179, A + 4, 194, A + 7)                    # conveyor feeding the quay
+        belt = rect(cv, 179, R + 4, 194, R + 7)                    # conveyor feeding the quay
         cv.paint(dilate(belt, 1) & ~belt, "ink")
         cv.paint(belt, "steel")
-        cv.paint(rect(cv, 179, A + 6, 194, A + 7), "steel_dk")
+        cv.paint(rect(cv, 179, R + 6, 194, R + 7), "steel_dk")
         for bx in (181, 187):
-            cv.blit(bx, A + 3, PARCEL, {"k": "ink", "l": "sand_lt", "w": "sand_dk"}, shadow=())
-        raised(cv, 193, A + 1, 202, A + 3, A + 8, "pink", "white")
-        cv.paint(rect(cv, 195, A + 4, 200, A + 8), "ink")
+            cv.blit(bx, R + 3, PARCEL, {"k": "ink", "l": "sand_lt", "w": "sand_dk"}, shadow=())
+        raised(cv, 193, R + 1, 202, R + 3, R + 8, "pink", "white")
+        cv.paint(rect(cv, 195, R + 4, 200, R + 8), "ink")
     else:
         for lx in (8, 16):                                            # watchtower with its red lamp
-            cv.paint(rect(cv, lx, 10, lx + 1, A + 7), "steel_dk")
-        for y in (15, 21):
+            cv.paint(rect(cv, lx, A - 9, lx + 1, A + 7), "steel_dk")
+        for y in (A - 4, A + 2):
             cv.paint(rect(cv, 8, y, 17, y + 1), "steel_dk")
-        raised(cv, 6, 3, 19, 6, 11, "ink", "asphalt_dk")
-        cv.paint(rect(cv, 8, 7, 17, 9), "red")
-        cv.paint(rect(cv, 12, 1, 13, 3), "red")
+        raised(cv, 6, A - 16, 19, A - 13, A - 8, "ink", "asphalt_dk")
+        cv.paint(rect(cv, 8, A - 12, 17, A - 10), "red")
+        cv.paint(rect(cv, 12, A - 18, 13, A - 16), "red")
         for x in (182, 187, 192):
-            cv.blit(x, A + 2, DRUM, {"k": "ink", "r": "red", "d": "red_dk"})
-        cv.blit(199, A + 1, ["k", "r", "k", "k", "k", "k"], {"k": "ink", "r": "red"})
+            cv.blit(x, R + 2, DRUM, {"k": "ink", "r": "red", "d": "red_dk"})
+        cv.blit(199, R + 1, ["k", "r", "k", "k", "k", "k"], {"k": "ink", "r": "red"})
 
 
-def fences(cv, th):
+def fences(cv, th, g):
     if th["name"] != "BLACKREEF":
         return
-    x0, y0, x1, y1 = LAND
+    x0, y0, x1, y1 = g.LAND
+    ys = range(y0 + 1, g.APRON[0] - 1) if g.flip else range(g.APRON[1] + 1, y1 - 1)
     for x in (x0, x1 - 1):                    # razor wire on the land's outer edge
-        for y in range(APRON[1] + 1, y1 - 1):
+        for y in ys:
             cv.a[y, x] = M["ink"] if y % 5 == 0 else M["steel_dk"]
 
 
@@ -579,18 +638,19 @@ def step(cv, name, kind, fn):
     cv.log.append((name, kind, changed & ~shadow, changed & shadow))
 
 
-def reserved(cv, state, ships):
+def reserved(cv, state, ships, g):
     """Footprints that belong to the game, whether drawn yet or not."""
-    zones = [("panel", rect(cv, *PANEL))]
-    zones += [(f"factory cell {i}", rect(cv, F_TRACK[0], y0, F_TRACK[1], y1)) for i, (y0, y1) in enumerate(F_CELLS)]
-    zones += [(f"warehouse cell {i}", rect(cv, W_TRACK[0], y0, W_TRACK[1], y1)) for i, (y0, y1) in enumerate(W_CELLS)]
-    zones += [(f"harbor ${p}", rect(cv, x0, H_HEAD[0] - 1, x0 + 24, H_YARD[1])) for x0, p in zip(H_LOTS, H_PRICES)]
-    zones += [(f"factory ${p}", rect(cv, x0, F_HEAD[0] - 1, x0 + 30, F_YARD[1])) for x0, p in zip(F_LOTS, F_PRICES)]
-    zones += [(f"berth {i + 1}", rect(cv, sx - 1, 0, sx + SHIP_L + 2, APRON[0])) for i, sx in enumerate(SHIP_X)]
-    zones += [("roads", rect(cv, LANE_L[0], APRON[1] - 1, LANE_L[1], F_YARD[1]) | rect(cv, LANE_R[0], APRON[1] - 1, LANE_R[1], F_YARD[1])
-               | rect(cv, LANE_L[0], ROAD[0], LANE_R[1], ROAD[1]))]
+    zones = [("panel", rect(cv, *g.PANEL))]
+    zones += [(f"factory cell {i}", rect(cv, F_TRACK[0], y0, F_TRACK[1], y1)) for i, (y0, y1) in enumerate(g.F_CELLS)]
+    zones += [(f"warehouse cell {i}", rect(cv, W_TRACK[0], y0, W_TRACK[1], y1)) for i, (y0, y1) in enumerate(g.W_CELLS)]
+    zones += [(f"harbor ${p}", rect(cv, x0, g.H_HEAD[0] - 1, x0 + 24, g.H_YARD[1])) for x0, p in zip(H_LOTS, H_PRICES)]
+    zones += [(f"factory ${p}", rect(cv, x0, g.F_HEAD[0] - 1, x0 + 30, g.F_YARD[1])) for x0, p in zip(F_LOTS, F_PRICES)]
+    b0, b1 = g.berth()
+    zones += [(f"berth {i + 1}", rect(cv, sx - 1, b0, sx + SHIP_L + 2, b1)) for i, sx in enumerate(SHIP_X)]
+    ly0, ly1 = g.LANES
+    zones += [("roads", rect(cv, LANE_L[0], ly0, LANE_L[1], ly1) | rect(cv, LANE_R[0], ly0, LANE_R[1], ly1)
+               | rect(cv, LANE_L[0], g.ROAD[0], LANE_R[1], g.ROAD[1]))]
     return zones
-
 
 def check(cv, zones):
     """Overlaps: scenery may not touch the game, the roads, the quay fittings or other scenery (its shadow
@@ -623,58 +683,59 @@ def check(cv, zones):
     return problems
 
 
-def build(bg, player, state, ships=()):
+def build(bg, player, state, ships=(), quay="top"):
     th = THEMES[player]
+    g = GEO[quay]
     cv = Canvas(bg)
     cv.log = []
-    land = ground(cv, th)
-    step(cv, "coast", "decor", lambda: coast(cv, th, land))
-    step(cv, "quay fittings", "infra", lambda: quay(cv, th))
-    for (y0, _), i in zip(F_CELLS, range(4)):
+    land = ground(cv, th, g)
+    step(cv, "coast", "decor", lambda: coast(cv, th, land, g))
+    step(cv, "quay fittings", "infra", lambda: quay_fittings(cv, th, g))
+    for (y0, y1), i in zip(g.F_CELLS, range(4)):              # factories fill their 24-row cells to the forecourt's edge
         if i < len(state["factories"]):
-            step(cv, f"factory cell {i}", "game", lambda: (forecourt(cv, th, F_TRACK[0], y0, F_TRACK[1], y0 + 25),
+            step(cv, f"factory cell {i}", "game", lambda: (forecourt(cv, th, F_TRACK[0], y0, F_TRACK[1], y1),
                                                             factory(cv, F_TRACK[0], y0, state["factories"][i], th)))
         else:
-            step(cv, f"factory cell {i}", "game", lambda: plot(cv, F_TRACK[0], y0, F_TRACK[1], y0 + 25, F_COSTS[i]))
-    for (y0, _), i in zip(W_CELLS, range(5)):
+            step(cv, f"factory cell {i}", "game", lambda: plot(cv, F_TRACK[0], y0, F_TRACK[1], y1, F_COSTS[i]))
+    for (y0, y1), i in zip(g.W_CELLS, range(5)):
         if i < state["warehouses"]:
-            step(cv, f"warehouse cell {i}", "game", lambda: (forecourt(cv, th, W_TRACK[0], y0, W_TRACK[1], y0 + 20),
-                                                              warehouse(cv, W_TRACK[0], y0, th)))
+            step(cv, f"warehouse cell {i}", "game", lambda: (forecourt(cv, th, W_TRACK[0], y0, W_TRACK[1], y1),
+                                                              warehouse(cv, W_TRACK[0], y0 - 1, th)))
         else:
-            step(cv, f"warehouse cell {i}", "game", lambda: plot(cv, W_TRACK[0], y0, W_TRACK[1], y0 + 20, W_COSTS[i]))
+            step(cv, f"warehouse cell {i}", "game", lambda: plot(cv, W_TRACK[0], y0, W_TRACK[1], y1, W_COSTS[i]))
     for x0, price in zip(H_LOTS, H_PRICES):
-        step(cv, f"harbor ${price}", "game", lambda: compound(cv, th, x0, 24, H_HEAD, H_YARD, price, H_SLOTS,
+        step(cv, f"harbor ${price}", "game", lambda: compound(cv, th, x0, 24, g.H_HEAD, g.H_YARD, price, H_SLOTS,
                                                                state["harbor"].get(price, ())))
     for x0, price in zip(F_LOTS, F_PRICES):
-        step(cv, f"factory ${price}", "game", lambda: compound(cv, th, x0, 30, F_HEAD, F_YARD, price, F_SLOTS,
+        step(cv, f"factory ${price}", "game", lambda: compound(cv, th, x0, 30, g.F_HEAD, g.F_YARD, price, F_SLOTS,
                                                                 state["factory"].get(price, ())))
-    step(cv, "fence", "decor", lambda: fences(cv, th))
-    step(cv, "landmarks", "decor", lambda: landmarks(cv, th))
+    step(cv, "fence", "decor", lambda: fences(cv, th, g))
+    step(cv, "landmarks", "decor", lambda: landmarks(cv, th, g))
     f_used = sum(len(v) for v in state["factory"].values())
     h_used = sum(len(v) for v in state["harbor"].values())
     panel(cv, player, th, state["cash"], state["loans"], (f_used, 2 * len(state["factories"])),
-             (h_used, state["warehouses"]))
+          (h_used, state["warehouses"]), g)
     for sx, (p, load) in zip(SHIP_X, ships):
-        step(cv, f"gangway {sx}", "infra", lambda: gangway(cv, sx))
-        cv.blit_pixels(ship_pixels(sx, SHIP_Y, p, load), shadow=((1, 1), (1, 2)))
-        step(cv, f"mooring lines {sx}", "infra", lambda: moor(cv, sx))
-        gangway_top(cv, sx)
-    cv.problems = check(cv, reserved(cv, state, ships))
+        step(cv, f"gangway {sx}", "infra", lambda: gangway(cv, sx, g))
+        cv.blit_pixels(ship_pixels(sx, g.SHIP_Y, p, load), shadow=((1, 1), (1, 2)))
+        step(cv, f"mooring lines {sx}", "infra", lambda: moor(cv, sx, g))
+        gangway_top(cv, sx, g)
+    cv.problems = check(cv, reserved(cv, state, ships, g))
     return cv
 
 
-def gangway_top(cv, sx):
+def gangway_top(cv, sx, g):
     """The ramp's top end rests on the ship's deck beside the bridge."""
-    g = rect(cv, sx + 2, SHIP_Y + 11, sx + 6, SHIP_Y + 13)
-    cv.paint(g, "grey1")
-    cv.paint(rect(cv, sx + 1, SHIP_Y + 11, sx + 2, SHIP_Y + 13) | rect(cv, sx + 6, SHIP_Y + 11, sx + 7, SHIP_Y + 13), "ink")
+    y = g.SHIP_Y + (1 if g.flip else 11)
+    cv.paint(rect(cv, sx + 2, y, sx + 6, y + 2), "grey1")
+    cv.paint(rect(cv, sx + 1, y, sx + 2, y + 2) | rect(cv, sx + 6, y, sx + 7, y + 2), "ink")
 
 
-def render(player="orange", state=MIDGAME, ships=SHIPS, seed=1):
-    """The board cell at 1x on its own water (the table's bottom-left cell), snapped to the palette."""
+def render(player="orange", state=MIDGAME, ships=SHIPS, seed=1, quay="top"):
+    """The board cell at 1x on its own water, snapped to the palette."""
     bg = water(640, 360, seed=seed, pal=dict(DEEP, dark=DEEP["base"], deeper=DEEP["base"]), density=22)[..., :3].copy()
-    bg = np.array(snap(Image.fromarray(bg, "RGB")).convert("RGB"))[160:320, 0:W].copy()
-    return snap(Image.fromarray(build(bg, player, state, ships).a, "RGB"))
+    bg = np.array(snap(Image.fromarray(bg, "RGB")).convert("RGB"))[184:184 + H, 0:W].copy()
+    return snap(Image.fromarray(build(bg, player, state, ships, quay).a, "RGB"))
 
 
 CELL = (W, H)

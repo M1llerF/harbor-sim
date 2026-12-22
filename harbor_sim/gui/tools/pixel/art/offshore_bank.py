@@ -1,13 +1,16 @@
-"""Off-Shore Bank as one location (214x160 cell on the 640x360 grid; approved by the user 2026-12-21).
+"""Off-Shore Bank as one location: a 214x148 cell on the 640x360 grid, top row of the table, its quay along
+the south shore facing the strait (art approved by the user 2026-12-21; rearranged for the strait the same
+day -- every piece kept, the pieces moved).
 
 Zones:
-  west   CARGO DEPOT   - the dock and a concrete container yard: five holding bays, each owned by a company
+  north-west HEADQUARTERS - an Art Deco limestone bank with a real footprint: a deep roof, a facade in
+                         proportion, a stepped tower set back on the roof; frieze with the name, gold-doored portal.
+  south-west CARGO DEPOT - a concrete container yard on the quay: five holding bays, each owned by a company
                          (a small colour strip at the bay head); stored containers are the content.
-  north  HEADQUARTERS  - an Art Deco limestone bank with a real footprint: a deep roof, a facade in proportion,
-                         a stepped tower set back on the roof; frieze with the name, gold-doored portal.
-  s-east AUCTION EXCHANGE - limestone plaza on its own embankment, in two groups split by a hedge:
-                         container lots I-III with their money-bid tags hanging from them, then
-                         cash lots I-III with the one cargo-bid counter right below them.
+  east   AUCTION EXCHANGE - limestone plaza in two groups split by a hedge: container lots I-III with their
+                         money-bid tags hanging from them, then cash lots I-III with the one cargo-bid counter
+                         right below them. Above it, the lighthouse garden.
+  south  QUAY            - four berths in a row along the strait, as on every board.
 Bids carry no words: a money tag is the leader's colour with the amount; the cargo counter turns the
 leader's colour and a line of that colour marks the cash lot bid on.
 Perspective: top-down oblique, south faces visible, light from the top-left. All text is pixel text."""
@@ -23,27 +26,26 @@ from .master import MASTER as M
 from .master import snap
 
 Canvas, dilate, erode, shift, ring_distance = ci.Canvas, ci.dilate, ci.erode, ci.shift, ci.ring_distance
-W, H = 214, 160
+W, H = 214, 148
 
 # --- layout --------------------------------------------------------------------------------------
-QUAY_X = (43, 50)
-BERTHS = (42, 62, 82, 102)
-DEPOT = (50, 28, 98, 138)                     # concrete yard x0, y0, x1, y1
-BAY_X, BAY_W, BAY_H = 56, 37, 17
-BAY_Y = (32, 52, 72, 92, 112)
+QUAY = (4, 122, 210, 129)                     # apron x0, y0, x1, y1 (edge row 128); harbour wall 129..131
+SHIP_X, SHIP_Y = (24, 70, 116, 162), 131      # the berths, in line with every board's
+BOLLARDS = [sx - 3 for sx in SHIP_X] + [SHIP_X[-1] + 44]
+HQ_X = (6, 106)
+DEPOT = (8, 54, 104, 121)                     # concrete yard x0, y0, x1, y1
+BAY_W, BAY_H = 37, 17
+BAY_POS = [(14 + c * 46, 58 + r * 21) for r in range(3) for c in range(2)]   # 5 bays and the crane's place
 BAY_ORDER = ("orange", "purple", "teal", "pink", "black")
 BAY_SLOTS = [(3 + c * 11, 2 + r * 7) for r in range(2) for c in range(3)]
-ROAD_X = (98, 104)
-HQ = dict(x0=110, x1=200, front=44, depth=14, height=17)          # main block footprint (ground coords)
-COLS = (108, 140, 172)                       # exchange columns, each 28 wide
+COLS = (112, 144, 176)                       # exchange columns, each 28 wide
 COL_W = 28
-LOT_TOP, LOT_FACE = (55, 69), (69, 77)       # container-lot platform: top face, front face (numeral)
-LOT_TAG = (77, 87)                           # the money-bid tag hangs right under it
-HEDGE_Y = (88, 92)
-VAULT_TOP, VAULT_FACE = (94, 103), (103, 113)
-COUNTER_TOP, COUNTER_FACE = (116, 131), (131, 140)
-EXCHANGE = (104, 50, 206, 146)
-
+LOT_TOP, LOT_FACE = (33, 47), (47, 55)       # container-lot platform: top face, front face (numeral)
+LOT_TAG = (55, 65)                           # the money-bid tag hangs right under it
+HEDGE_Y = (66, 70)
+VAULT_TOP, VAULT_FACE = (72, 81), (81, 91)
+COUNTER_TOP, COUNTER_FACE = (94, 109), (109, 118)
+EXCHANGE = (108, 29, 208, 122)
 
 def text(cv, s, x, y, color, anchor="lt", scale=1):
     tw, th = text_size(s, scale, False)
@@ -104,43 +106,70 @@ def block(cv, x0, x1, front, depth, height, elevation=0, top="sand_lt", face="sa
 def ground(cv):
     xx, yy = cv.xx, cv.yy
     n = fbm(W, H, 20, 71)
-    e1 = ((xx - 128) / 80) ** 2 + ((yy - 80) / 78) ** 2
-    e2 = ((xx - 158) / 56) ** 2 + ((yy - 98) / 58) ** 2
-    land = np.minimum(e1, e2) + 0.26 * (n - 0.5) < 1
-    x0, y0, x1, y1 = DEPOT
-    yard_r = rect(cv, x0, y0, x1, y1)
-    quay = rect(cv, QUAY_X[0], BERTHS[0] - 10, QUAY_X[1] + 2, BERTHS[-1] + 10)
-    hq_r = rect(cv, HQ["x0"] - 6, 9, HQ["x1"] + 6, 50)
+    e = (np.abs(xx - 107) / 104) ** 5 + (np.abs(yy - 66) / 62) ** 5
+    land = e + 0.35 * (n - 0.5) < 1
+    yard_r = rect(cv, *DEPOT)
+    quay = rect(cv, *QUAY)
+    hq_r = rect(cv, HQ_X[0] - 2, 9, HQ_X[1] + 2, 52)
     ex_r = rect(cv, *EXCHANGE)
-    built = yard_r | quay | hq_r | ex_r
-    land |= dilate(built, 3) & ~quay | quay
-    land &= cv.yy > 5 + 3 * fbm(W, H, 10, 77)                     # the island ends inside the cell: water above it
+    built = yard_r | hq_r | ex_r
+    land |= dilate(built, 2) | quay
+    land &= (yy > 5 + 3 * fbm(W, H, 10, 77)) & (yy < QUAY[3])
     dist = ring_distance(land, 12)
     wob = fbm(W, H, 14, 73)
-    cv.paint(~land & (dist <= 3 + 6 * wob), "shallow")
-    cv.paint(~land & (dist <= 1 + 3 * wob), "shallow_lt")
-    cv.paint(~land & (dist == 1) & (fbm(W, H, 4, 74) > 0.45), "foam")
+    open_sea = ~land & (yy < QUAY[3] - 2)                     # no shallows along the quay: the berths are dredged
+    cv.paint(open_sea & (dist <= 3 + 6 * wob), "shallow")
+    cv.paint(open_sea & (dist <= 1 + 3 * wob), "shallow_lt")
+    cv.paint(open_sea & (dist == 1) & (fbm(W, H, 4, 74) > 0.45), "foam")
     cv.paint(land, "grass")
     cv.paint(land & (fbm(W, H, 26, 75) > 0.64), "grass_lt")
     beach = land & ~erode(land, 3)
     cv.paint(beach, "sand")
     cv.paint(land & ~erode(land, 1), "sand_dk")
-    edge = (yard_r | quay) & ~erode(land, 2)              # stone embankment only along the dock and yard
+    edge = (dilate(built, 2) | quay) & ~erode(land, 2) & ~quay   # stone embankment where the built ground meets the sea
     cv.paint(edge, "grey3")
     cv.paint(edge & (fbm(W, H, 3, 76) > 0.55), "steel")
     con = slabs(W, H, "grey2", "grey3", "grey1", 24, 16, 5, 0.15)
-    yard = yard_r & erode(land, 2) | (quay & ~edge)
+    yard = yard_r & erode(land, 1)
     cv.a[yard] = con[yard]
-    road = rect(cv, ROAD_X[0], y0 + 2, ROAD_X[1], y1 + 4) & erode(land, 2)
-    cv.paint(road, "asphalt")
-    cv.paint(road & (np.abs(xx - (ROAD_X[0] + ROAD_X[1]) / 2) < 0.6) & ((yy.astype(int) // 3) % 2 == 0), "white")
     lime = slabs(W, H, "sand_lt", "sand", "white", 12, 8, 9, 0.12)
-    cx = (HQ["x0"] + HQ["x1"]) // 2
-    plaza = (ex_r | rect(cv, cx - 20, 44, cx + 21, 50)) & erode(land, 2)
+    cx = (HQ_X[0] + HQ_X[1]) // 2
+    plaza = (ex_r | rect(cv, cx - 20, 44, cx + 21, 52)) & erode(land, 2)
     cv.a[plaza] = lime[plaza]
     cv.paint(plaza & ~erode(plaza, 1), "sand")
     return land
 
+
+def quay(cv):
+    """The south quay: a concrete apron, a white coping, the harbour wall below it with fenders on it,
+    and a bollard between every two berths."""
+    x0, y0, x1, y1 = QUAY
+    con = slabs(W, H, "grey1", "grey2", "grey1", 16, 8, 6, 0.0)
+    ap = rect(cv, x0, y0, x1, y1)
+    cv.a[ap] = con[ap]
+    cv.paint(rect(cv, x0, y0, x1, y0 + 1), "grey3")
+    cv.paint(rect(cv, x0, y1 - 1, x1, y1), "white")
+    wall = rect(cv, x0, y1, x1, y1 + 2)
+    cv.shade(shift(wall, 2, 2) & ~wall & (cv.yy >= y1))
+    cv.paint(wall, "grey3")
+    cv.paint(rect(cv, x0, y1 + 1, x1, y1 + 2), "steel_dk")
+    cv.paint(rect(cv, x0, y0, x0 + 1, y1 + 2) | rect(cv, x1 - 1, y0, x1, y1 + 2), "ink")
+    for sx in SHIP_X:
+        for fx in (sx + 8, sx + 20, sx + 32):
+            cv.blit(fx, y1, ["kkkk", "kssk"], {"k": "ink", "s": "asphalt"}, shadow=())
+    for bx in BOLLARDS:
+        cv.blit(bx, y1 - 5, [".k.", "ksk", ".k."], {"k": "ink", "s": "yellow"}, shadow=((1, 1),))
+
+
+def crane(cv, x0, y0):
+    """A yellow gantry over the depot's spare bay, lifting a container off the yard."""
+    for lx in (x0, x0 + BAY_W - 2):
+        raised(cv, lx, y0 - 4, lx + 2, y0 - 3, y0 + BAY_H, "yellow", "yellow_dk")
+    raised(cv, x0 - 1, y0 - 6, x0 + BAY_W + 1, y0 - 4, y0 - 2, "yellow", "yellow_dk")
+    cv.paint(rect(cv, x0 + 14, y0 - 2, x0 + 15, y0 + 3) | rect(cv, x0 + 21, y0 - 2, x0 + 22, y0 + 3), "ink")
+    cv.blit(x0 + 13, y0 + 3, ci.CONTAINER, ci.container("blue"), shadow=((2, 3),))
+    for k in range(0, BAY_W - 4, 4):                       # the yard markings it straddles
+        cv.paint(rect(cv, x0 + 2 + k, y0 + BAY_H - 2, x0 + 4 + k, y0 + BAY_H - 1), "yellow")
 
 def hedge(cv, x0, x1, y0, y1):
     h = rect(cv, x0, y0, x1, y1)
@@ -160,14 +189,6 @@ def bay(cv, x0, y0, player, cargo):
         cv.paint(rect(cv, x0 - 2, y0 + 1, x0 - 1, y0 + BAY_H - 1), accent)
     for (sx, sy), c in zip(BAY_SLOTS, cargo):
         cv.blit(x0 + sx, y0 + sy, ci.CONTAINER, ci.container(c), shadow=((1, 1),))
-
-
-def dock(cv):
-    qx0 = QUAY_X[0]
-    cv.paint(rect(cv, qx0, BERTHS[0] - 10, qx0 + 1, BERTHS[-1] + 10), "ink")
-    for by in BERTHS:
-        for bb in (by - 7, by + 5):
-            cv.blit(qx0 + 2, bb, ["kk", "kk"], {"k": "ink"})
 
 
 # --- exchange ------------------------------------------------------------------------------------
@@ -252,7 +273,7 @@ def headquarters(cv):
     """Art Deco with real depth: a long limestone block; corner piers rising above it; a stepped crown set
     back on the roof; in front, a deep portico of columns whose recess and cast shadow give the facade its
     relief. The name runs along the frieze. Nothing comes nearer than 5 px to the top of the cell."""
-    x0, x1 = 105, 205
+    x0, x1 = HQ_X
     cx = (x0 + x1) // 2
     # main block: roof 14..23, facade 23..44
     roof_t, face_t, face_b = block(cv, x0 + 7, x1 - 7, 44, 9, 21)
@@ -302,17 +323,18 @@ def build(bg, lots_cargo, holding, cash=(1, 2, 3), money=None, cargo=None, seate
     factory colours, harbor colours) for a cash-lot auction."""
     cv = Canvas(bg)
     land = ground(cv)
-    dock(cv)
-    # landscaping with a job: lawns flank the forecourt, a hedge splits the two kinds of lot,
-    # tree lines screen the bank from its cargo yard
+    quay(cv)
+    # landscaping with a job: a hedge splits the two kinds of lot, the lighthouse garden crowns the exchange
     hedge(cv, COLS[0], COLS[-1] + COL_W, *HEDGE_Y)
-    for y0, player in zip(BAY_Y, BAY_ORDER):
+    for (x0, y0), player in zip(BAY_POS, BAY_ORDER):
         if player in seated:                                     # unseated companies: an empty bay
-            bay(cv, BAY_X, y0, player, holding.get(player, ()))
-    cx = headquarters(cv)
-    for tx, ty in ((70, 22), (84, 20), (98, 22), (66, 148), (82, 150), (204, 150)):
-        if land[min(ty, H - 1), tx] and land[ty - 6, tx]:
+            bay(cv, x0, y0, player, holding.get(player, ()))
+    crane(cv, *BAY_POS[5])
+    headquarters(cv)
+    for tx, ty in ((120, 20), (134, 24), (150, 20), (166, 24), (182, 21)):
+        if land[ty, tx] and land[ty - 6, tx]:
             tree(cv, tx, ty)
+    cv.blit(196, 8, ci.LIGHTHOUSE, ci.LIGHTHOUSE_C, shadow=((1, 1), (2, 1), (3, 1)))
     for i, (x0, num) in enumerate(zip(COLS, ("I", "II", "III"))):
         container_lot(cv, x0, num, lots_cargo[i], (money[0], money[1]) if money and money[2] == i else None)
         cash_lot(cv, x0, num, cash[i], cargo[0] if cargo and cargo[1] == i else None)
@@ -325,12 +347,17 @@ SAMPLE = dict(lots_cargo=(("red", "blue"), ("yellow",), ()),
               money=("teal", 5, 1), cargo=("pink", 2, ("green",), ("white", "blue")))
 
 
+def dock_ships(cv, ships):
+    """Ships moored at the berths, west to east: (player, cargo) each."""
+    for sx, (player, load) in zip(SHIP_X, ships):
+        cv.blit_pixels(ship2(sx, SHIP_Y, player, load), shadow=((1, 1), (1, 2)))
+
+
 def render(state=SAMPLE, ships=(("purple", ((0, "white"),)), ("pink", ()))):
     bg = water(640, 360, seed=1, pal=DEEP, density=22)[..., :3].copy()
     bg = np.array(snap(Image.fromarray(bg, "RGB")).convert("RGB"))[0:H, 213:213 + W].copy()
     cv = build(bg, **state)
-    for berth, (player, load) in zip(BERTHS, ships):
-        cv.blit_pixels(ship2(0, berth - 8, player, load), shadow=((1, 1), (1, 2)))
+    dock_ships(cv, ships)
     return snap(Image.fromarray(cv.a, "RGB"))
 
 

@@ -1,4 +1,5 @@
-"""Container Island on the 640x360 grid: one 214x160 cell (approved by the user 2026-12-21).
+"""Container Island on the 640x360 grid: one 214x148 cell, bottom row of the table, its quay along the north
+shore facing the strait (art approved by the user 2026-12-21; quay moved from the west for the strait the same day).
 Perspective: top-down oblique -- tops seen from above, south faces visible, light from the top-left,
 one shadow cast down-right (made by darkening the ground through the palette, so no new colours)."""
 import numpy as np
@@ -164,7 +165,7 @@ def container(color):
 PLAYER = {"orange": ("orange", "orange_dk"), "purple": ("purple", "purple_dk"), "teal": ("teal", "teal_dk"),
           "pink": ("pink", "pink_dk"), "black": ("ink", "red")}
 R, RS, RAISE = 24, 28, 3                    # hex circumradius, spacing radius (7 px roads), pad height
-CX, CY = 132, 90
+CX, CY = 136, 84
 DX, DY = 1.5 * RS, SQ3 * RS / 2
 HEXES = {"orange": (CX - DX, CY - DY), "pink": (CX - DX, CY + DY), "purple": (CX, CY),
          "teal": (CX + DX, CY - DY), "black": (CX + DX, CY + DY)}
@@ -173,7 +174,10 @@ HEXES = {"orange": (CX - DX, CY - DY), "pink": (CX - DX, CY + DY), "purple": (CX
 ROW_A, ROW_B = (-11, 1), (-16, -5, 6)
 SLOTS = ([(x, -18) for x in ROW_A] + [(x, 10) for x in ROW_A] + [(x, -11) for x in ROW_B]
          + [(x, 3) for x in ROW_B] + [(x, -4) for x in ROW_B])
-QUAY_X = (43, 50)
+QUAY = (4, 19, 210, 26)                     # apron x0, y0, x1, y1 (edge row 19); fenders hang above it
+SHIP_X, SHIP_Y = (24, 70, 116, 162), 1      # the berths, in line with every board's
+BOLLARDS = [sx - 3 for sx in SHIP_X] + [SHIP_X[-1] + 44]
+BILLBOARD = (6, 34, 61, 20)                 # x, y, w, h
 
 
 def _pad_slots():
@@ -196,27 +200,28 @@ def _pad_slots():
 
 
 PAD_SLOTS = _pad_slots()
-BERTHS = (48, 68, 88, 108)                  # ship centre lines
 
 
 def build(bg, cargo, seated=tuple(HEXES)):
     cv = Canvas(bg)
     h, w = cv.h, cv.w
     xx, yy = cv.xx, cv.yy
-    # land: one noisy blob, a root for the quay, a lighthouse headland, a cove in the south
+    # land: one noisy blob under the straight north quay, a lighthouse headland, a cove in the south
     n = fbm(w, h, 22, 21)
-    e1 = ((xx - 132) / 76) ** 2 + ((yy - 88) / 70) ** 2
-    e2 = ((xx - 62) / 14) ** 2 + ((yy - 80) / 46) ** 2
-    e3 = ((xx - 192) / 14) ** 2 + ((yy - 33) / 12) ** 2
-    cove = ((xx - 104) / 13) ** 2 + ((yy - 162) / 14) ** 2 < 1
-    land = (np.minimum(np.minimum(e1, e2), e3) + 0.30 * (n - 0.5)) < 1
-    land &= ~cove
+    e1 = (np.abs(xx - 107) / 104) ** 4 + (np.abs(yy - 80) / 64) ** 4
+    e3 = ((xx - 202) / 10) ** 2 + ((yy - 36) / 12) ** 2
+    cove = ((xx - 100) / 13) ** 2 + ((yy - 152) / 12) ** 2 < 1
+    qx0, qy0, qx1, qy1 = QUAY
+    quay = (xx >= qx0) & (xx < qx1) & (yy >= qy0) & (yy < qy1)
+    land = (np.minimum(e1, e3) + 0.30 * (n - 0.5)) < 1
+    land = (land & ~cove & (yy >= qy1)) | quay
     # shallows and foam
     dist = ring_distance(land, 12)
     wob = fbm(w, h, 14, 33)
-    cv.paint(~land & (dist <= 3 + 6 * wob), "shallow")
-    cv.paint(~land & (dist <= 1 + 3 * wob), "shallow_lt")
-    cv.paint(~land & (dist == 1) & (fbm(w, h, 4, 34) > 0.45), "foam")
+    open_sea = ~land & (yy >= qy0 + 2)                  # no shallows along the quay: the berths are dredged
+    cv.paint(open_sea & (dist <= 3 + 6 * wob), "shallow")
+    cv.paint(open_sea & (dist <= 1 + 3 * wob), "shallow_lt")
+    cv.paint(open_sea & (dist == 1) & (fbm(w, h, 4, 34) > 0.45), "foam")
     # ground: grass inside, beach ring, lip shading
     cv.paint(land, "grass")
     gn = fbm(w, h, 26, 41)
@@ -233,31 +238,27 @@ def build(bg, cargo, seated=tuple(HEXES)):
     dpx = np.sort(np.stack([(d - R) * SQ3 / 2 for d in hexd.values()]), axis=0)
     d1, d2 = dpx[0], dpx[1]
     yard = d1 <= 4.5
-    road = (xx >= QUAY_X[1]) & (xx < 100) & (np.abs(yy - CY) <= 3.5)
+    road = (np.abs(xx - CX) <= 3.5) & (yy >= qy1 - 1) & (yy < CY - DY)
     paved = yard | road
     cv.paint(paved, "asphalt")
     cv.paint(paved & ~erode(paved, 1), "grey2")
     dash = ((xx.astype(int) // 3 + yy.astype(int) // 3) % 2 == 0)
-    cv.paint(road & ~yard & (np.abs(yy - CY) < 0.6) & ((xx.astype(int) // 3) % 2 == 0), "yellow")
-    # quay: a concrete pier standing in the water, south face visible
-    qx0, qx1 = QUAY_X
-    qy0, qy1 = BERTHS[0] - 12, BERTHS[-1] + 12
-    quay = (xx >= qx0) & (xx < qx1 + 6) & (yy >= qy0) & (yy < qy1)
-    face = (xx >= qx0) & (xx < qx1 + 6) & (yy >= qy1) & (yy < qy1 + 3) & ~land
-    cv.shade(shift(quay | face, 2, 2) & ~quay & ~face & ~land)
+    cv.paint(road & ~yard & (np.abs(xx - CX) < 0.6) & ((yy.astype(int) // 3) % 2 == 0), "yellow")
+    # quay: the north apron, a hazard-striped edge at every berth, bollards between them
     cv.paint(quay, "grey1")
-    slab = ((yy.astype(int) - qy0) % 10 == 0) & quay
-    cv.paint(slab, "grey2")
-    cv.paint(face, "grey3")
-    cv.paint(dilate(quay | face, 1) & ~(quay | face) & ~land, "ink")
-    cv.paint(quay & (xx < qx0 + 1), "ink")
-    for by in BERTHS:                                     # hazard edge and bollards at each berth
-        for y in range(by - 6, by + 6):
-            cv.a[y, qx0 + 1] = M["yellow"] if (y // 2) % 2 else M["ink"]
-        cv.blit(qx0 + 3, by - 7, ["kk", "kk"], {"k": "ink"}, shadow=((1, 1),))
-        cv.blit(qx0 + 3, by + 5, ["kk", "kk"], {"k": "ink"}, shadow=((1, 1),))
-    for ly in (BERTHS[0] + 10, BERTHS[2] + 10):           # lamp posts
-        cv.blit(qx1 - 2, ly - 5, [".k.", "kyk", ".k.", ".s.", ".s.", ".s."], {"k": "ink", "y": "yellow", "s": "steel_dk"},
+    cv.paint(quay & ((xx.astype(int) - qx0) % 12 == 0), "grey2")
+    cv.paint(quay & (yy >= qy1 - 1), "grey3")
+    cv.paint(quay & (yy < qy0 + 1), "white")
+    cv.paint(quay & ((xx < qx0 + 1) | (xx >= qx1 - 1)), "ink")
+    for sx in SHIP_X:
+        for x in range(sx + 2, sx + 41):
+            cv.a[qy0 + 1, x] = M["yellow"] if (x // 2) % 2 else M["ink"]
+        for fx in (sx + 8, sx + 20, sx + 32):
+            cv.blit(fx, qy0 - 2, ["kkkk", "kssk"], {"k": "ink", "s": "asphalt"}, shadow=())
+    for bx in BOLLARDS:
+        cv.blit(bx, qy0 + 2, [".k.", "ksk", ".k."], {"k": "ink", "s": "yellow"}, shadow=((1, 1),))
+    for lx in (SHIP_X[1] - 2, SHIP_X[3] - 2):             # lamp posts on the apron's landward edge
+        cv.blit(lx, qy1 - 6, [".k.", "kyk", ".k.", ".s.", ".s.", ".s."], {"k": "ink", "y": "yellow", "s": "steel_dk"},
                 shadow=((1, 1), (2, 1), (3, 1)))
     # hex pads: raised, outlined, player border, logo plate, containers
     for k in sorted(HEXES, key=lambda k: HEXES[k][1]):
@@ -282,8 +283,8 @@ def build(bg, cargo, seated=tuple(HEXES)):
         for (sx, sy), c in zip(PAD_SLOTS, cargo.get(k, ())):
             sx, sy = tx + sx, ty + sy
             cv.blit(sx, sy, CONTAINER, container(c), shadow=((1, 1),))
-    # billboard over the north shore
-    bx, by, bw, bh = CX - 30, 10, 61, 20
+    # billboard on the west lawn, facing the strait
+    bx, by, bw, bh = BILLBOARD
     for px in (bx + 12, bx + bw - 13):
         cv.blit(px, by + bh, ["ss", "ss", "ss", "ss", "ss", "ss", "kk"], {"s": "steel_dk", "k": "ink"}, shadow=((1, 1), (2, 1)))
     panel = []
@@ -305,35 +306,42 @@ def build(bg, cargo, seated=tuple(HEXES)):
     # lighthouse on its headland, rocks along the east and north-east shore
     rng = RNG(7)
     coast = land & ~erode(land, 2)
-    pts = np.argwhere(coast & (xx > 182) & (yy > 18) & (yy < 140))
+    pts = np.argwhere(coast & (xx > 190) & (yy > 44) & (yy < 140))
     for py, px in pts[rng.choice(len(pts), 9, replace=False)]:
         cv.blit(px - 2, py - 2, ROCK_BIG if rng.random() < 0.6 else ROCK_SMALL, ROCK_C)
-    cv.blit(198, 30, ROCK_BIG, ROCK_C)
-    cv.blit(186, 27, ROCK_SMALL, ROCK_C)
-    cv.blit(190, 14, LIGHTHOUSE, LIGHTHOUSE_C, shadow=((1, 1), (2, 1), (3, 1)))
+    cv.blit(204, 42, ROCK_SMALL, ROCK_C)
+    cv.blit(198, 28, LIGHTHOUSE, LIGHTHOUSE_C, shadow=((1, 1), (2, 1), (3, 1)))
     # trees, bushes and the photo's quirks, on free grass only
     free = grass & ~dilate(paved, 2) & ~dilate(quay, 2)
+    free &= ~((xx >= bx - 2) & (xx < bx + bw + 4) & (yy < by + bh + 10)) & ~((xx > 190) & (yy < 46))
     trees = 0
     for (tx, ty) in sorted(((int(x), int(y)) for y, x in np.argwhere(free)), key=lambda p: RNG(p[0] * 999 + p[1]).random()):
         box = free[max(ty - 6, 0):ty + 2, max(tx - 4, 0):tx + 5]
-        if box.size == 72 and box.all() and not (170 < tx and ty < 40) and not (95 < tx < 170 and ty < 36):
+        if box.size == 72 and box.all():
             cv.blit(tx - 4, ty - 6, TREE, TREE_C, shadow=((1, 1), (2, 1)))
             free[ty - 10:ty + 6, tx - 8:tx + 9] = False
             trees += 1
         if trees >= 14:
             break
-    for (tx, ty) in ((168, 24), (58, 60), (58, 118), (152, 140), (200, 70), (200, 110), (140, 146)):
+    for (tx, ty) in ((30, 76), (60, 70), (24, 124), (150, 138), (206, 76), (204, 116), (120, 140)):
         if free[ty, tx]:
             cv.blit(tx - 2, ty - 2, BUSH, TREE_C)
-    cv.blit(84, 142, TENT, {"k": "ink", "p": "pink", "P": "pink_dk"})
-    cv.blit(196, 92, DINO, {"k": "ink", "g": "green_dk"})
-    cv.blit(108, 150, DUCK, {"k": "ink", "y": "yellow", "o": "orange"})
+    cv.blit(40, 128, TENT, {"k": "ink", "p": "pink", "P": "pink_dk"})
+    cv.blit(196, 96, DINO, {"k": "ink", "g": "green_dk"})
+    cv.blit(98, 143, DUCK, {"k": "ink", "y": "yellow", "o": "orange"})
     return cv, land
 
 
-CELL = (214, 160)
+CELL = (214, 148)
 DEMO_CARGO = {"orange": ("red", "white", "yellow"), "purple": ("green", "green"), "teal": ("yellow",),
               "black": ("white", "blue", "red", "yellow")}
+
+
+def dock_ships(cv, ships):
+    """Ships moored at the berths, west to east: (player, cargo) each."""
+    from .ship import ship_pixels as ship2
+    for sx, (player, load) in zip(SHIP_X, ships):
+        cv.blit_pixels(ship2(sx, SHIP_Y, player, load), shadow=((1, 1), (1, 2)))
 
 
 def render(cargo=DEMO_CARGO, ships=(("orange", ()), ("teal", ((0, "blue"), (1, "red"))), ("black", ())), seed=1):
@@ -341,7 +349,5 @@ def render(cargo=DEMO_CARGO, ships=(("orange", ()), ("teal", ((0, "blue"), (1, "
     w, h = CELL
     bg = np.array(snap(Image.fromarray(water(w, h, seed=seed, pal=DEEP, density=22)[..., :3].copy(), "RGB")).convert("RGB"))
     cv, _ = build(bg, dict(cargo))
-    for berth, (player, load) in zip(BERTHS, ships):
-        from .ship import ship_pixels as ship2
-        cv.blit_pixels(ship2(0, berth - 8, player, load), shadow=((1, 1), (1, 2)))
+    dock_ships(cv, ships)
     return snap(Image.fromarray(cv.a, "RGB"))
