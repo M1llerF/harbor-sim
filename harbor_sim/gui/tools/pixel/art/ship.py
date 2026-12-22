@@ -44,3 +44,10 @@ def ship_pixels(x0, y0, player, cargo=()):
             for i, c in enumerate(row):
                 grid[(hx + i, HOLD_Y + j)] = cmap[c]
     return [(x0 + x, y0 + y, c) for (x, y), c in grid.items()]
+
+
+def hold_pixels(x0, y0, hold, colour):
+    """One container in a hold section: the pixels ship_pixels draws there for it."""
+    cmap = ci.container(colour)
+    hx = HOLD_X[hold]
+    return [(x0 + hx + i, y0 + HOLD_Y + j, cmap[c]) for j, row in enumerate(CONTAINER_ROT) for i, c in enumerate(row)]

@@ -21,6 +21,8 @@ from ..font import draw_text, text_size
 from . import container_island as ci
 from .emblems import badge
 from .ship import ship_pixels as ship2
+from . import layers
+from .layers import Step
 from .ground import DEEP, RNG, fbm, water
 from .master import MASTER as M
 from .master import snap
@@ -181,43 +183,68 @@ def hedge(cv, x0, x1, y0, y1):
 
 # --- depot ---------------------------------------------------------------------------------------
 def bay(cv, x0, y0, player, cargo):
+    bay_base(cv, x0, y0, player)
+    for slot, c in zip(BAY_SLOTS, cargo):
+        bay_container(cv, x0, y0, slot, c)
+
+
+def bay_container(cv, x0, y0, slot, colour):
+    cv.blit(x0 + slot[0], y0 + slot[1], ci.CONTAINER, ci.container(colour), shadow=((1, 1),))
+
+
+def bay_base(cv, x0, y0, player):
     mark, accent = owner(player)
     box = rect(cv, x0, y0, x0 + BAY_W, y0 + BAY_H)
     cv.paint(box & ~erode(box, 1), "white")
     cv.paint(rect(cv, x0 - 3, y0, x0, y0 + BAY_H), mark)
     if player == "black":
         cv.paint(rect(cv, x0 - 2, y0 + 1, x0 - 1, y0 + BAY_H - 1), accent)
-    for (sx, sy), c in zip(BAY_SLOTS, cargo):
-        cv.blit(x0 + sx, y0 + sy, ci.CONTAINER, ci.container(c), shadow=((1, 1),))
 
 
 # --- exchange ------------------------------------------------------------------------------------
+LOT_SLOTS = [(3 + c * 11, 1 + r * 7) for r in range(2) for c in range(2)]
+
+
 def container_lot(cv, x0, numeral, cargo, bid=None):
+    lot_base(cv, x0, numeral)
+    for slot, c in zip(LOT_SLOTS, cargo):
+        lot_container(cv, x0, slot, c)
+    if bid:
+        lot_tag(cv, x0, *bid)
+
+
+def lot_base(cv, x0, numeral):
     raised(cv, x0, LOT_TOP[0], x0 + COL_W, LOT_TOP[1], LOT_FACE[1], "grey1", "grey3")
     cv.paint(rect(cv, x0, LOT_TOP[0], x0 + COL_W, LOT_TOP[0] + 1), "white")
     text(cv, numeral, x0 + COL_W // 2, LOT_FACE[0] + 1, "ink", anchor="mt")
-    for (sx, sy), c in zip([(3 + c * 11, 1 + r * 7) for r in range(2) for c in range(2)], cargo):
-        cv.blit(x0 + sx, LOT_TOP[0] + sy, ci.CONTAINER, ci.container(c), shadow=((1, 1),))
-    if bid:
-        player, amount = bid
-        mark, accent = owner(player)
-        t = rect(cv, x0 + 2, LOT_TAG[0], x0 + COL_W - 2, LOT_TAG[1])
-        cv.shade(shift(t, 1, 1) & ~t)
-        cv.paint(dilate(t, 1) & ~t & (cv.yy >= LOT_TAG[0]), "ink")
-        cv.paint(t, mark)
-        if player == "black":
-            cv.paint(rect(cv, x0 + 2, LOT_TAG[1] - 1, x0 + COL_W - 2, LOT_TAG[1]), accent)
-        badge(cv, x0 + 2, LOT_TAG[0], player)                       # who is bidding
-        text(cv, f"${amount}", x0 + 13, LOT_TAG[0] + 2, "white" if player != "black" else "red")
+
+
+def lot_container(cv, x0, slot, colour):
+    cv.blit(x0 + slot[0], LOT_TOP[0] + slot[1], ci.CONTAINER, ci.container(colour), shadow=((1, 1),))
+
+
+def lot_tag(cv, x0, player, amount):
+    """The money-bid tag hanging under a container lot: the leader's colour, badge and amount."""
+    mark, accent = owner(player)
+    t = rect(cv, x0 + 2, LOT_TAG[0], x0 + COL_W - 2, LOT_TAG[1])
+    cv.shade(shift(t, 1, 1) & ~t)
+    cv.paint(dilate(t, 1) & ~t & (cv.yy >= LOT_TAG[0]), "ink")
+    cv.paint(t, mark)
+    if player == "black":
+        cv.paint(rect(cv, x0 + 2, LOT_TAG[1] - 1, x0 + COL_W - 2, LOT_TAG[1]), accent)
+    badge(cv, x0 + 2, LOT_TAG[0], player)                       # who is bidding
+    text(cv, f"${amount}", x0 + 13, LOT_TAG[0] + 2, "white" if player != "black" else "red")
 
 
 def cash_lot(cv, x0, numeral, cash, bidder=None):
+    cash_base(cv, x0, numeral)
+    cash_values(cv, x0, cash, bidder)
+
+
+def cash_base(cv, x0, numeral):
+    """A cash vault without its amount and bid lines: block, numeral, dial."""
     raised(cv, x0, VAULT_TOP[0], x0 + COL_W, VAULT_TOP[1], VAULT_FACE[1], "sand_lt", "sand")
     cv.paint(rect(cv, x0, VAULT_TOP[0], x0 + COL_W, VAULT_TOP[0] + 1), "white")
-    line = "yellow_dk" if bidder is None else owner(bidder)[0 if bidder != "black" else 1]
-    cv.paint(rect(cv, x0, VAULT_FACE[0], x0 + COL_W, VAULT_FACE[0] + 1), line)
-    if bidder is not None:
-        cv.paint(rect(cv, x0, VAULT_FACE[1] - 1, x0 + COL_W, VAULT_FACE[1]), line)
     text(cv, numeral, x0 + COL_W // 2, VAULT_TOP[0] + 1, "wood", anchor="mt")
     xx, yy = cv.xx, cv.yy
     dcx, dcy = x0 + 6.5, (VAULT_FACE[0] + VAULT_FACE[1]) / 2
@@ -225,6 +252,14 @@ def cash_lot(cv, x0, numeral, cash, bidder=None):
     cv.paint(r2 <= 4.2 ** 2, "steel_dk")
     cv.paint(r2 <= 3.0 ** 2, "steel")
     cv.paint(r2 <= 1.0, "grey1")
+
+
+def cash_values(cv, x0, cash, bidder=None):
+    """The vault's bid lines (yellow when idle, the bidder's colour top and bottom) and its amount plaque."""
+    line = "yellow_dk" if bidder is None else owner(bidder)[0 if bidder != "black" else 1]
+    cv.paint(rect(cv, x0, VAULT_FACE[0], x0 + COL_W, VAULT_FACE[0] + 1), line)
+    if bidder is not None:
+        cv.paint(rect(cv, x0, VAULT_FACE[1] - 1, x0 + COL_W, VAULT_FACE[1]), line)
     plq = rect(cv, x0 + 12, VAULT_FACE[0] + 1, x0 + COL_W - 1, VAULT_FACE[1])
     cv.paint(plq, "wood_dk")
     text(cv, f"${cash}", x0 + 12 + (COL_W - 13) // 2 + 1, VAULT_FACE[0] + 2, "yellow", anchor="mt")
@@ -263,9 +298,20 @@ def cargo_counter(cv, bid=None):
         cv.blit(cx - 4, COUNTER_FACE[0] + 1, ICONS[kind], {"k": "white"}, shadow=())
     if bid:
         _, factory, harbor = bid
-        for hx0, load in ((x0 + 3, factory), (mid + 2, harbor)):
+        for side, load in (("factory", factory), ("harbor", harbor)):
             for i, c in enumerate(load[:8]):
-                cv.blit(hx0 + (i % 4) * 11, COUNTER_TOP[0] + 1 + (i // 4) * 7, ci.CONTAINER, ci.container(c), shadow=((1, 1),))
+                counter_container(cv, side, i, c)
+
+
+def counter_slot(side, i):
+    """Top-left of container i (0..7, four a row) in the counter's factory or harbor half."""
+    x0, x1 = COLS[0], COLS[-1] + COL_W
+    hx0 = x0 + 3 if side == "factory" else (x0 + x1) // 2 + 2
+    return hx0 + (i % 4) * 11, COUNTER_TOP[0] + 1 + (i // 4) * 7
+
+
+def counter_container(cv, side, i, colour):
+    cv.blit(*counter_slot(side, i), ci.CONTAINER, ci.container(colour), shadow=((1, 1),))
 
 
 # --- headquarters --------------------------------------------------------------------------------
@@ -318,28 +364,66 @@ def tree(cv, tx, ty):
 
 
 # --- build ---------------------------------------------------------------------------------------
-def build(bg, lots_cargo, holding, cash=(1, 2, 3), money=None, cargo=None, seated=BAY_ORDER):
-    """money: (player, amount, lot index) for a container-lot auction; cargo: (player, lot index,
-    factory colours, harbor colours) for a cash-lot auction."""
-    cv = Canvas(bg)
-    land = ground(cv)
-    quay(cv)
-    # landscaping with a job: a hedge splits the two kinds of lot, the lighthouse garden crowns the exchange
-    hedge(cv, COLS[0], COLS[-1] + COL_W, *HEDGE_Y)
+def steps(lots_cargo, holding, cash=(1, 2, 3), money=None, cargo=None, seated=BAY_ORDER):
+    """The Bank in drawing order. money: (player, amount, lot index) for a container-lot auction; cargo:
+    (player, lot index, factory colours, harbor colours) for a cash-lot auction. Live steps: the stored,
+    lot and bid containers, the money tag, the vaults' amounts and lines, the cargo counter."""
+    ctx = {}
+    out = [Step("ground", lambda cv: ctx.update(land=ground(cv))),
+           Step("quay", quay),
+           # landscaping with a job: a hedge splits the two kinds of lot, the lighthouse garden crowns the exchange
+           Step("hedge", lambda cv: hedge(cv, COLS[0], COLS[-1] + COL_W, *HEDGE_Y))]
     for (x0, y0), player in zip(BAY_POS, BAY_ORDER):
         if player in seated:                                     # unseated companies: an empty bay
-            bay(cv, x0, y0, player, holding.get(player, ()))
-    crane(cv, *BAY_POS[5])
-    headquarters(cv)
+            out.append(Step(f"bay {player}", lambda cv, x0=x0, y0=y0, p=player: bay_base(cv, x0, y0, p)))
+            for k, c in enumerate(holding.get(player, ())[:len(BAY_SLOTS)]):
+                out.append(Step(f"bay {player} {k}", lambda cv, x0=x0, y0=y0, k=k, c=c: bay_container(cv, x0, y0, BAY_SLOTS[k], c),
+                                live=("bay", player, k, c)))
+    out += [Step("crane", lambda cv: crane(cv, *BAY_POS[5])),
+            Step("headquarters", headquarters),
+            Step("trees", lambda cv: trees(cv, ctx["land"])),
+            Step("lighthouse", lambda cv: cv.blit(196, 8, ci.LIGHTHOUSE, ci.LIGHTHOUSE_C, shadow=((1, 1), (2, 1), (3, 1))))]
+    for i, (x0, num) in enumerate(zip(COLS, ("I", "II", "III"))):
+        out.append(Step(f"lot {num}", lambda cv, x0=x0, num=num: lot_base(cv, x0, num)))
+        for k, c in enumerate(lots_cargo[i][:len(LOT_SLOTS)]):
+            out.append(Step(f"lot {num} {k}", lambda cv, x0=x0, k=k, c=c: lot_container(cv, x0, LOT_SLOTS[k], c),
+                            live=("lot", i, k, c)))
+        if money and money[2] == i:
+            out.append(Step(f"tag {num}", lambda cv, x0=x0: lot_tag(cv, x0, money[0], money[1]),
+                            live=("tag", i, money[0], money[1])))
+        out.append(Step(f"vault {num}", lambda cv, x0=x0, num=num: cash_base(cv, x0, num)))
+        bidder = cargo[0] if cargo and cargo[1] == i else None
+        out.append(Step(f"vault {num} values", lambda cv, x0=x0, i=i, b=bidder: cash_values(cv, x0, cash[i], b),
+                        live=("cash", i, cash[i], bidder)))
+    leader = cargo[0] if cargo else None
+    out.append(Step("counter", lambda cv: cargo_counter(cv, (leader, (), ()) if leader else None), live=("counter", leader), group="counter"))
+    if cargo:
+        for side, load in (("factory", cargo[2]), ("harbor", cargo[3])):
+            for k, c in enumerate(load[:8]):
+                out.append(Step(f"counter {side} {k}", lambda cv, side=side, k=k, c=c: counter_container(cv, side, k, c),
+                                live=("bid", side, k, c), group="counter"))
+    return out
+
+
+def trees(cv, land):
     for tx, ty in ((120, 20), (134, 24), (150, 20), (166, 24), (182, 21)):
         if land[ty, tx] and land[ty - 6, tx]:
             tree(cv, tx, ty)
-    cv.blit(196, 8, ci.LIGHTHOUSE, ci.LIGHTHOUSE_C, shadow=((1, 1), (2, 1), (3, 1)))
-    for i, (x0, num) in enumerate(zip(COLS, ("I", "II", "III"))):
-        container_lot(cv, x0, num, lots_cargo[i], (money[0], money[1]) if money and money[2] == i else None)
-        cash_lot(cv, x0, num, cash[i], cargo[0] if cargo and cargo[1] == i else None)
-    cargo_counter(cv, (cargo[0], cargo[2], cargo[3]) if cargo else None)
-    return cv
+
+
+def dock_steps(ships):
+    """Ships moored at the berths, west to east: (player, cargo) each; the ship and each hold are pieces."""
+    from .board import hold_steps
+    out = []
+    for b, (sx, (player, load)) in enumerate(zip(SHIP_X, ships)):
+        out.append(Step(f"ship {b}", lambda cv, sx=sx, p=player: cv.blit_pixels(ship2(sx, SHIP_Y, p), shadow=((1, 1), (1, 2))),
+                        live=("ship", b, player), group=f"berth {b}"))
+        out += hold_steps(sx, SHIP_Y, load, ("hold", b), f"berth {b}")
+    return out
+
+
+def build(bg, lots_cargo, holding, cash=(1, 2, 3), money=None, cargo=None, seated=BAY_ORDER):
+    return layers.run(Canvas(bg), steps(lots_cargo, holding, cash, money, cargo, seated))
 
 
 SAMPLE = dict(lots_cargo=(("red", "blue"), ("yellow",), ()),
@@ -349,8 +433,7 @@ SAMPLE = dict(lots_cargo=(("red", "blue"), ("yellow",), ()),
 
 def dock_ships(cv, ships):
     """Ships moored at the berths, west to east: (player, cargo) each."""
-    for sx, (player, load) in zip(SHIP_X, ships):
-        cv.blit_pixels(ship2(sx, SHIP_Y, player, load), shadow=((1, 1), (1, 2)))
+    layers.run(cv, dock_steps(ships))
 
 
 def render(state=SAMPLE, ships=(("purple", ((0, "white"),)), ("pink", ()))):

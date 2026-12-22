@@ -15,6 +15,7 @@ from . import offshore_bank as ob
 from .ground import DEEP, RNG, fbm, water
 from .master import MASTER as M
 from .master import colours, snap
+from . import layers
 from .ship import ship_pixels
 
 ROW_H, STRAIT = 148, 36
@@ -93,37 +94,168 @@ def wake(cv, x, y, heading):
             cv.a[y + dy, px] = M["foam" if k < 4 else "crest"]
 
 
+EMPTY = dict(factories=(), warehouses=0, factory={}, harbor={}, cash=0, loans=0)
+EMPTY_BANK = dict(lots_cargo=((), (), ()), holding={})
+STRIP_RGB = (28, 30, 38)
+SEA_SHIP = (3, 3)                                         # where a ship at sea sits on its own patch of water
+
+
+class Table:
+    """The table for one seating: its backdrop, drawn once (water, every cell's static steps, depth, the
+    strip's ground), and the pieces any game state puts on it, lifted from the same steps and cached.
+    seats: {'P1': player colour or None (open sea), ...}; every piece is at table coordinates."""
+
+    def __init__(self, seats, seed=1, a=None, backs=None):
+        self.seats = {k: seats.get(k) for k in QUAY}
+        self.seated = tuple(p for p in self.seats.values() if p)
+        self.seed = seed
+        self.cache = {}
+        if a is None:
+            a, backs = self._draw()
+        self.a, self.backs = a, backs
+
+    def _static(self, key):
+        if key == "bank":
+            return bank_steps(EMPTY_BANK, (), self.seated)
+        if key == "island":
+            return island_steps({}, (), self.seated)
+        return b3.steps(self.seats[key], EMPTY, (), QUAY[key])
+
+    def _draw(self):
+        table = calm_water(self.seed)
+        backs = {}
+        for key in self.cells():
+            x, y = CELLS[key]
+            w = 213 if key.startswith("P") else 214
+            back = layers.Backdrop.draw(table[y:y + ROW_H, x:x + w].copy(), self._static(key))
+            table[y:y + ROW_H, x:x + w] = _snapped(back.a)
+            backs[key] = back
+        table = depth(table, self.seed)
+        table[STRIP:360] = STRIP_RGB
+        for key, back in backs.items():                  # pieces cast their shadows on the finished water
+            x, y = CELLS[key]
+            back.a = table[y:y + ROW_H, x:x + back.a.shape[1]].copy()
+        return table, backs
+
+    def save(self, path):
+        """The backdrop and what each static step painted, so a later game of this seating starts at once."""
+        arrays = {"table": self.a}
+        for key, back in self.backs.items():
+            for i, (m, d) in enumerate(zip(back.painted, back.shaded)):
+                arrays[f"{key}/{i}"] = np.packbits(m)
+                arrays[f"{key}/{i}/shaded"] = d
+        np.savez_compressed(path, **arrays)
+
+    @classmethod
+    def load(cls, path, seats, seed=1):
+        with np.load(path) as f:
+            a = f["table"]
+            backs = {}
+            for key in cls(seats, seed, a=a, backs={}).cells():
+                x, y = CELLS[key]
+                w = 213 if key.startswith("P") else 214
+                n = sum(1 for k in f.files if k.startswith(key + "/") and k.count("/") == 1)
+
+                def mask(name):
+                    return np.unpackbits(f[name], count=ROW_H * w).reshape(ROW_H, w).astype(bool)
+                backs[key] = layers.Backdrop(a[y:y + ROW_H, x:x + w].copy(), [mask(f"{key}/{i}") for i in range(n)],
+                                             [f[f"{key}/{i}/shaded"] for i in range(n)])
+        return cls(seats, seed, a=a, backs=backs)
+
+    def cells(self):
+        return [k for k in ("P1", "bank", "P3", "P2", "island", "P4") if k in ("bank", "island") or self.seats[k]]
+
+    def lift(self, cell, steps):
+        """(identity, piece) for every live step of a cell, in drawing order; identity names what the
+        piece's pixels depend on, so equal identities are the same piece."""
+        back = self.backs[cell]
+        x, y = CELLS[cell]
+        out = []
+        for i, s in enumerate(steps):
+            if s.live is None:
+                continue
+            ident = (cell, layers.under(steps, i), s.live)
+            if ident not in self.cache:
+                p = layers.lift(back, steps, i)
+                self.cache[ident] = None if p is None else _snapped_piece(p.moved(x, y))
+            if self.cache[ident] is not None:
+                out.append((ident, self.cache[ident]))
+        return out
+
+    def board(self, seat, state, ships=()):
+        return self.lift(seat, b3.steps(self.seats[seat], state, ships, QUAY[seat]))
+
+    def bank(self, bank_state, ships=()):
+        return self.lift("bank", bank_steps(bank_state, ships, self.seated))
+
+    def island(self, cargo, ships=()):
+        return self.lift("island", island_steps(cargo, ships, self.seated))
+
+    def at_sea(self, x, y, player, cargo=()):
+        """A ship on open water at (x, y) and its holds: lifted on the patch of water under it."""
+        ident = ("sea", x, y, player)
+        x0, y0 = x - SEA_SHIP[0], y - SEA_SHIP[1]
+        patch = self.a[y0:y0 + 22, x0:x0 + 49].copy()
+        steps = [layers.Step("ship", lambda cv: cv.blit_pixels(ship_pixels(*SEA_SHIP, player), shadow=((1, 1), (1, 2))),
+                             live=("ship", player), group="ship")]
+        steps += b3.hold_steps(*SEA_SHIP, cargo, ("hold",), "ship")
+        back = layers.Backdrop(patch, [], [])
+        out = []
+        for i, s in enumerate(steps):
+            key = (ident, s.live)
+            if key not in self.cache:
+                self.cache[key] = _snapped_piece(layers.lift(back, steps, i).moved(x0, y0))
+            out.append((key, self.cache[key]))
+        return out
+
+    def picture(self, seats, bank_state, island_cargo, island_ships, bank_ships, at_anchor=(), under_way=None):
+        """The backdrop with every piece of one state on it."""
+        a = self.a.copy()
+        found = []
+        for key, (player, state, ships) in seats.items():
+            found += self.board(key, state, ships)
+        found += self.bank(bank_state, bank_ships)
+        found += self.island(island_cargo, island_ships)
+        for place, player, cargo in at_anchor:
+            found += self.at_sea(ANCHORAGE[place], ANCHOR_Y, player, cargo)
+        if under_way:
+            ux, player, cargo = under_way
+            cv = ci.Canvas(a)
+            wake(cv, ux, PASSAGE_Y, +1)
+            found += self.at_sea(ux, PASSAGE_Y, player, cargo)
+        for _, p in found:
+            layers.overlay(a, p)
+        return a
+
+
+def bank_steps(bank_state, ships, seated):
+    """The Bank's steps, then the shore's natural variety (it reads the finished ground), then its ships."""
+    return [*ob.steps(seated=seated, **bank_state),
+            layers.Step("shore", lambda cv: coast_variety(cv, _land(cv.a), 61, _built(cv.a))),
+            *ob.dock_steps(ships)]
+
+
+def island_steps(cargo, ships, seated):
+    ctx = {}
+    return [*ci.steps(dict(cargo), seated, ctx),
+            layers.Step("shore", lambda cv: coast_variety(cv, ctx["land"], 62, _built(cv.a))),
+            *ci.dock_steps(ships)]
+
+
+def _snapped(a):
+    return np.array(snap(Image.fromarray(a, "RGB")).convert("RGB"))
+
+
+def _snapped_piece(p):
+    return layers.Piece(p.x, p.y, np.array(snap(Image.fromarray(p.rgba, "RGBA"))))
+
+
 def compose(seats, bank_state, island_cargo, island_ships, bank_ships, at_anchor=(), under_way=None, seed=1):
     """seats: {'P1': (player, state, ships), ...}; empty seats are open sea. at_anchor: (place, player, cargo)
     for ships at sea; under_way: (x, player, cargo) for the one ship moving along the passage, bow east."""
-    table = calm_water(seed)
-    seated = tuple(p for p, _, _ in seats.values())
-    for key, (player, state, ships) in seats.items():
-        x, y = CELLS[key]
-        cv = b3.build(table[y:y + ROW_H, x:x + 213].copy(), player, state, ships, QUAY[key])
-        assert not cv.problems, (key, cv.problems)
-        table[y:y + ROW_H, x:x + 213] = np.array(snap(Image.fromarray(cv.a, "RGB")).convert("RGB"))
-    x, y = CELLS["bank"]
-    cv = ob.build(table[y:y + ROW_H, x:x + 214].copy(), seated=seated, **bank_state)
-    land = _land(cv.a)
-    coast_variety(cv, land, 61, _built(cv.a))
-    ob.dock_ships(cv, bank_ships)
-    table[y:y + ROW_H, x:x + 214] = np.array(snap(Image.fromarray(cv.a, "RGB")).convert("RGB"))
-    x, y = CELLS["island"]
-    cv, land = ci.build(table[y:y + ROW_H, x:x + 214].copy(), island_cargo, seated=seated)
-    coast_variety(cv, land, 62, _built(cv.a))
-    ci.dock_ships(cv, island_ships)
-    table[y:y + ROW_H, x:x + 214] = np.array(snap(Image.fromarray(cv.a, "RGB")).convert("RGB"))
-    table = depth(table, seed)
-    cv = ci.Canvas(table)
-    for place, player, cargo in at_anchor:
-        cv.blit_pixels(ship_pixels(ANCHORAGE[place], ANCHOR_Y, player, cargo), shadow=((1, 1), (1, 2)))
-    if under_way:
-        ux, player, cargo = under_way
-        wake(cv, ux, PASSAGE_Y, +1)
-        cv.blit_pixels(ship_pixels(ux, PASSAGE_Y, player, cargo), shadow=((1, 1), (1, 2)))
-    table[STRIP:360] = (28, 30, 38)
-    return Image.fromarray(table, "RGB")
+    t = Table({k: v[0] for k, v in seats.items()}, seed)
+    return Image.fromarray(t.picture(seats, bank_state, island_cargo, island_ships, bank_ships, at_anchor, under_way), "RGB")
+
 
 def _land(a):
     water_c = [M[c] for c in ("deep", "crest", "deep_dk", "shallow", "shallow_lt", "foam")]

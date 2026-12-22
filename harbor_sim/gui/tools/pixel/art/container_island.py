@@ -6,7 +6,9 @@ import numpy as np
 from PIL import Image
 
 from ..font import draw_text
+from . import layers
 from .ground import DEEP, RNG, fbm, water
+from .layers import Step
 from .master import MASTER as M
 from .master import snap
 
@@ -15,6 +17,7 @@ SHADE = {"grass_lt": "grass", "grass": "grass_dk", "sand_lt": "sand", "sand": "s
          "steel_dk": "asphalt", "deep": "deep_dk", "crest": "deep", "shallow": "crest", "shallow_lt": "shallow",
          "foam": "shallow_lt", "wood_lt": "wood", "wood": "wood_dk", "green": "green_dk"}
 SHADE_RGB = {M[a]: M[b] for a, b in SHADE.items()}
+_SHADE_KEYS = [((r << 16) | (g << 8) | b, dst) for (r, g, b), dst in SHADE_RGB.items()]
 SQ3 = np.sqrt(3)
 
 
@@ -50,9 +53,16 @@ class Canvas:
         self.a[mask] = M[name]
 
     def shade(self, mask):
-        orig = self.a.copy()
-        for src, dst in SHADE_RGB.items():
-            self.a[mask & np.all(orig == src, axis=-1)] = dst
+        """Darken the shade-able colours under the mask one step (SHADE), each pixel once."""
+        ys, xs = np.nonzero(mask)
+        if not len(ys):
+            return
+        px = self.a[ys, xs].astype(np.int32)
+        key = (px[:, 0] << 16) | (px[:, 1] << 8) | px[:, 2]
+        for src, dst in _SHADE_KEYS:
+            hit = key == src
+            if hit.any():
+                self.a[ys[hit], xs[hit]] = dst
 
     def blit(self, x, y, rows, cmap, shadow=((1, 1),)):
         """Stamp a sprite given as text rows; '.' is clear. Casts its shadow first."""
@@ -202,8 +212,8 @@ def _pad_slots():
 PAD_SLOTS = _pad_slots()
 
 
-def build(bg, cargo, seated=tuple(HEXES)):
-    cv = Canvas(bg)
+def base(cv):
+    """Land, shallows, ground, the hex yard and roads, the quay: everything under the pads."""
     h, w = cv.h, cv.w
     xx, yy = cv.xx, cv.yy
     # land: one noisy blob under the straight north quay, a lighthouse headland, a cove in the south
@@ -260,29 +270,47 @@ def build(bg, cargo, seated=tuple(HEXES)):
     for lx in (SHIP_X[1] - 2, SHIP_X[3] - 2):             # lamp posts on the apron's landward edge
         cv.blit(lx, qy1 - 6, [".k.", "kyk", ".k.", ".s.", ".s.", ".s."], {"k": "ink", "y": "yellow", "s": "steel_dk"},
                 shadow=((1, 1), (2, 1), (3, 1)))
-    # hex pads: raised, outlined, player border, logo plate, containers
-    for k in sorted(HEXES, key=lambda k: HEXES[k][1]):
-        cx, cy = HEXES[k]
-        top = cv.hexd(cx, cy - RAISE) <= R
-        body = top.copy()
-        for r in range(RAISE + 1):
-            body |= cv.hexd(cx, cy - r) <= R
-        cv.shade(shift(body, 2, 2) & ~body)
-        cv.paint(dilate(body, 1) & ~body, "ink")
-        cv.paint(body, "steel_dk")
-        cv.paint(top, "steel")
-        if k not in seated:                               # a company not in this game: a closed, neutral pad
-            cv.paint(top & ~(cv.hexd(cx, cy - RAISE) <= R - 2.3), "grey3")
-            continue
-        col, inner = PLAYER[k]
-        cv.paint(top & ~(cv.hexd(cx, cy - RAISE) <= R - 2.3), col)
-        cv.paint((cv.hexd(cx, cy - RAISE) <= R - 2.3) & ~(cv.hexd(cx, cy - RAISE) <= R - 3.5), inner if k == "black" else PLAYER[k][1])
-        tx, ty = int(round(cx)), int(round(cy - RAISE))
-        from .emblems import badge
-        badge(cv, tx - 5, ty - 19, k)
-        for (sx, sy), c in zip(PAD_SLOTS, cargo.get(k, ())):
-            sx, sy = tx + sx, ty + sy
-            cv.blit(sx, sy, CONTAINER, container(c), shadow=((1, 1),))
+    return dict(land=land, grass=grass, paved=paved, quay=quay)
+
+
+def pad(cv, k, open_=True):
+    """A hex pad: raised, outlined, the owner's border and badge; a company not in this game gets a closed,
+    neutral pad."""
+    cx, cy = HEXES[k]
+    top = cv.hexd(cx, cy - RAISE) <= R
+    body = top.copy()
+    for r in range(RAISE + 1):
+        body |= cv.hexd(cx, cy - r) <= R
+    cv.shade(shift(body, 2, 2) & ~body)
+    cv.paint(dilate(body, 1) & ~body, "ink")
+    cv.paint(body, "steel_dk")
+    cv.paint(top, "steel")
+    if not open_:
+        cv.paint(top & ~(cv.hexd(cx, cy - RAISE) <= R - 2.3), "grey3")
+        return
+    col, inner = PLAYER[k]
+    cv.paint(top & ~(cv.hexd(cx, cy - RAISE) <= R - 2.3), col)
+    cv.paint((cv.hexd(cx, cy - RAISE) <= R - 2.3) & ~(cv.hexd(cx, cy - RAISE) <= R - 3.5), inner if k == "black" else PLAYER[k][1])
+    tx, ty = pad_top(k)
+    from .emblems import badge
+    badge(cv, tx - 5, ty - 19, k)
+
+
+def pad_top(k):
+    """The centre of a pad's top face, which the container slots are offsets from."""
+    cx, cy = HEXES[k]
+    return int(round(cx)), int(round(cy - RAISE))
+
+
+def pad_container(cv, k, i, colour):
+    tx, ty = pad_top(k)
+    sx, sy = PAD_SLOTS[i]
+    cv.blit(tx + sx, ty + sy, CONTAINER, container(colour), shadow=((1, 1),))
+
+
+def scenery(cv, land, grass, paved, quay):
+    """The billboard, the lighthouse and its rocks, trees, bushes and the photo's quirks."""
+    xx, yy = cv.xx, cv.yy
     # billboard on the west lawn, facing the strait
     bx, by, bw, bh = BILLBOARD
     for px in (bx + 12, bx + bw - 13):
@@ -329,7 +357,27 @@ def build(bg, cargo, seated=tuple(HEXES)):
     cv.blit(40, 128, TENT, {"k": "ink", "p": "pink", "P": "pink_dk"})
     cv.blit(196, 96, DINO, {"k": "ink", "g": "green_dk"})
     cv.blit(98, 143, DUCK, {"k": "ink", "y": "yellow", "o": "orange"})
-    return cv, land
+
+
+def steps(cargo, seated=tuple(HEXES), ctx=None):
+    """The island in drawing order; the containers on the pads are its live steps."""
+    ctx = {} if ctx is None else ctx
+    out = [Step("ground", lambda cv: ctx.update(base(cv)))]
+    for k in sorted(HEXES, key=lambda k: HEXES[k][1]):
+        out.append(Step(f"pad {k}", lambda cv, k=k: pad(cv, k, k in seated)))
+        if k in seated:
+            for i, c in enumerate(cargo.get(k, ())[:len(PAD_SLOTS)]):
+                out.append(Step(f"pad {k} {i}", lambda cv, k=k, i=i, c=c: pad_container(cv, k, i, c), live=("pad", k, i, c)))
+    out.append(Step("scenery", lambda cv: scenery(cv, **ctx)))
+    return out
+
+
+def build(bg, cargo, seated=tuple(HEXES)):
+    ctx = {}
+    cv = layers.run(Canvas(bg), steps(cargo, seated, ctx))
+    return cv, ctx["land"]
+
+
 
 
 CELL = (214, 148)
@@ -337,11 +385,21 @@ DEMO_CARGO = {"orange": ("red", "white", "yellow"), "purple": ("green", "green")
               "black": ("white", "blue", "red", "yellow")}
 
 
+def dock_steps(ships):
+    """Ships moored at the berths, west to east: (player, cargo) each; the ship and each hold are pieces."""
+    from .board import hold_steps
+    from .ship import ship_pixels as ship2
+    out = []
+    for b, (sx, (player, load)) in enumerate(zip(SHIP_X, ships)):
+        out.append(Step(f"ship {b}", lambda cv, sx=sx, p=player: cv.blit_pixels(ship2(sx, SHIP_Y, p), shadow=((1, 1), (1, 2))),
+                        live=("ship", b, player), group=f"berth {b}"))
+        out += hold_steps(sx, SHIP_Y, load, ("hold", b), f"berth {b}")
+    return out
+
+
 def dock_ships(cv, ships):
     """Ships moored at the berths, west to east: (player, cargo) each."""
-    from .ship import ship_pixels as ship2
-    for sx, (player, load) in zip(SHIP_X, ships):
-        cv.blit_pixels(ship2(sx, SHIP_Y, player, load), shadow=((1, 1), (1, 2)))
+    layers.run(cv, dock_steps(ships))
 
 
 def render(cargo=DEMO_CARGO, ships=(("orange", ()), ("teal", ((0, "blue"), (1, "red"))), ("black", ())), seed=1):

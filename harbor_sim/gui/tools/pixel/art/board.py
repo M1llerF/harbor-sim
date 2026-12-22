@@ -30,7 +30,9 @@ from .logos import logo
 from .master import MASTER as M
 from .master import snap
 from .ship import L as SHIP_L
-from .ship import ship_pixels
+from .ship import hold_pixels, ship_pixels
+from . import layers
+from .layers import Step
 
 
 Canvas, dilate, erode, shift = ci.Canvas, ci.dilate, ci.erode, ci.shift
@@ -206,6 +208,12 @@ ICON_H = ["...k...", "..kkk..", "...k...", "k..k..k", ".kkkkk."]
 
 
 def panel(cv, player, th, cash, loans, f_use, h_use, g):
+    panel_base(cv, player, th, g)
+    panel_values(cv, cash, loans, f_use, h_use, g)
+
+
+def panel_base(cv, player, th, g):
+    """The company panel without its numbers: plate, logo, name, the LOAN label and the two card outlines."""
     x0, y0, x1, y1 = g.PANEL
     mark, _ = ob.owner(player)
     raised(cv, x0, y0, x1, y1 - 2, y1, "asphalt_dk", "ink")
@@ -216,15 +224,21 @@ def panel(cv, player, th, cash, loans, f_use, h_use, g):
                     for j in range(16) for i in range(16) if lg[j, i, 3] > 0], shadow=())
     tx = x0 + 24
     text(cv, th["name"], tx, y0 + 2, "white")
-    # second row: loans (two cards, red when taken), then storage used/room
     cy = y0 + 10
     text(cv, "LOAN", tx, cy, "grey2")
     for i in range(2):
         card = rect(cv, tx + 26 + i * 7, cy, tx + 31 + i * 7, cy + 7)
         cv.paint(card & ~erode(card, 1), "grey3")
-        if i < loans:
-            cv.paint(card, "red")
-            cv.paint(card & ~erode(card, 1), "red_dk")
+
+
+def panel_values(cv, cash, loans, f_use, h_use, g):
+    """The panel's numbers: loans taken (red cards), storage used/room (red when full), cash."""
+    x0, y0, x1, y1 = g.PANEL
+    tx, cy = x0 + 24, y0 + 10
+    for i in range(min(loans, 2)):
+        card = rect(cv, tx + 26 + i * 7, cy, tx + 31 + i * 7, cy + 7)
+        cv.paint(card, "red")
+        cv.paint(card & ~erode(card, 1), "red_dk")
     sx = tx + 46
     for icon, (used, room) in ((ICON_F, f_use), (ICON_H, h_use)):
         cv.blit(sx, cy + 1, icon, {"k": "grey2"}, shadow=())
@@ -390,6 +404,17 @@ def coast(cv, th, land, g):
 def compound(cv, th, x0, w, head, yd, price, slots, cargo):
     """A painted cargo compound: its own floor, a painted boundary with corner brackets, a hatched
     loading strip under the price board; containers stand in rows on it."""
+    compound_floor(cv, th, x0, w, head, yd, price)
+    for slot, c in zip(slots, cargo):
+        lot_container(cv, x0, yd, slot, c)
+
+
+def lot_container(cv, x0, yd, slot, colour):
+    cv.blit(x0 + slot[0], yd[0] + slot[1], ci.CONTAINER, ci.container(colour), shadow=((1, 1),))
+
+
+def compound_floor(cv, th, x0, w, head, yd, price):
+    """The compound without its containers."""
     pad = rect(cv, x0, head[1] - 2, x0 + w, yd[1])
     cv.shade(shift(pad, 1, 1) & ~pad)
     if th["floor"] == "planks":
@@ -411,8 +436,6 @@ def compound(cv, th, x0, w, head, yd, price, slots, cargo):
     bx0 = x0 + (w - tw - 6) // 2 + 1
     raised(cv, bx0, head[0], bx0 + tw + 5, head[1] - 1, head[1], "asphalt_dk", "ink")
     text(cv, s, bx0 + 3, head[0] + 1, "yellow")
-    for (sx, sy), c in zip(slots, cargo):
-        cv.blit(x0 + sx, yd[0] + sy, ci.CONTAINER, ci.container(c), shadow=((1, 1),))
 
 
 def forecourt(cv, th, x0, y0, x1, y1):
@@ -624,18 +647,9 @@ def fences(cv, th, g):
             cv.a[y, x] = M["ink"] if y % 5 == 0 else M["steel_dk"]
 
 
-SHADE_PAIRS = [(np.array(k), np.array(v)) for k, v in ci.SHADE_RGB.items()]
-
-
 def step(cv, name, kind, fn):
     """Draw one element and record what it painted: its own pixels, and the shadow it cast."""
-    before = cv.a.copy()
-    fn()
-    changed = np.any(before != cv.a, axis=-1)
-    shadow = np.zeros_like(changed)
-    for src, dst in SHADE_PAIRS:
-        shadow |= np.all(before == src, axis=-1) & np.all(cv.a == dst, axis=-1)
-    cv.log.append((name, kind, changed & ~shadow, changed & shadow))
+    layers.record(cv, name, kind, fn)
 
 
 def reserved(cv, state, ships, g):
@@ -683,44 +697,86 @@ def check(cv, zones):
     return problems
 
 
+def steps(player, state, ships=(), quay="top"):
+    """The board in drawing order. Live steps are the game's: track cells (a building or a staked plot),
+    containers on the lots, the panel's numbers, and each docked ship with its gangway, holds and lines."""
+    th, g = THEMES[player], GEO[quay]
+    out = [Step("ground", lambda cv: ground(cv, th, g)),
+           Step("coast", lambda cv: coast(cv, th, None, g), log="decor"),
+           Step("quay fittings", lambda cv: quay_fittings(cv, th, g), log="infra")]
+    built = state["factories"]
+    for i in range(4):
+        colour = built[i] if i < len(built) else None
+        out.append(Step(f"factory cell {i}", lambda cv, i=i, c=colour: factory_cell(cv, th, g, i, c),
+                        live=("factory", i, colour), group="factory", log="game"))
+    for i in range(5):
+        up = i < state["warehouses"]
+        out.append(Step(f"warehouse cell {i}", lambda cv, i=i, up=up: warehouse_cell(cv, th, g, i, up),
+                        live=("warehouse", i, up), group="warehouse", log="game"))
+    for side, xs, prices, w, head, yard, slots in (("harbor", H_LOTS, H_PRICES, 24, g.H_HEAD, g.H_YARD, H_SLOTS),
+                                                    ("factory", F_LOTS, F_PRICES, 30, g.F_HEAD, g.F_YARD, F_SLOTS)):
+        for x0, price in zip(xs, prices):
+            name = f"{side} ${price}"
+            out.append(Step(name, lambda cv, x0=x0, w=w, head=head, yard=yard, price=price:
+                            compound_floor(cv, th, x0, w, head, yard, price), log="game"))
+            for k, c in enumerate(state[side].get(price, ())):
+                out.append(Step(name, lambda cv, x0=x0, yard=yard, slot=slots[k], c=c: lot_container(cv, x0, yard, slot, c),
+                                live=("lot", side, price, k, c), log="game"))
+    out += [Step("fence", lambda cv: fences(cv, th, g), log="decor"),
+            Step("landmarks", lambda cv: landmarks(cv, th, g), log="decor"),
+            Step("panel", lambda cv: panel_base(cv, player, th, g))]
+    f_use = (sum(len(v) for v in state["factory"].values()), 2 * len(built))
+    h_use = (sum(len(v) for v in state["harbor"].values()), state["warehouses"])
+    out.append(Step("panel values", lambda cv: panel_values(cv, state["cash"], state["loans"], f_use, h_use, g),
+                    live=("panel", state["cash"], state["loans"], f_use, h_use)))
+    for b, (sx, (p, load)) in enumerate(zip(SHIP_X, ships)):
+        out += berth_steps(b, sx, p, load, g)
+    return out
+
+
+def berth_steps(b, sx, player, load, g):
+    """A docked ship: the gangway under it, the ship, its holds, then the mooring lines and the ramp's top."""
+    group = f"berth {b}"
+    out = [Step(f"gangway {sx}", lambda cv: gangway(cv, sx, g), live=("gangway", b), group=group, log="infra"),
+           Step(f"ship {b}", lambda cv: cv.blit_pixels(ship_pixels(sx, g.SHIP_Y, player), shadow=((1, 1), (1, 2))),
+                live=("ship", b, player), group=group)]
+    out += hold_steps(sx, g.SHIP_Y, load, ("hold", b), group)
+    out.append(Step(f"mooring lines {sx}", lambda cv: (moor(cv, sx, g), gangway_top(cv, sx, g)),
+                    live=("moorings", b), group=group, log="infra"))
+    return out
+
+
+def hold_steps(x, y, load, key, group=None):
+    """A ship's cargo, one container per hold section, each its own piece."""
+    return [Step(f"{key} hold {h}", lambda cv, h=h, c=c: cv.blit_pixels(hold_pixels(x, y, h, c), shadow=()),
+                 live=(*key, h, c), group=group) for h, c in load]
+
+
+def factory_cell(cv, th, g, i, colour):
+    """Factories fill their 24-row cells to the forecourt's edge; an unbuilt cell is a staked plot."""
+    y0, y1 = g.F_CELLS[i]
+    if colour is None:
+        plot(cv, F_TRACK[0], y0, F_TRACK[1], y1, F_COSTS[i])
+    else:
+        forecourt(cv, th, F_TRACK[0], y0, F_TRACK[1], y1)
+        factory(cv, F_TRACK[0], y0, colour, th)
+
+
+def warehouse_cell(cv, th, g, i, built):
+    y0, y1 = g.W_CELLS[i]
+    if built:
+        forecourt(cv, th, W_TRACK[0], y0, W_TRACK[1], y1)
+        warehouse(cv, W_TRACK[0], y0 - 1, th)
+    else:
+        plot(cv, W_TRACK[0], y0, W_TRACK[1], y1, W_COSTS[i])
+
+
 def build(bg, player, state, ships=(), quay="top"):
-    th = THEMES[player]
-    g = GEO[quay]
+    """Every step in order on one canvas, with the overlap check's findings in `cv.problems`."""
     cv = Canvas(bg)
     cv.log = []
-    land = ground(cv, th, g)
-    step(cv, "coast", "decor", lambda: coast(cv, th, land, g))
-    step(cv, "quay fittings", "infra", lambda: quay_fittings(cv, th, g))
-    for (y0, y1), i in zip(g.F_CELLS, range(4)):              # factories fill their 24-row cells to the forecourt's edge
-        if i < len(state["factories"]):
-            step(cv, f"factory cell {i}", "game", lambda: (forecourt(cv, th, F_TRACK[0], y0, F_TRACK[1], y1),
-                                                            factory(cv, F_TRACK[0], y0, state["factories"][i], th)))
-        else:
-            step(cv, f"factory cell {i}", "game", lambda: plot(cv, F_TRACK[0], y0, F_TRACK[1], y1, F_COSTS[i]))
-    for (y0, y1), i in zip(g.W_CELLS, range(5)):
-        if i < state["warehouses"]:
-            step(cv, f"warehouse cell {i}", "game", lambda: (forecourt(cv, th, W_TRACK[0], y0, W_TRACK[1], y1),
-                                                              warehouse(cv, W_TRACK[0], y0 - 1, th)))
-        else:
-            step(cv, f"warehouse cell {i}", "game", lambda: plot(cv, W_TRACK[0], y0, W_TRACK[1], y1, W_COSTS[i]))
-    for x0, price in zip(H_LOTS, H_PRICES):
-        step(cv, f"harbor ${price}", "game", lambda: compound(cv, th, x0, 24, g.H_HEAD, g.H_YARD, price, H_SLOTS,
-                                                               state["harbor"].get(price, ())))
-    for x0, price in zip(F_LOTS, F_PRICES):
-        step(cv, f"factory ${price}", "game", lambda: compound(cv, th, x0, 30, g.F_HEAD, g.F_YARD, price, F_SLOTS,
-                                                                state["factory"].get(price, ())))
-    step(cv, "fence", "decor", lambda: fences(cv, th, g))
-    step(cv, "landmarks", "decor", lambda: landmarks(cv, th, g))
-    f_used = sum(len(v) for v in state["factory"].values())
-    h_used = sum(len(v) for v in state["harbor"].values())
-    panel(cv, player, th, state["cash"], state["loans"], (f_used, 2 * len(state["factories"])),
-          (h_used, state["warehouses"]), g)
-    for sx, (p, load) in zip(SHIP_X, ships):
-        step(cv, f"gangway {sx}", "infra", lambda: gangway(cv, sx, g))
-        cv.blit_pixels(ship_pixels(sx, g.SHIP_Y, p, load), shadow=((1, 1), (1, 2)))
-        step(cv, f"mooring lines {sx}", "infra", lambda: moor(cv, sx, g))
-        gangway_top(cv, sx, g)
-    cv.problems = check(cv, reserved(cv, state, ships, g))
+    layers.run(cv, steps(player, state, ships, quay))
+    cv.problems = check(cv, reserved(cv, state, ships, GEO[quay]))
     return cv
 
 

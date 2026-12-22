@@ -6,8 +6,8 @@ import pytest
 
 pytest.importorskip("PIL.Image")
 
-from harbor_sim.gui.tools.pixel.art import (board, container_island, emblems, logos, master,  # noqa: E402
-                                            offshore_bank, ship, table)
+from harbor_sim.gui.tools.pixel.art import (board, container_island, emblems, layers, logos,  # noqa: E402
+                                            master, offshore_bank, ship, table)
 
 MASTER = {tuple(v) for v in master.MASTER.values()}
 
@@ -144,3 +144,54 @@ def test_table_is_640_by_360_deterministic_and_in_the_palette():
     assert a.size == (640, 360)
     assert np.array_equal(np.array(a), np.array(b))
     assert used(a) <= MASTER | {(28, 30, 38)}
+
+
+def _water(w, h):
+    """A patterned sea, so a shadow falling on it shows."""
+    a = np.zeros((h, w, 3), np.uint8)
+    a[:] = master.MASTER["deep"]
+    a[::3, ::5] = master.MASTER["crest"]
+    return a
+
+
+def _layered(bg, steps):
+    back = layers.Backdrop.draw(bg.copy(), steps)
+    a = back.a.copy()
+    for _, piece in layers.pieces(back, steps):
+        layers.overlay(a, piece)
+    return a
+
+
+@pytest.mark.parametrize("cell", [*[("board", c, q, s) for c in COMPANIES for q in ("top", "bottom") for s in (0, 1, 2)],
+                                  ("bank", 0), ("bank", 1), ("island",)])
+def test_the_backdrop_and_its_pieces_redraw_the_cell_exactly(cell):
+    """The game draws a cell as its cached backdrop with the live pieces on top; that must be the very
+    picture drawn step by step, which is what the overlap checks see."""
+    if cell[0] == "board":
+        _, company, quay, k = cell
+        state, ships = [(board.START, ()), (board.MIDGAME, board.SHIPS), (FULL, FOUR_SHIPS)][k]
+        steps = board.steps(company, state, ships, quay)
+        bg = _water(board.W, board.H)
+    elif cell[0] == "bank":
+        state = [offshore_bank.SAMPLE, {**offshore_bank.SAMPLE, "money": None, "cargo": None}][cell[1]]
+        steps = table.bank_steps(state, (("purple", ((0, "white"),)), ("pink", ())), offshore_bank.BAY_ORDER)
+        bg = _water(*offshore_bank.CELL)
+    else:
+        steps = table.island_steps(container_island.DEMO_CARGO, (("teal", ((1, "red"),)),), tuple(container_island.HEXES))
+        bg = _water(*container_island.CELL)
+    whole = layers.run(container_island.Canvas(bg.copy()), steps).a
+    assert np.array_equal(_layered(bg, steps), whole)
+
+
+def test_a_saved_table_gives_the_same_backdrop_and_pieces(tmp_path):
+    seats = {"P1": "purple", "P2": "orange", "P3": "pink", "P4": None}
+    made = table.Table(seats)
+    made.save(tmp_path / "t.npz")
+    loaded = table.Table.load(tmp_path / "t.npz", seats)
+    assert np.array_equal(made.a, loaded.a)
+    for t in (made, loaded):
+        t.cache.clear()
+    a = made.board("P2", board.MIDGAME, board.SHIPS)
+    b = loaded.board("P2", board.MIDGAME, board.SHIPS)
+    assert [k for k, _ in a] == [k for k, _ in b]
+    assert all(p.x == q.x and p.y == q.y and np.array_equal(p.rgba, q.rgba) for (_, p), (_, q) in zip(a, b))
