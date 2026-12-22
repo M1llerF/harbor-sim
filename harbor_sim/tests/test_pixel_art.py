@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("PIL.Image")
 
-from harbor_sim.gui.tools.pixel.art import container_island, logos, master  # noqa: E402
+from harbor_sim.gui.tools.pixel.art import container_island, logos, master, offshore_bank  # noqa: E402
 
 MASTER = {tuple(v) for v in master.MASTER.values()}
 
@@ -32,3 +32,10 @@ def test_container_island_is_deterministic():
 def test_logos_are_16_by_16_for_every_company():
     for company in ("orange", "purple", "teal", "pink", "black"):
         assert logos.logo(company).size == (16, 16)
+
+
+def test_offshore_bank_fits_its_cell_and_the_palette_idle_and_bidding():
+    for state in (offshore_bank.SAMPLE, {**offshore_bank.SAMPLE, "money": None, "cargo": None}):
+        img = offshore_bank.render(state)
+        assert img.size == offshore_bank.CELL
+        assert used(img) <= MASTER
