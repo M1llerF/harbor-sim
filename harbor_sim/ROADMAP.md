@@ -1480,3 +1480,15 @@ The approved art, the strait layout and the control strip are wired into the win
 - `--demo --auto-close` exits 0 at 3, 4 and 5 players with no missing images.
 - At 3x a redraw takes about 20-25 ms, and a refresh with the strip about 100-160 ms.
 - In-game screenshots are in `art_review/07_ingame_*`.
+
+## Phase 16: the window and the guided actions split by responsibility
+
+No behaviour changed. Earlier sections name the files as they were then.
+
+- **Window:** `gui/app.py` keeps the window, the start of a game, the drawing order and the log feed. `human_play.py` holds the human's moves, `pacing.py` the rivals' turns in time, `highlights.py` the marks on the table and `launch.py` the command line.
+- **Photo table:** the old `gui/scene.py` is now `geometry.py`, `sprites.py`, `photo_layout.py`, `photo_assets.py` and `photo_scene.py`.
+- **Pixel table:** `art_layout.py` knows where everything lies, `artscene.py` draws it and `workings.py` lists what moves.
+- **Strip:** `strip_painter.py` paints, `strip_view.py` decides what to show and `strip.py` puts it in the window. The log is `game_log.py` and the menu `game_menu.py`.
+- **Board art:** `board.py` puts the steps in order. The parts are `board_layout.py`, `companies.py`, `board_ground.py`, `buildings.py`, `landmarks.py`, `moorings.py` and `board_panel.py`.
+- **Guided actions:** `interact/flows.py` is the data and `flow_run.py` the engine. The bots are in `bots.py`, the game record in `game_record.py` and the reading of rivals in `rival_reading.py`.
+- **Evolved bot:** it reads its exact parameters from `agents/evolved/best_params.json`, which is tracked.
