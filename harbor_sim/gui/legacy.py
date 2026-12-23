@@ -17,7 +17,6 @@ from .game_log import INK
 from .geometry import Rect
 from .sheet import BUTTON_H, Hot, Sheet
 from .strip import StripChrome
-from .strip_view import page_of
 
 PAD, LINE = 5, lettering.LINE
 STEP = BUTTON_H + 3                               # from one row of buttons to the next
@@ -163,11 +162,12 @@ class LegacyChrome(StripChrome):
                 if isinstance(session.state.pending, ChooseAction) else "")
 
     def _answers(self, sheet: Sheet, y: int, foot: int) -> int:
-        """The options one to a line (one button for a menu of them where they do not fit), then the
+        """The options one to a line (side by side where they do not fit), then the
         step's own buttons."""
         app = self.app
         flow, room = app.session.flow, sheet.w - 2 * PAD
         rows: list[tuple] = []                    # label, state, command, value
+        packed: list[tuple] = []
         fixed: list[tuple] = []
         if flow is None:
             if not isinstance(app.session.state.pending, ChooseAction):
@@ -178,20 +178,19 @@ class LegacyChrome(StripChrome):
                 options = flow.options()
                 if isinstance(options, range):
                     value = int(app.keys.amount) if app.keys.amount else options[0]
-                    fixed += [("-", "on", "amount", -1), (f"Set {step.text(flow, value)}", "go", "choose", value), ("+", "on", "amount", 1)]
+                    fixed += [("-", "on", "amount", -1), (flow.amount_text(value), "go", "choose", value), ("+", "on", "amount", 1)]
                 else:
                     options = list(options)
                     cursor = min(app.keys.option, len(options) - 1)
                     texts = [step.text(flow, value) for value in options]
-                    texts = [text if sheet.button_width(f"{k}  {text}") <= room else flow.short(value)
-                             for k, (text, value) in enumerate(zip(texts, options), start=1)]
+                    if any(sheet.button_width(f"{len(texts)}  {text}") > room for text in texts):
+                        texts = [flow.short(value) for value in options]
                     rows = [(f"{k + 1}  {texts[k]}", "go" if k == cursor else "on", "choose", value)
                             for k, value in enumerate(options)]
-                    lines = max(1, int(foot - y) // STEP - 1)
-                    if len(rows) > lines:
-                        page = page_of(cursor, len(rows), lambda a, b: b - a < lines)
-                        rows = [*rows[page.start:page.stop], (f"{len(rows) - len(page)} more...", "on", "options", None)]
-            if not isinstance(step, Choose) or step.default:
+                    if len(rows) > int(foot - y) // STEP - 1:       # in short, side by side: every option stays in sight
+                        packed = [(f"{k + 1} {flow.short(value)}", *rows[k][1:]) for k, value in enumerate(options)]
+                        rows = []
+            if not isinstance(step, Choose):
                 fixed.append(("Done", "go", "done", None))
             if flow._history:
                 fixed.append(("Back", "on", "back", None))
@@ -199,9 +198,11 @@ class LegacyChrome(StripChrome):
         for label, state, command, value in rows:
             sheet.button(PAD, y, lettering.clip(label, room - 9), state, command=command, value=value, tip=label)
             y += STEP
-        x = PAD
-        for label, state, command, value in fixed:
-            if x > PAD and x + sheet.button_width(label) > sheet.w - PAD:
-                x, y = PAD, y + STEP
-            x = sheet.button(x, y, label, state, command=command, value=value) + 4
-        return y + STEP if fixed else y
+        for buttons in (packed, fixed):
+            x = PAD
+            for label, state, command, value in buttons:
+                if x > PAD and x + sheet.button_width(label) > sheet.w - PAD:
+                    x, y = PAD, y + STEP
+                x = sheet.button(x, y, label, state, command=command, value=value) + 4
+            y += STEP if buttons else 0
+        return y

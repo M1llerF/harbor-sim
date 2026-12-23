@@ -38,6 +38,7 @@ SW, SH = 640, 28
 TOP = 332                                    # the strip's row on the table
 BLOCKS = dict(turn=(2, 58), toolbar=(62, 293), context=(297, 329), supply=(333, 484), score=(488, 552),
               end=(556, 613), menu=(617, 638))
+BUTTON_GAP = 2
 FLOW_X = (BLOCKS["toolbar"][0], BLOCKS["context"][1])
 TOOLBAR = ((A.BUILD, "BUILD", "build"), (A.PRODUCE, "MAKE", "make"), (A.FACTORY_PURCHASE, "BUY-F", "buyf"),
            (A.HARBOR_PURCHASE, "BUY-H", "buyh"), (A.SAIL, "SAIL", "sail"), (A.REPRICE, "PRICE", "price"),
@@ -281,7 +282,7 @@ class StripPainter(Sheet):
         for label, state, command, value, tip in reversed(buttons):
             bx -= self.button_width(label)
             self.button(bx, 13, label, state, command=command, value=value, tip=tip)
-            bx -= 3
+            bx -= BUTTON_GAP
         if lettering.width(keys) <= bx - x0 - 40:
             self.words(keys, x0 + 37, 15, "grey1")
 
@@ -296,4 +297,4 @@ class StripPainter(Sheet):
 
 def fits(labels, room: int) -> bool:
     """Whether buttons with these labels stand side by side in `room` pixels."""
-    return sum(Sheet.button_width(label) + 3 for label in labels) <= room
+    return sum(Sheet.button_width(label) + BUTTON_GAP for label in labels) <= room

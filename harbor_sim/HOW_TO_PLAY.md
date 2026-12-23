@@ -69,8 +69,8 @@ The table is pixel art on a 640 x 360 grid, shown full screen at a whole-number 
   - Beside the buttons, the **LOAN**, **REPAY** and **LOAD** chips appear when they can be used.
 - **The flow bar** takes the place of the actions while one runs. It shows:
   - the action and its current step,
-  - the step's options as buttons. The yellow one is the one that Enter takes. When there are too many, a button such as **2 more** opens a menu of them all, and the arrow keys go on to them. An amount has - and + buttons around it,
-  - for a sealed bid, whose cargo it is and what is in it,
+  - the step's options as buttons. The yellow one is the one that Enter takes. When there are too many, a button such as **All 5** opens a menu of them, and the arrow keys go on to them. An amount has - and + buttons around it,
+  - for a sealed bid, whose cargo it is and what is in it. If you tied for the top bid, a note says with whom and at how much: that bid stays in, and you add to it or not,
   - **Done**, **Back** and **Cancel**,
   - how many containers are selected and what they cost ("3 selected ($8)").
 
@@ -101,7 +101,7 @@ The photo table is drawn from photos of the real components. It is used for 5 pl
 ### Guided actions
 Every action follows its steps, as on the player-aid card. The automatic parts happen by themselves: Produce pays the $1 wage and makes the containers. A purchase pays the seller for each container as you take it. You make only the real choices: what to build, where to sail, which seller, which lot, prices, how much to bid. You can never drop a container just anywhere: while you hold a piece, only the places that the current step allows light up.
 
-While an action runs, the places it can use now have a yellow line along their foot and a yellow sign (the price, the amount or the numeral), and the flow bar shows its current step. **Done** finishes a step that places containers: anything still in a tray gets a price from the game, and the confirm panel names it. **Back** takes back your last choice or placement within the action. **Cancel** drops the action.
+While an action runs, the places it can use now have a yellow line along their foot and a yellow sign (the price, the amount or the numeral), and the flow bar shows its current step. **Done** finishes a step that places containers: anything still in a tray gets a price from the game, and the confirm panel names it. New goods from Produce need a price, **Done** or **Cancel** before you can end the turn or start anything else. **Back** takes back your last choice or placement within the action. **Cancel** drops the action.
 
 ### Buying several containers
 A purchase is one action, however many containers you buy, as long as they come from one player and you have room for them. So a purchase stays open: drag a container from the seller to one of your harbor lots, then the next, and the next. The same holds for buying from a harbor onto your ship, and for loading from the Bank.
@@ -188,7 +188,7 @@ You confirm your turn in a panel over the table. It lists what you did, step by 
 
 The panel offers **Confirm** (Enter), **Undo last** (Backspace), which takes back the latest action, and **Back** (Esc). If you left a price to the game, the panel names those containers with their price, and **Set prices** (P) puts them back on your road for you to price. After END TURN, Back simply returns to your turn. Otherwise it reopens the latest action at its last step, so you can change a choice or a placement. The bots wait until you confirm.
 
-Answers to other players' decisions are single actions that open by themselves in the flow bar: a sealed delivery bid (type the amount or use - and +, click the amount to set it, then choose the loans or press **Done**), accepting a bid or buying the cargo out, reshelving outbid containers, placing won containers in the Bank, and seizing. They count as soon as they are complete.
+Answers to other players' decisions are single actions that open by themselves in the flow bar: a sealed delivery bid (type the amount or use - and +, click the amount to set it, then choose the loans), accepting a bid or buying the cargo out, reshelving outbid containers, placing won containers in the Bank, and seizing. They count as soon as they are complete.
 
 ## The rules as implemented
 Your aim is the most money at the end. Your total is cash, plus island points, plus leftovers, minus $11 per unpaid loan.

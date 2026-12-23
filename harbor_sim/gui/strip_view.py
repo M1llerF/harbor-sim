@@ -12,9 +12,9 @@ from ..interact.flow_run import Choose
 from ..interact.recap import Goods, Who
 from ..state import GameState, Stage
 from .aid import menu_label
-from .strip_painter import BLOCKS, CONTEXT, FLOW_TITLE, FLOW_X, TOOLBAR, A, StripPainter, fits
+from .strip_painter import BLOCKS, BUTTON_GAP, CONTEXT, FLOW_TITLE, FLOW_X, TOOLBAR, A, StripPainter, fits
 
-FLOW_ROOM = FLOW_X[1] - FLOW_X[0] - 38            # the flow bar's room for buttons
+FLOW_ROOM = FLOW_X[1] - FLOW_X[0] - 36            # the flow bar's room for buttons
 STAGE_STEP = {Stage.INTEREST: 1, Stage.AUCTION: 2, Stage.ACTIONS: 3}
 
 
@@ -74,6 +74,8 @@ def _middle(p: StripPainter, app, state: GameState) -> None:
         sealed = set(session.sealed_bidders())
         if state.delivery is not None and sealed and not app.holding:
             steps.append(_Note(state.current, ("sealed bids:", *(Who(seat) for seat in sorted(sealed)))))
+        elif state.delivery is not None and state.delivery.runoff and not app.holding:
+            steps.append(_Note(state.current, (*(Who(seat) for seat in state.delivery.candidates), "tied and add to their bids")))
         p.recap(steps, state.players, f"{name} does nothing this turn." if app.holding else f"{name} is thinking...",
                 fresh=app.fresh if app.holding else max(0, len(recap.steps) - 1))
         return
@@ -112,11 +114,11 @@ def _flow_bar(p: StripPainter, app, flow) -> None:
         extra.append(f"cost ${flow.draft.cost}")
     step = flow.step
     buttons = []
-    fixed = (["Done"] if not isinstance(step, Choose) or step.default else []) + (["Back"] if flow._history else []) + ["Cancel"]
+    fixed = (["Done"] if not isinstance(step, Choose) else []) + (["Back"] if flow._history else []) + ["Cancel"]
     if isinstance(step, Choose):
-        buttons += _choices(app, flow, FLOW_ROOM - sum(p.button_width(label) + 3 for label in fixed))
+        buttons += _choices(app, flow, FLOW_ROOM - sum(p.button_width(label) + BUTTON_GAP for label in fixed))
     if "Done" in fixed:
-        buttons.append(("Done", "go" if not isinstance(step, Choose) else "on", "done", None, "Done (Enter)"))
+        buttons.append(("Done", "go", "done", None, "Done (Enter)"))
     if "Back" in fixed:
         buttons.append(("Back", "on", "back", None, "Back a step (Backspace)"))
     if app.must_answer:
@@ -125,7 +127,7 @@ def _flow_bar(p: StripPainter, app, flow) -> None:
         buttons.append(("Cancel", "on", "cancel", None, "Cancel the action (Esc)"))
     prompt = flow.describe_step()
     if flow.bid_on:                               # the cargo in pictures
-        prompt = step.label
+        prompt = flow.prompt
         extra[:0] = [Who(flow.view.state.delivery.deliverer), Goods(tuple(c.value for c in flow.bid_on.elements()))]
     p.flow(icon, title, prompt, extra, app.drawn_state.players, buttons, app.keys.digits_text())
 
@@ -135,7 +137,7 @@ def _choices(app, flow, room: int) -> list[tuple]:
     keys, step, options = app.keys, flow.step, flow.options()
     if isinstance(options, range):
         value = int(keys.amount) if keys.amount else options[0]
-        return [("-", "on", "amount", -1, "Less (Down)"), (f"Set {step.text(flow, value)}", "go", "choose", value, "Set it (Enter)"),
+        return [("-", "on", "amount", -1, "Less (Down)"), (flow.amount_text(value), "go", "choose", value, "Set it (Enter)"),
                 ("+", "on", "amount", 1, "More (Up)")]
     options = list(options)
     cursor = min(keys.option, len(options) - 1) if options else 0
@@ -143,10 +145,10 @@ def _choices(app, flow, room: int) -> list[tuple]:
     for labels in ([text[:1].upper() + text[1:] for text in full], [flow.short(value) for value in options]):
         if fits(labels, room):
             return [_option(k, labels[k], options[k], full[k], cursor) for k in range(len(options))]
-    more = lambda shown: f"{len(options) - shown} more"  # noqa: E731
-    page = page_of(cursor, len(options), lambda a, b: fits([*labels[a:b], more(b - a)], room))
+    everything = f"All {len(options)}"
+    page = page_of(cursor, len(options), lambda a, b: fits([*labels[a:b], everything], room))
     return [*(_option(k, labels[k], options[k], full[k], cursor) for k in page),
-            (more(len(page)), "on", "options", None, "All the options (arrows go on to them)")]
+            (everything, "on", "options", None, "All the options (arrows go on to them)")]
 
 
 def _option(k: int, label: str, value, text: str, cursor: int) -> tuple:

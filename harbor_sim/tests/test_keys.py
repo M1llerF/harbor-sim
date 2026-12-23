@@ -169,12 +169,18 @@ def test_a_sealed_bid_is_never_final_on_one_enter(window):
         assert app.session.flow is not None and not app.session.committed.delivery.sealed
         press(app, "Return")
         assert app.session.flow is None and app.session.committed.delivery.sealed == {1: Bid(3)}
+    apply(app.session.committed, Bid(3))              # the other bidder ties: the panel says what stays in and what is asked
+    app.refresh()
+    assert app.session.flow.tied_at == 3 and app.session.flow.amount_text(2) == "Add $2 ($5 in all)"
+    assert "tied with Teal" in app.going_on_text() and "Your $3 stays in" in app.going_on_text()
 
 
 def test_end_turn_by_keys_asks_for_confirmation(window):
     app = window
     seat(app, stocked())
-    press(app, "p", "1", "2", "3", "Return", "e")
+    press(app, "p", "e")                              # unpriced goods: END TURN is grey, and E says why
+    assert app.session.flow is not None and not app.session.pending_commit and "Price your new" in app.message_text
+    press(app, "1", "2", "3", "Return", "e")
     assert app.session.pending_commit and app.confirm_panel is not None
     press(app, "Return")
     assert app.session.turn is None and app.confirm_panel is None

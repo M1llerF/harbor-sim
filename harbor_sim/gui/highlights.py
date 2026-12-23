@@ -28,7 +28,13 @@ class Highlights:
                 and self.session.ahead() is not None)
 
     def going_on_text(self) -> str:
-        """How a purchase under way goes on, for the note over the controls."""
+        """How a purchase under way goes on, or what a tie asks, for the note over the controls."""
+        flow = self.session.flow if self.session else None
+        if flow is not None and flow.tied_at is not None:
+            others = [name for seat, name in enumerate(self.session.names)
+                      if seat != flow.me and seat in flow.view.state.delivery.candidates]
+            return (f"You tied with {' and '.join(others)} for the top bid, at ${flow.tied_at}. Your ${flow.tied_at} stays in, and you "
+                    "get it back if you do not win. Now add to it with a second sealed bid, or add $0.")
         if self.session is None or self.session.pending_commit or not self.buying_on:
             return ""
         flow = self.session.flow

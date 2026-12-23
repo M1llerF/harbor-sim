@@ -254,11 +254,21 @@ def _outcome_text(run: FlowRun, move: Move) -> str:
     return f"buy out for ${top_bid(auction)}{loans}"
 
 
+def _tied(run: FlowRun) -> bool:
+    return len(run.view.pending.candidates) > 1
+
+
+def _outcome_asks(run: FlowRun) -> str:
+    bid = top_bid(run.view.state.delivery)
+    return f"Sell for +${2 * bid}, or keep for -${bid}" if _tied(run) else "Accept a bid, or buy the cargo"
+
+
 def _outcome_word(run: FlowRun, move: Move) -> str:
     auction = run.view.state.delivery
+    tied = _tied(run)                             # one price for all: the question names it
     if isinstance(move, AcceptBid):
-        return f"{_name(run, move.winner)} +${2 * auction.bids[move.winner]}"
-    return f"Keep it -${top_bid(auction)}" + (f", {move.loans} loan{'s' if move.loans > 1 else ''}" if move.loans else "")
+        return _name(run, move.winner) + ("" if tied else f" +${2 * auction.bids[move.winner]}")
+    return "Keep it" + ("" if tied else f" -${top_bid(auction)}") + (f", {move.loans} loan{'s' if move.loans > 1 else ''}" if move.loans else "")
 
 
 def _seize(run: FlowRun) -> Seize:
@@ -323,13 +333,15 @@ FLOWS: tuple[ActionFlow, ...] = (
               minimum=_container_bid_size, when=_bidding(K.BANK_CASH)),
     ), _bank_call),
     ActionFlow("Delivery bid", CardAction.BID, _is(Bid), (
-        Choose("amount", "Sealed bid for", lambda m, run: m.amount, options=_bid_amounts, text=_bid_text, cargo=True),
+        Choose("amount", "Sealed bid for", lambda m, run: m.amount, options=_bid_amounts, text=_bid_text, cargo=True,
+               asks=lambda run: "Sealed bid for" if run.tied_at is None else f"Tied at ${run.tied_at}: add more for"),
         Choose("loans", "Loans to take for the bid", lambda m, run: m.loans, options=_bid_loans,
                default=lambda run: _bid_loans(run)[0], asked=True,
                text=lambda run, k: f"{k or 'no'} loan{'s' if k > 1 else ''}"),
     ), lambda run: Bid(run.choices["amount"], run.choices["loans"])),
     ActionFlow("Accept or buy out", CardAction.OUTCOME, _is(AcceptBid, BuyOut), (
-        Choose("outcome", "Accept a bid, or buy the cargo", lambda m, run: m, text=_outcome_text, short=_outcome_word),
+        Choose("outcome", "Accept a bid, or buy the cargo", lambda m, run: m, text=_outcome_text, short=_outcome_word,
+               asks=_outcome_asks),
     ), lambda run: run.choices["outcome"]),
     ActionFlow("Reshelve", CardAction.RESHELVE, _is(Reshelve), (
         Auto("Your outbid containers come back", _take_in_hand),

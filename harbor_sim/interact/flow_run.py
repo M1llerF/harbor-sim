@@ -77,6 +77,7 @@ class Choose:
     effect: Optional[Callable[[FlowRun, Any], None]] = None    # shows the choice in the preview
     default: Optional[Callable[[FlowRun], Any]] = None         # what "Done" picks
     cargo: bool = False                                        # its label ends in the cargo that is bid on
+    asks: Optional[Callable[[FlowRun], str]] = None            # the label, where it depends on the position
     asked: bool = False                                        # asked even with one option: a last word before it counts
     when: Optional[Callable[[FlowRun], bool]] = None
 
@@ -414,7 +415,25 @@ class FlowRun:
     def describe_step(self) -> str:
         if self.complete:
             return "Done"
-        return f"{self.step.label} {count_text(self.bid_on)}" if self.bid_on else self.step.label
+        return f"{self.prompt} {count_text(self.bid_on)}" if self.bid_on else self.prompt
+
+    @property
+    def prompt(self) -> str:
+        """The step's label, or what it asks in this position."""
+        asks = getattr(self.step, "asks", None)
+        return asks(self) if asks is not None else self.step.label
+
+    @property
+    def tied_at(self) -> Optional[int]:
+        """In a runoff, the bid at which the player tied. It stays in, and what is bid now is added to it."""
+        delivery = self.view.state.delivery
+        tied = self.flow.action is CardAction.BID and delivery is not None and delivery.runoff
+        return delivery.bids[self.me] if tied else None
+
+    def amount_text(self, value: int) -> str:
+        """What setting this amount does, for its button."""
+        text = self.step.text(self, value)
+        return f"Set {text}" if self.tied_at is None else f"Add {text} (${self.tied_at + value} in all)"
 
     @property
     def bid_on(self) -> Counter:
