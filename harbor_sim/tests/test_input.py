@@ -8,6 +8,7 @@ from collections import Counter
 from harbor_sim.agents import RandomAgent
 from harbor_sim.components import COLORS
 from harbor_sim.decisions import ChooseAction
+from harbor_sim.engine import final_scores
 from harbor_sim.gui.aid import AID_HOTSPOTS, TURN_STEPS, availability, menu_label
 from harbor_sim.gui.geometry import Rect
 from harbor_sim.interact.flow_run import CardAction
@@ -231,6 +232,23 @@ def test_the_confirm_panel_opens_at_every_commit_point(window):
             assert app.confirm_panel is None
     assert reasons["you end your turn"] and reasons["your actions are used up: the turn ends"]
     assert not app.errors
+
+
+def test_the_totals_stay_hidden_until_the_last_turn_is_confirmed(window, monkeypatch):
+    app, asked = window, []
+    app.paused.set(True)
+    monkeypatch.setattr(GameSession, "scores", lambda self: asked.append(self.turn is None) or final_scores(self.state))
+    ending, stalling = game(4, first=0), game(4, first=0)
+    for color in (B, W):
+        ending.supply.containers[color] = 0
+    stalling.turn = 400
+    for state in (stalling, ending):                  # stopped at the longest game, and played to its end
+        seat_session(app, state, human=0)
+        assert app.end_turn() and app.session.pending_commit
+        app.show_scores()
+        assert not app.session.over and not asked
+    app.confirm_panel.footer["Confirm"].invoke()
+    assert app.session.over and asked and all(asked)
 
 
 def test_back_reopens_the_last_action_at_its_last_step(window):

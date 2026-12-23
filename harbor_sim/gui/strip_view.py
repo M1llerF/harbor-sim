@@ -61,11 +61,11 @@ def show(p: StripPainter, app, state: GameState, log_open: bool) -> None:
 def _middle(p: StripPainter, app, state: GameState) -> None:
     """The toolbar (and context), the flow bar, or what others are doing."""
     session = app.session
-    if state.game_over or session.over:
-        p.status(*game_over_lines(session))
-        return
-    if session.pending_commit:
+    if session.pending_commit:                    # (also when it ends the game: no totals before it is final)
         p.status("Is this right? Confirm your turn above.", colour="yellow")
+        return
+    if session.over:
+        p.status(*game_over_lines(session))
         return
     if app.watching:
         recap = app.recap

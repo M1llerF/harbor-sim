@@ -115,7 +115,7 @@ class GameSession:
 
     @property
     def stalled(self) -> bool:
-        return not self.state.game_over and self.state.turn > self.config.max_turns
+        return self.turn is None and not self.state.game_over and self.state.turn > self.config.max_turns
 
     @property
     def over(self) -> bool:
