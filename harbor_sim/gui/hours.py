@@ -37,7 +37,7 @@ class Hours:
         self.changed()
 
     def changed(self) -> None:
-        """The menu's choice, or a new game: always night comes at once."""
+        """The menu's choice, or a new game: always night comes as soon as nothing slides."""
         if self.app.hours.get() != "cycle":
             self._turn(at_once=True)
 
@@ -68,10 +68,14 @@ class Hours:
         look = self.wanted
         if look != self.daylight.look and self.app.skin.art and self.app.scene is not None:
             self.asked, self.turn = time.monotonic(), self.app.session.committed.turn
-            self.daylight.turn_to(look, self.app.ambience.relit, (lambda: True) if at_once else self._quiet)
+            self.daylight.turn_to(look, self.app.ambience.relit, self._still if at_once else self._quiet)
+
+    def _still(self) -> bool:
+        """Nothing slides and nothing is dragged: such pieces wear the old look's pictures, which the swap drops."""
+        return not self.app.animator.running and self.app.drag.drag is None
 
     def _quiet(self) -> bool:
         app, now = self.app, time.monotonic()
-        if app.animator.running or app.drag.drag is not None:
+        if not self._still():
             return False
         return now - self.touched > UNTOUCHED or now - self.asked > PATIENCE and app.session.committed.turn != self.turn
