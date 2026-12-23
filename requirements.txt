@@ -1,0 +1,3 @@
+# What the game needs, with Python 3.13 or newer.
+numpy>=2.3
+Pillow>=11.3

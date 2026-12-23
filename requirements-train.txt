@@ -1,0 +1,3 @@
+# Only for training the house bot's value network anew (harbor_sim/ai/train.py).
+-r requirements.txt
+torch>=2.9
