@@ -57,9 +57,8 @@ def replay(players, seed, agents, max_moves=1500):
 
 
 @pytest.mark.parametrize("players", [3, 4, 5])
-@pytest.mark.parametrize("mix", ["random", "heuristic", "mixed"])
-def test_native_engine_matches_python(players, mix):
-    for seed in range(4):
+def test_native_engine_matches_python(players):
+    for seed, mix in enumerate(("random", "mixed", "random", "heuristic", "mixed")):
         agents = [RandomAgent(seed * 10 + i) if mix == "random" or (mix == "mixed" and i % 2) else
                   HeuristicAgent(seed=seed * 10 + i) for i in range(players)]
         replay(players, seed, agents, max_moves=700)

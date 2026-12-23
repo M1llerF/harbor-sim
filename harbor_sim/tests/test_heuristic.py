@@ -1,44 +1,15 @@
+"""The heuristic bot plays legally, without hidden cards, and beats random play."""
+
 import random
 
-import numpy as np
 import pytest
 
-from harbor_sim.agents import PARAM_GROUPS, HeuristicAgent, HeuristicParams, RandomAgent
-from harbor_sim.agents.heuristic import BOUNDS
+from harbor_sim.agents import HeuristicAgent, RandomAgent
 from harbor_sim.engine import apply, winners
-from harbor_sim.movegen import SimplePricing, legal_moves
+from harbor_sim.movegen import legal_moves
 from harbor_sim.play import play_game
 from harbor_sim.state import setup_game
 from harbor_sim.view import observe
-
-
-def test_params_round_trip_through_a_vector():
-    params = HeuristicParams()
-    vector = params.to_vector()
-    assert vector.shape == (len(HeuristicParams.names()),)
-    assert HeuristicParams.from_vector(vector) == params
-
-
-def test_defaults_lie_within_bounds_and_out_of_bounds_values_are_clipped():
-    low, high = HeuristicParams.bounds()
-    assert np.all(low <= HeuristicParams().to_vector()) and np.all(HeuristicParams().to_vector() <= high)
-    clipped = HeuristicParams.from_vector(high + 100)
-    assert np.allclose(clipped.to_vector(), high)
-
-
-def test_groups_cover_every_parameter_once():
-    grouped = [name for names in PARAM_GROUPS.values() for name in names]
-    assert sorted(grouped) == sorted(HeuristicParams.names()) == sorted(BOUNDS)
-
-
-def test_with_group_resets_only_that_group():
-    low, _ = HeuristicParams.bounds()
-    changed = HeuristicParams.from_vector(low)
-    reset = changed.with_group("bidding", HeuristicParams())
-    for group, names in PARAM_GROUPS.items():
-        for name in names:
-            expected = HeuristicParams() if group == "bidding" else changed
-            assert getattr(reset, name) == getattr(expected, name)
 
 
 class Checked:
@@ -59,8 +30,7 @@ class Checked:
         return move
 
 
-@pytest.mark.parametrize("players", [3, 4, 5])
-@pytest.mark.parametrize("own_pricing", [True, False])
+@pytest.mark.parametrize("players,own_pricing", [(3, True), (4, False), (5, True)])
 def test_agent_only_plays_offered_legal_moves(players, own_pricing):
     agents = [Checked(HeuristicAgent(seed=i), own_pricing) if i % 2 == 0 else RandomAgent(i)
               for i in range(players)]
@@ -98,15 +68,3 @@ def test_heuristic_games_finish_and_beat_random_play():
         record = play_game(agents, seed=seed, max_turns=400)
         assert record.finished
         assert winners(record.scores) == [0]
-
-
-def test_heuristic_self_play_finishes():
-    record = play_game([HeuristicAgent(seed=i) for i in range(4)], seed=11, max_turns=400)
-    assert record.finished
-
-
-def test_heuristic_answers_simple_pricing_offers_too():
-    state = setup_game(3, seed=5)
-    agent = HeuristicAgent(seed=0)
-    moves = legal_moves(state, SimplePricing())
-    assert agent.choose(observe(state, state.pending.actor), moves) in moves

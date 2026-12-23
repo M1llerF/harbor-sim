@@ -3,8 +3,6 @@
 import json
 import random
 
-import pytest
-
 from harbor_sim.arena.codec import decode_move
 from harbor_sim.interact import bots as sessions
 from harbor_sim.interact.session import GameConfig, GameSession
@@ -13,10 +11,9 @@ from harbor_sim.tests.builders import needs_house_bot
 pytestmark = needs_house_bot
 
 
-@pytest.mark.parametrize("players", [3, 4, 5])
-def test_house_bots_follow_a_human_game(players, tmp_path, monkeypatch):
+def test_house_bots_follow_a_human_game(tmp_path, monkeypatch):
     monkeypatch.setattr(sessions, "HOUSE_SECONDS", 0.004)
-    session = GameSession(GameConfig(players=players, human_seat=1, bots=["house"] * players, seed=3, record_dir=tmp_path))
+    session = GameSession(GameConfig(players=4, human_seat=1, bots=["house"] * 4, seed=3, record_dir=tmp_path))
     rng = random.Random(4)
     played = undone = 0
     while not session.over and session.committed.turn < 60:

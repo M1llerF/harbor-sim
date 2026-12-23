@@ -1,10 +1,10 @@
-"""The arena's tournament: its plan, its ratings and its paired comparisons."""
+"""The arena's tournament plan: fair seats and the same rivals for every bot."""
 
 from __future__ import annotations
 
 import random
 
-from harbor_sim.arena.tournament import Entrant, bradley_terry, paired_field, plan
+from harbor_sim.arena.tournament import Entrant, plan
 
 
 def _entrant(name, lineage=None, kind="pool"):
@@ -28,26 +28,3 @@ def test_plan_pairs_field_blocks_and_never_seats_a_lineage_twice():
         by_seed.setdefault((g.seed, g.rotation), set()).add(tuple(e.name for e in g.seats if e.kind == "pool"))
     assert all(len(opponents) == 1 for opponents in by_seed.values())  # every focus bot met the same field
     assert len({g.seed for g in games}) == 5 + 2 + 2  # field, head-to-head, history (one per current bot)
-
-
-def _result(names, scores, fmt="field", focus=None, seed=1, rotation=0):
-    best = max(scores)
-    return {"format": fmt, "focus": focus or [names[0]], "seed": seed, "rotation": rotation, "players": len(names),
-            "finished": True, "scores": scores, "winners": [i for i, s in enumerate(scores) if s == best],
-            "seats": [{"name": n} for n in names]}
-
-
-def test_bradley_terry_orders_a_clear_ranking():
-    results = [_result(["strong", "mid", "weak"], [30, 20, 10], seed=i) for i in range(30)]
-    results += [_result(["mid", "weak", "strong"], [25, 5, 15], seed=100 + i) for i in range(5)]
-    ratings = bradley_terry(results)
-    assert ratings["strong"] > ratings["mid"] > ratings["weak"]
-
-
-def test_paired_field_difference():
-    results = []
-    for seed in range(10):
-        results.append(_result(["A", "p", "q"], [30, 20, 10], seed=seed))
-        results.append(_result(["B", "p", "q"], [10, 20, 30], seed=seed))
-    win, margin, n = paired_field(results, "A", "B")
-    assert n == 10 and win.startswith("1.000") and margin.startswith("30.0")

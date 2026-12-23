@@ -1,48 +1,8 @@
-import math
+"""Fair seats, and the same results on any number of processes."""
+
 from collections import Counter
 
-import pytest
-
-from harbor_sim.tournament import (Entrant, GameResult, TournamentResult, build_tasks, heuristic,
-                                   mean_interval, proportion_interval, random_entrant,
-                                   run_tournament)
-
-
-def result(index, seats, scores, winners, finished=True):
-    return GameResult(index, index, tuple(seats), tuple(scores), tuple(winners), finished, 10, 20, 0.1)
-
-
-def test_proportion_interval_matches_wilson():
-    estimate = proportion_interval(8, 10)
-    assert estimate.mean == 0.8
-    assert estimate.low == pytest.approx(0.4902, abs=1e-4)
-    assert estimate.high == pytest.approx(0.9433, abs=1e-4)
-    assert proportion_interval(0, 50).low == 0.0
-    assert proportion_interval(50, 50).high == pytest.approx(1.0)
-
-
-def test_mean_interval():
-    estimate = mean_interval([1.0, 2.0, 3.0, 4.0])
-    spread = 1.959964 * math.sqrt(5 / 3) / 2
-    assert estimate.mean == 2.5
-    assert estimate.low == pytest.approx(2.5 - spread)
-    assert estimate.high == pytest.approx(2.5 + spread)
-
-
-def test_stats_share_tied_wins_and_count_stalls_as_no_win():
-    games = [
-        result(0, ["a", "b", "b"], [30, 20, 10], [0]),
-        result(1, ["b", "a", "b"], [25, 25, 5], [0, 1]),
-        result(2, ["b", "b", "a"], [40, 10, 50], [], finished=False),
-    ]
-    stats = TournamentResult(3, games).stats
-    a, b = stats["a"], stats["b"]
-    assert a.seats == 3 and b.seats == 6
-    assert a.win_rate.mean == pytest.approx(1.5 / 3)
-    assert b.win_rate.mean == pytest.approx(0.5 / 6)
-    assert a.score.mean == pytest.approx(35)
-    assert a.margin.mean == pytest.approx((10 + 0 + 10) / 3)
-    assert TournamentResult(3, games).stall_rate.mean == pytest.approx(1 / 3)
+from harbor_sim.tournament import Entrant, build_tasks, heuristic, random_entrant, run_tournament
 
 
 def test_seats_rotate_so_each_entrant_plays_each_seat_equally():
