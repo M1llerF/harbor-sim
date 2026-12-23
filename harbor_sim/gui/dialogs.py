@@ -3,15 +3,16 @@ final scores, the rules, the keyboard shortcuts, and a plain question or message
 
 from __future__ import annotations
 
+import random
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Iterable, Mapping, Optional
 
 from .. import components as C
 from ..interact import describe
 from ..interact.bots import BOT_KINDS, house_bot_problem
 from ..interact.recap import Goods, Recap
 from ..interact.session import GameConfig, GameSession
-from .panels import Button, Entry, Panel, Pick, Row, Table, Told, Words
+from .panels import Button, Entry, Panel, Pick, Row, Table, Told, Two, Words
 
 LENGTHS = tuple(C.CONTAINERS_PER_COLOR)
 RULES = Path(__file__).resolve().parents[1] / "HOW_TO_PLAY.md"
@@ -39,10 +40,19 @@ SHORTCUTS = (
 )
 
 
-class Setup:
-    """A new game's settings: each choice, and the `GameConfig` they make."""
+def deal_companies(rng: random.Random, kept: Mapping[int, C.PlayerColor] = {}) -> list[C.PlayerColor]:
+    """A company for each of five seats, at random except the kept ones. Only looks: `rng` is never the game's."""
+    free = [colour for colour in C.PLAYER_COLORS if colour not in kept.values()]
+    rng.shuffle(free)
+    return [kept[seat] if seat in kept else free.pop() for seat in range(len(C.PLAYER_COLORS))]
 
-    def __init__(self, evolved_available: bool, evolved_note: str, previous: Optional[GameConfig] = None):
+
+class Setup:
+    """A new game's settings: each choice, and the `GameConfig` they make. `kept`: the companies chosen by
+    hand for the game before, by seat; the other bots get new ones."""
+
+    def __init__(self, evolved_available: bool, evolved_note: str, previous: Optional[GameConfig] = None,
+                 kept: Mapping[int, C.PlayerColor] = {}):
         self.house_problem = house_bot_problem()
         self.evolved_problem = "" if evolved_available else evolved_note
         self.kinds = [kind for kind in BOT_KINDS if (kind != "evolved" or evolved_available)
@@ -50,21 +60,31 @@ class Setup:
         previous = previous or GameConfig()
         self.players, self.length, self.human = previous.players, previous.length, previous.human_seat
         mine = previous.human_seat
-        self.colour = previous.colors[mine] if previous.colors and mine is not None else C.PLAYER_COLORS[0]
+        self.kept = dict(kept)
+        if mine is not None:
+            self.kept[mine] = previous.colors[mine] if previous.colors else C.PLAYER_COLORS[0]
+        self.companies = deal_companies(random.Random(), self.kept)
         self.seed = ""
         self.bots: dict[int, str] = {seat: kind for seat, kind in enumerate(previous.bots) if kind in self.kinds}
 
-    def colours(self, human: Optional[int]) -> tuple:
-        """Each seat's colour: yours as chosen, the others the remaining colours in order."""
-        if human is None:
-            return C.PLAYER_COLORS[:self.players]
-        others = iter(c for c in C.PLAYER_COLORS if c is not self.colour)
-        return tuple(self.colour if seat == human else next(others) for seat in range(self.players))
+    def set_company(self, seat: int, colour: C.PlayerColor) -> None:
+        """A company chosen by hand; the seat that had it gets this one's."""
+        other = self.companies.index(colour)
+        if other != seat:
+            self.kept.pop(other, None)
+        self.companies[other], self.companies[seat] = self.companies[seat], colour
+        self.kept[seat] = colour
+
+    def set_human(self, seat: Optional[int]) -> None:
+        """You take your company along to another seat."""
+        if None not in (seat, self.human):
+            self.set_company(seat, self.companies[self.human])
+        self.human = seat
 
     def set_players(self, count: int) -> None:
         self.players = count
         if self.human is not None:
-            self.human = min(self.human, count - 1)
+            self.set_human(min(self.human, count - 1))
 
     def bot(self, seat: int) -> str:
         usual = TABLE[(seat - (self.human or 0)) % self.players]
@@ -73,26 +93,33 @@ class Setup:
     def config(self) -> GameConfig:
         return GameConfig(players=self.players, length=self.length, human_seat=self.human,
                           bots=[self.bot(seat) for seat in range(self.players)],
-                          seed=int(self.seed) if self.seed else None, colors=self.colours(self.human))
+                          seed=int(self.seed) if self.seed else None, colors=tuple(self.companies[:self.players]))
 
     def rows(self) -> list[Row]:
         def put(name: str) -> Callable:
             return lambda value: setattr(self, name, value)
-        w, names = 78, [colour.value.title() for colour in self.colours(self.human)]
+        def companies(seat: int, label: str, among: Iterable) -> Pick:
+            return Pick(label, [(c, c.value.title()) for c in among], self.companies[seat],
+                        lambda colour: self.set_company(seat, colour), w)
+        w = 78
+        mine = None if self.human is None else self.companies[self.human]
         rows: list[Row] = [
             Pick("Players", [(n, str(n)) for n in (3, 4, 5)], self.players, self.set_players, w),
             Pick("Game length", [(length, length.title()) for length in LENGTHS], self.length, put("length"), w),
             Pick("Your seat", [*((k, f"Seat {k + 1}") for k in range(self.players)), (None, "None: watch the bots")],
-                 self.human, put("human"), w),
-            Pick("Your colour", [(c, c.value.title()) for c in C.PLAYER_COLORS], self.colour, put("colour"), w),
+                 self.human, self.set_human, w),
+            *([] if mine is None else [companies(self.human, "Your colour", C.PLAYER_COLORS)]),
             Entry("Seed", self.seed, put("seed"), "random", w),
             Words("Who plays. The first player is drawn at random.", "yellow", gap=4), Words("", gap=-6)]
-        for seat, name in enumerate(names):
+        for seat in range(self.players):
+            label = f"Seat {seat + 1}"
             if seat == self.human:
-                rows.append(Pick(f"{name}, seat {seat + 1}", [(None, "You")], None, lambda _: None, w))
+                rows.append(Two(Pick(label, [(mine, mine.value.title())], mine, lambda _: None, w),
+                                Pick("", [(None, "You")], None, lambda _: None)))
             else:
-                rows.append(Pick(f"{name}, seat {seat + 1}", [(kind, BOT_KINDS[kind]) for kind in self.kinds], self.bot(seat),
-                                 lambda kind, seat=seat: self.bots.__setitem__(seat, kind), w))
+                rows.append(Two(companies(seat, label, [c for c in C.PLAYER_COLORS if c is not mine]),
+                                Pick("", [(kind, BOT_KINDS[kind]) for kind in self.kinds], self.bot(seat),
+                                     lambda kind, seat=seat: self.bots.__setitem__(seat, kind))))
         for bot, problem in (("House", self.house_problem), ("Evolved", self.evolved_problem)):
             if problem:
                 rows.append(Words(f"{bot} bot: not available ({problem})", "grey2", gap=3))

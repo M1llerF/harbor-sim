@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import random
 import tkinter as tk
 from typing import Optional, Sequence
 
 from ..interact.bots import BOT_KINDS
 from ..interact.session import GameConfig
 from .app import HarborApp
+from .dialogs import deal_companies
 from .hours import CHOICES
 from .scenes import SCENES, seating
 from .skins import DEFAULT_SKIN, SKINS
@@ -51,8 +53,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     app.ambience.only = args.scene
     app.hours.set(args.time)
     if args.demo:
+        rng = random.Random(None if args.seed is None else f"companies {args.seed}")     # a seeded demo looks the same again
         config = GameConfig(players=args.players, human_seat=None, bots=[args.bot] * args.players, seed=args.seed,
-                            colors=seating(args.scene, args.players))
+                            colors=seating(args.scene, args.players) or tuple(deal_companies(rng)[:args.players]))
         root.after(50, lambda: app.start(config))
     else:
         root.after(50, app.new_game)

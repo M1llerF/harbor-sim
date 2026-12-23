@@ -78,6 +78,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.errors: list[str] = []
         self.session: Optional[GameSession] = None
         self.config: Optional[GameConfig] = None
+        self.kept_companies: dict = {}            # by seat, those chosen by hand for the last game
         self.scene = None                                   # a TableScene or an ArtScene
         self.chrome = None                                  # a LegacyChrome or a StripChrome
         self.chromes: dict[str, object] = {}
@@ -234,9 +235,10 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         def begin(config: GameConfig) -> None:
             if config.human_seat is not None and "house" in config.bots:
                 config.record_dir = GAMES_DIR
+            self.kept_companies = setup.kept
             self.start(config)
         first = self.session is None
-        setup = Setup(self.evolved is not None, self.evolved_note, self.config)
+        setup = Setup(self.evolved is not None, self.evolved_note, self.config, self.kept_companies)
         self.panels.open(setup.panel(begin, self.quit if first else lambda: None, leaving=first))
 
     def start(self, config: GameConfig) -> None:

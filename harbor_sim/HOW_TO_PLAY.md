@@ -13,7 +13,7 @@ python -m harbor_sim.gui --demo --bot house   # watch the house bot play itself
 The New game panel comes first. Change a line with its arrows (Up, Down, Left and Right on the keyboard) and press Enter to start. You pick:
 - 3 to 5 players and the game length (short, standard or extended: more containers per colour means a longer game);
 - your seat, or "None" to watch the bots;
-- your colour, any of the five companies (the bots take the other colours in order);
+- your colour, any of the five companies (each new game deals the bots companies at random from the others, and you can change any of them: a company chosen by hand stays for the next game);
 - a bot for every other seat:
   - **House bot (strongest)**, the default: it searches ahead and thinks for about half a second per decision. It is only offered where its engine can be compiled (it needs `g++`) or already has been. Your games against it are recorded in `harbor_sim/runs/ai/human_games/`, with what the bot was thinking, so its play can be reviewed.
   - **Heuristic**: the hand-tuned rule-based bot.

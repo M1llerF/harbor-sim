@@ -369,13 +369,18 @@ def test_auction_token_drags_from_its_rest_onto_a_bank_lot(window):
     assert not app.errors and not app.renderer.images.missing
 
 
-def test_the_setup_dialog_lets_you_pick_your_colour(window):
+def test_the_setup_dialog_lets_you_pick_your_colour_and_deals_the_others(window):
     from harbor_sim.components import PlayerColor as P
+    from harbor_sim.gui.dialogs import Setup
     window.new_game()
     panel = window.panels.top
     for key in (*["Tab"] * 4, "Right", "Right", "Tab", *["Right"] * 4, "Return"):     # seat 3, black, Start
         panel.key(key)
     config = window.config
-    assert config.human_seat == 2 and config.colors == (P.ORANGE, P.PURPLE, P.BLACK, P.TEAL)
+    assert config.human_seat == 2 and config.colors[2] is P.BLACK and len(set(config.colors)) == 4
     window._cancel_tick()
     assert window.session.state.players[2].color is P.BLACK and not window.errors
+    setup = Setup(False, "", config)
+    setup.set_company(0, P.PINK)                                     # by hand: it stays, the others are dealt again
+    deals = {Setup(False, "", setup.config(), setup.kept).config().colors for _ in range(40)}
+    assert len(deals) > 1 and all(deal[0] is P.PINK and deal[2] is P.BLACK and len(set(deal)) == 4 for deal in deals)

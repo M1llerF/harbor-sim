@@ -46,6 +46,10 @@ class Row:
     def type(self, name: str) -> bool:
         return False
 
+    def stop(self, k: int) -> "Row":
+        """What has the keyboard at the row's stop k."""
+        return self
+
 
 @dataclass
 class Words(Row):
@@ -152,11 +156,14 @@ class Pick(Row):
     def stops(self) -> int:
         return int(len(self.options) > 1)
 
+    def _label(self) -> int:
+        return max(self.label_w, lettering.width(self.label) + 10) if self.label else 0
+
     def _box(self) -> int:
         return max(self.box_w, max(lettering.width(words) for _, words in self.options) + 10)
 
     def width(self) -> int:
-        return max(self.label_w, lettering.width(self.label) + 10) + self._box() + 32
+        return self._label() + self._box() + 32
 
     def height(self, width: int) -> int:
         return BUTTON_H + 5
@@ -164,7 +171,7 @@ class Pick(Row):
     def paint(self, sheet, x, y, width, focus, first) -> None:
         lit = focus is not None
         sheet.words(self.label, x, y + 4, "white" if lit else "grey1")
-        x += max(self.label_w, lettering.width(self.label) + 10)
+        x += self._label()
         words = next((words for value, words in self.options if value == self.value), "")
         w = self._box()
         for at, sign, delta in ((x, "<", -1), (x + 18 + w, ">", 1)) if self.stops else ():
@@ -183,6 +190,32 @@ class Pick(Row):
         self.value = values[(k + delta) % len(values)]
         self.change(self.value)
         return True
+
+
+@dataclass
+class Two(Row):
+    """Two settings side by side."""
+    left: Pick
+    right: Pick
+    GAP = 7
+
+    @property
+    def stops(self) -> int:
+        return self.left.stops + self.right.stops
+
+    def stop(self, k: int) -> Row:
+        return self.left if k < self.left.stops else self.right
+
+    def width(self) -> int:
+        return self.left.width() + self.GAP + self.right.width()
+
+    def height(self, width: int) -> int:
+        return self.left.height(width)
+
+    def paint(self, sheet, x, y, width, focus, first) -> None:
+        for k, pick in enumerate((self.left, self.right)):
+            here = focus is not None and self.stop(focus) is pick
+            pick.paint(sheet, x + k * (self.left.width() + self.GAP), y, width, 0 if here else None, first + k * self.left.stops)
 
 
 @dataclass
@@ -292,9 +325,10 @@ class Panel:
     # --- contents ------------------------------------------------------------------------------------
     def build(self) -> None:
         self.shown = list(self.rows() if callable(self.rows) else self.rows)
-        picks = [row for row in self.shown if isinstance(row, Pick)]
-        for row in picks:
-            row.box_w = max(p._box() for p in picks)
+        pairs = [row for row in self.shown if isinstance(row, Two)]
+        for picks in ([row for row in self.shown if isinstance(row, Pick)], [p.left for p in pairs], [p.right for p in pairs]):
+            for row in picks:
+                row.box_w = max(p._box() for p in picks)
         self.footer = {b.label: b for b in (self.buttons() if callable(self.buttons) else self.buttons)}
         stops = self.stops
         if self.focus is None and stops:
@@ -314,7 +348,7 @@ class Panel:
             return None
         for row in self.shown:
             if k < row.stops:
-                return row
+                return row.stop(k)
             k -= row.stops
         return list(self.footer.values())[k]
 
