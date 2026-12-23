@@ -1,4 +1,4 @@
-"""The guided actions as data: each action on the player-aid card, and each answer to another
+"""The guided actions as data: each action of a turn, and each answer to another player's
 decision, is one row of FLOWS, a list of steps (flow_run.py) and how to build its Move."""
 
 from __future__ import annotations

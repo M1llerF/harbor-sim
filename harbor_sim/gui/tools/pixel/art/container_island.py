@@ -361,7 +361,7 @@ def pad_stack(cv, k, colour, count):
 
 
 def scenery(cv, land, grass, paved, quay):
-    """The billboard, the lighthouse and its rocks, trees, bushes and the photo's quirks."""
+    """The billboard, the lighthouse and its rocks, trees, bushes and the small jokes of QUIRKS."""
     xx, yy = cv.xx, cv.yy
     # billboard on the west lawn, facing the strait
     bx, by, bw, bh = BILLBOARD
@@ -395,7 +395,7 @@ def scenery(cv, land, grass, paved, quay):
     cv.pool(202, 40, 13, 8)
     cv.blit(198, 28, LIGHTHOUSE, LIGHTHOUSE_C, shadow=((1, 1), (2, 1), (3, 1)))
     cv.tag[29, 201:203] = looks.LAMP
-    # trees, bushes and the photo's quirks, on free grass only
+    # trees and bushes, on free grass only
     free = grass & ~dilate(paved, 2) & ~dilate(quay, 2)
     free &= ~((xx >= bx - 2) & (xx < bx + bw + 4) & (yy < by + bh + 10)) & ~((xx > 190) & (yy < 46))
     for x, y, rows, _ in QUIRKS:                              # nothing grows on them

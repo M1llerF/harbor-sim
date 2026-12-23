@@ -37,7 +37,7 @@ COUNTED = (Piece.SHIP, Piece.FACTORY, Piece.WAREHOUSE)  # pieces whose place on 
 
 
 class CardAction(str, Enum):
-    """The panels of the player-aid card, plus the answers to other players' decisions."""
+    """The actions of a turn, plus the answers to other players' decisions."""
     BUILD = "Build"
     PRODUCE = "Produce"
     FACTORY_PURCHASE = "Factory Purchase"

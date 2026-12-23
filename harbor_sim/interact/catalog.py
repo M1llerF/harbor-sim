@@ -1,4 +1,4 @@
-"""What the player can do now: the single source behind the card, board clicks and drags.
+"""What the player can do now: the single source behind the buttons, board clicks, keys and drags.
 
 `ActionCatalog(view, decision, turn)` is built from `legal_moves` and the flows table:
 - `by_action()`: every card action, available or with the reason it is not,
@@ -6,8 +6,8 @@
 - `at_zone(zone)`: the entries that involve a board place, with the choice it implies filled
   in (the factory track gives one entry per colour you can build),
 - `for_drag(piece, src)`: the entries a drag of that piece could start or advance,
-- `choices(entry)`: an entry split by its flow's first choice (the card's "Build A: a factory"
-  lists one entry per colour),
+- `choices(entry)`: an entry split by its flow's first choice (Build gives one entry per
+  factory colour and one for a warehouse),
 - `flow_zones()`: the board places the running flow's current step involves, to highlight.
 An entry starts a FlowRun (`run(entry)`), or is a free move played at once."""
 

@@ -46,7 +46,7 @@ These apply to all graphics. The drawing stays independent of the engine and the
 - **Calm movement.** Small scenes are occasional, and never several at once.
 - **Supported displays:** 720p, 1080p, 1440p and 4K.
 
-Games with five players still use the older table made of photos (`gui/photo_*.py`, `gui/legacy.py`). It has pixel text and highlights, but no pixel boards yet.
+The window seats 3 or 4 players (`SEATS` in `gui/art_layout.py`). The engine, the bots and the arena also play with five, but the pixel table has no place for a fifth board yet.
 
 ### Looks
 The table has four looks: day, dusk, night and dawn. Each is a fixed table in `gui/tools/pixel/art/looks.py` with one tone for every master colour, so art is drawn once, in day colours. Never paint a night colour by hand.

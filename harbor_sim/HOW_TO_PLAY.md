@@ -6,7 +6,7 @@ From the folder that contains `harbor_sim/`:
 ```
 python -m harbor_sim.gui                  # choose the players, then play
 python -m harbor_sim.gui --demo           # watch 4 heuristic bots play a whole game
-python -m harbor_sim.gui --demo --players 5 --seed 3 --auto-close
+python -m harbor_sim.gui --demo --players 3 --seed 3 --auto-close
 python -m harbor_sim.gui --demo --bot house   # watch the house bot play itself
 python -m harbor_sim.gui --time night         # always night: cycle (as usual), day or night
 python -m harbor_sim.gui --demo --scene robot # one small scene of the harbor again and again
@@ -15,7 +15,7 @@ python -m harbor_sim.gui --demo --scene robot # one small scene of the harbor ag
 `--time` sets the time of day, which the menu can change later. `--scene` takes the name of a scene, in quotes if it has a space ("fish thief", "zapped gull"). A demo then deals the companies that the scene needs. `--help` lists the names and the other options.
 
 The New game panel comes first. Change a line with its arrows (Up, Down, Left and Right on the keyboard) and press Enter to start. You pick:
-- 3 to 5 players and the game length (short, standard or extended: more containers per colour means a longer game),
+- 3 or 4 players and the game length (short, standard or extended: more containers per colour means a longer game),
 - your seat, or "None" to watch the bots,
 - your colour, any of the five companies (each new game deals the bots companies at random from the others, and you can change any of them: a company chosen by hand stays for the next game),
 - a bot for every other seat. As usual one of them is the house bot and the others are Heuristic or Evolved, for several house bots at one table can stall a game:
@@ -28,7 +28,7 @@ The New game panel comes first. Change a line with its arrows (Up, Down, Left an
 Who goes first is drawn at random. New to the game? **Rules** (or **F1**) explains it in nine short pages.
 
 ## The window
-The table is pixel art on a 640 x 360 grid, shown full screen at a whole-number scale, so every pixel is a square: 3x on a 1080p screen, 2x at 720p, 4x at 1440p and 6x at 4K. **F11** turns full screen off and on. The first game at a new seating takes a few seconds to prepare the table. Later games start at once. Five-player games use the photo table (see "The photo table" below). `--skin photo` asks for the photo table at any player count.
+The table is pixel art on a 640 x 360 grid, shown full screen at a whole-number scale, so every pixel is a square: 3x on a 1080p screen, 2x at 720p, 4x at 1440p and 6x at 4K. **F11** turns full screen off and on. The first game at a new seating takes a few seconds to prepare the table. Later games start at once.
 
 **The table** is a strait between four company boards. The Off-Shore Bank sits in the middle of the top row and Container Island in the middle of the bottom row. Ships sail and anchor in the strait.
 - **Your board** is the one at the bottom left. The opponents follow clockwise in turn order: top left, top right, then bottom right. At 3 players the bottom right is open sea. The top boards are mirrored, so every quay faces the strait. Each board has:
@@ -90,16 +90,9 @@ The table is pixel art on a 640 x 360 grid, shown full screen at a whole-number 
 
 When something is refused, a note above the strip says why, for example "Your harbor store is full (3 of 3)". It goes away after a few seconds.
 
-### The photo table
-The photo table is drawn from photos of the real components. It is used for 5 players, or with `--skin photo`.
-- Your board is at the bottom. The opponents sit around the table, each board turned to face the islands.
-- The player-aid card under your board starts actions: click a panel. A dimmed panel says why on hover. Your scoring card is to its left.
-- **Your move**, right of your board, shows the running action's step with its buttons, Undo and End turn, the reason for a refusal in orange, and the keys that work now.
-- The latest lines of the **game log** are at the bottom left, with buttons for Pause, the whole log and the menu.
-
 ## Making moves
 ### Guided actions
-Every action follows its steps, as on the player-aid card. The automatic parts happen by themselves: Produce pays the $1 wage and makes the containers. A purchase pays the seller for each container as you take it. You make only the real choices: what to build, where to sail, which seller, which lot, prices, how much to bid. You can never drop a container just anywhere: while you hold a piece, only the places that the current step allows light up.
+Every action follows its steps. The automatic parts happen by themselves: Produce pays the $1 wage and makes the containers. A purchase pays the seller for each container as you take it. You make only the real choices: what to build, where to sail, which seller, which lot, prices, how much to bid. You can never drop a container just anywhere: while you hold a piece, only the places that the current step allows light up.
 
 While an action runs, the places it can use now have a yellow line along their foot and a yellow sign (the price, the amount or the numeral), and the flow bar shows its current step. **Done** finishes a step that places containers: anything still in a tray gets a price from the game, and the confirm panel names it. New goods from Produce need a price, **Done** or **Cancel** before you can end the turn or start anything else. **Back** takes back your last choice or placement within the action. **Cancel** drops the action.
 
@@ -117,7 +110,6 @@ The strip, the board, drags and the keyboard (next section) all do the same thin
    - The other buttons start their action, and the flow bar asks for its choices: SAIL where to, BUY-F whom to buy from.
    - **Free actions**: LOAN takes a $10 loan and REPAY repays one. When both are possible they share one chip, with a menu. LOAD loads from your holding area when your ship is at the Bank.
    - **END TURN** ends your turn.
-   - On the photo table, the player-aid card's panels do the same.
 2. **Click the board.** Click a place on the table for a small menu of what you can do there. If there is only one thing, it starts at once. Examples:
    - your factory track: build each factory colour you can, with its cost. Your warehouse track: build a warehouse,
    - an opponent's factory lots: buy from that player,
@@ -147,7 +139,7 @@ Select several containers, then move them all with one gesture. The selected one
 - A group move is one step: **Back** or Backspace takes it all back. If any container of the group can't go (no room, not enough cash), none of them moves, and a note says why.
 
 ## The keyboard
-You can play a whole game without the mouse. The keys follow the action that is running. **?** lists them. On the photo table, the bottom of the **Your move** panel lists the ones that work now.
+You can play a whole game without the mouse. The keys follow the action that is running. **?** lists them.
 
 | Key | What it does |
 |---|---|
@@ -224,7 +216,7 @@ The Bank's container lots start with 2, 1 and 0 containers, and its cash lots ho
   - open an auction on a container lot (bid cash) or on a cash lot (bid containers from your stores, which are reserved),
   - or outbid the current leader with a bigger bid. The outbid player gets their bid back, and containers are reshelved.
 
-  There is 1 auction token at 3 or 4 players and 2 at 5, and only one auction can run on each lot type. The leader wins at the start of their next turn:
+  There is 1 auction token, so only one auction can run at a time. The leader wins at the start of their next turn:
   - a container lot sends its containers to the winner's Bank holding area, and the cash bid goes into the Bank's cash lots,
   - a cash lot pays its cash to the winner, who places the bid containers onto the Bank's container lots.
 
