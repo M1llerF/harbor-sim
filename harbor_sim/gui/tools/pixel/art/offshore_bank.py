@@ -35,7 +35,7 @@ QUAY = (4, 122, 210, 129)                     # apron x0, y0, x1, y1 (edge row 1
 SHIP_X, SHIP_Y = (24, 70, 116, 162), 131      # the berths, in line with every board's
 BOLLARDS = [sx - 3 for sx in SHIP_X] + [SHIP_X[-1] + 44]
 HQ_X = (6, 106)
-DEPOT = (8, 54, 104, 121)                     # concrete yard x0, y0, x1, y1
+DEPOT = (8, 54, 104, 122)                     # concrete yard x0, y0, x1, y1
 BAY_W, BAY_H = 37, 17
 BAY_POS = [(14 + c * 46, 58 + r * 21) for r in range(3) for c in range(2)]   # 5 bays and the crane's place
 BAY_ORDER = ("orange", "purple", "teal", "pink", "black")
@@ -134,9 +134,10 @@ def ground(cv):
     con = slabs(W, H, "grey2", "grey3", "grey1", 24, 16, 5, 0.15)
     yard = yard_r & erode(land, 1)
     cv.a[yard] = con[yard]
-    lime = slabs(W, H, "sand_lt", "sand", "white", 12, 8, 9, 0.12)
+    lime = slabs(W, H, "sand_lt", "sand", "white", 12, 8, 9, 0.0)
     cx = (HQ_X[0] + HQ_X[1]) // 2
-    plaza = (ex_r | rect(cv, cx - 20, 44, cx + 21, 52)) & erode(land, 2)
+    walk = rect(cv, cx - 20, 44, EXCHANGE[0] + 1, 54)            # from the bank's door to the exchange and the quay
+    plaza = (ex_r | walk) & erode(land, 2)
     cv.a[plaza] = lime[plaza]
     cv.paint(plaza & ~erode(plaza, 1), "sand")
     return land
@@ -164,14 +165,23 @@ def quay(cv):
 
 
 def crane(cv, x0, y0):
-    """A yellow gantry over the depot's spare bay, lifting a container off the yard."""
+    """A yellow gantry on rails between the quay and the spare bay, where it sets cargo down. Its hook is
+    empty: every container drawn on the table is one somebody owns or can buy."""
+    y0 += 3
+    for lx in (x0, x0 + BAY_W - 2):                        # rails from the yard across the apron
+        cv.paint(rect(cv, lx, y0 + 4, lx + 2, QUAY[3] - 2), "grey3")
+        cv.paint(rect(cv, lx, y0 + 4, lx + 1, QUAY[3] - 2), "steel_dk")
+        cv.paint(rect(cv, lx - 1, QUAY[3] - 2, lx + 3, QUAY[3] - 1), "ink")
+    for k in range(0, BAY_W - 4, 4):                       # where it sets the cargo down
+        for y in (y0 + 7, y0 + BAY_H - 2):
+            cv.paint(rect(cv, x0 + 3 + k, y, x0 + 5 + k, y + 1), "yellow")
     for lx in (x0, x0 + BAY_W - 2):
-        raised(cv, lx, y0 - 4, lx + 2, y0 - 3, y0 + BAY_H, "yellow", "yellow_dk")
+        raised(cv, lx, y0 - 4, lx + 2, y0 - 3, y0 + BAY_H - 1, "yellow", "yellow_dk")
     raised(cv, x0 - 1, y0 - 6, x0 + BAY_W + 1, y0 - 4, y0 - 2, "yellow", "yellow_dk")
-    cv.paint(rect(cv, x0 + 14, y0 - 2, x0 + 15, y0 + 3) | rect(cv, x0 + 21, y0 - 2, x0 + 22, y0 + 3), "ink")
-    cv.blit(x0 + 13, y0 + 3, ci.CONTAINER, ci.container("blue"), shadow=((2, 3),))
-    for k in range(0, BAY_W - 4, 4):                       # the yard markings it straddles
-        cv.paint(rect(cv, x0 + 2 + k, y0 + BAY_H - 2, x0 + 4 + k, y0 + BAY_H - 1), "yellow")
+    raised(cv, x0 + 13, y0 - 6, x0 + 23, y0 - 3, y0 - 1, "steel", "steel_dk")          # the trolley and its spreader
+    cv.paint(rect(cv, x0 + 14, y0, x0 + 15, y0 + 3) | rect(cv, x0 + 21, y0, x0 + 22, y0 + 3), "ink")
+    cv.paint(rect(cv, x0 + 13, y0 + 3, x0 + 23, y0 + 4), "ink")
+
 
 def hedge(cv, x0, x1, y0, y1):
     h = rect(cv, x0, y0, x1, y1)
@@ -312,7 +322,8 @@ def headquarters(cv):
     _, face_t, face_b = block(cv, x0 + 7, x1 - 7, 44, 9, 21)
     cv.paint(rect(cv, x0 + 7, face_t, x1 - 7, face_t + 9), "asphalt_dk")             # the frieze
     cv.paint(rect(cv, x0 + 7, face_t + 9, x1 - 7, face_t + 10), "yellow_dk")
-    text(cv, "OFF-SHORE BANK", cx + 1, face_t + 1, "yellow", anchor="mt")
+    text(cv, "OFF-SHORE", x0 + 10, face_t + 1, "yellow")                      # a narrow gap, so the name fits
+    text(cv, "BANK", x0 + 67, face_t + 1, "yellow")
     for x in range(x0 + 9, x1 - 8, 4):                                         # piers and deep windows
         cv.paint(rect(cv, x, face_t + 11, x + 2, face_b - 1), "asphalt")
         cv.paint(rect(cv, x + 2, face_t + 11, x + 3, face_b - 1), "sand_dk")

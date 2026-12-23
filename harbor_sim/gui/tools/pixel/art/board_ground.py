@@ -1,6 +1,7 @@
 """The ground of a board: land, apron, roads and harbour wall, its coast and fence, and the container compounds."""
 import numpy as np
 from . import container_island as ci
+from . import frames as fr
 from .board_layout import LANE_L, LANE_R, LOTS_X, H, W
 from .container_island import erode, shift
 from .ground import RNG
@@ -113,6 +114,9 @@ def ground(cv, th, g):
     for lx0, lx1 in (LANE_L, LANE_R):                         # stop lines where the lanes meet the road
         for yy in (g.ROAD[0] - 2, g.ROAD[1] + 1):
             cv.paint(rect(cv, lx0 + 1, yy, lx1 - 1, yy + 1), rm)
+    rows, colours = fr.FRAMES["garage_top" if g.flip else "garage"]
+    for lx in (LANE_L[0], LANE_R[0]):                         # the lanes' far ends: ramps to the garage under the office
+        cv.blit(lx, g.GARAGE_Y, rows[0], colours, shadow=())
     kerb = "grey3" if th["name"] not in ("BLACKREEF", "KRAKEN GLOBAL") else "asphalt_dk"
     cv.paint(rect(cv, LOTS_X[0], g.ROAD[0] - 1, LOTS_X[1], g.ROAD[0]) | rect(cv, LOTS_X[0], g.ROAD[1], LOTS_X[1], g.ROAD[1] + 1), kerb)
     return land

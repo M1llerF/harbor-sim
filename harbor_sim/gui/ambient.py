@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from .pixels import hex_colour, photo, pixels
+from .tools.pixel.art.frames import FRAMES
 
 TICK_MS = 110
 PUFFS, PUFF_LIFE = 3, 33           # puffs in the air over a chimney, and how many ticks each lasts
@@ -62,6 +63,8 @@ LOOPS = {
                  {"w": "white", "y": "yellow"}, 1),
     "beacon": Loop((("y.y.y", ".www.", "y.y.y"), (".....", ".www.", ".....")) + ((),) * 34, {"y": "yellow", "w": "white"}, 3),
 }
+
+LOOPS |= {name: Loop(*FRAMES[name], 2) for name in ("furnace_red", "flow_blue", "loom_yellow", "grain_green", "weld_white")}
 
 
 class Ambience:

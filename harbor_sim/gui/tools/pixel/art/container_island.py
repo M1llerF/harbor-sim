@@ -5,7 +5,7 @@ one shadow cast down-right (made by darkening the ground through the palette, so
 import numpy as np
 from PIL import Image
 
-from ..font import draw_text
+from ..font import GLYPHS, draw_text
 from . import layers
 from .ground import DEEP, RNG, fbm, water
 from .layers import Step
@@ -166,6 +166,11 @@ DINO = ["....kkk.",
         "...kk.kk"]
 
 
+QUIRKS = ((36, 118, TENT, {"k": "ink", "p": "pink", "P": "pink_dk"}),       # the real board's small jokes: a camper,
+          (122, 129, DINO, {"k": "ink", "g": "green"}),                      # a dinosaur on the south lawn
+          (98, 143, DUCK, {"k": "ink", "y": "yellow", "o": "orange"}))       # and a rubber duck in the cove
+
+
 def container(color):
     o, d = CONTAINER_RGB[color]
     return {"k": "ink", "o": o, "d": d, "l": LIGHT[color]}
@@ -185,13 +190,17 @@ BOLLARDS = [sx - 3 for sx in SHIP_X] + [SHIP_X[-1] + 44]
 BILLBOARD = (6, 34, 61, 20)                 # x, y, w, h
 
 
+PAD_BADGE = (-12, -17)                       # the emblem chip, 10 x 10, at the pad's upper left
+
+
 def _pad_slots():
     """Every 10x6 container place (11 x 7 pitch) wholly inside the pad's border, clear of the emblem
-    chip at the top (x -5..5, y -19..-9 plus its shadow); rows centred, filled top to bottom."""
+    chip and its shadow; rows centred, filled top to bottom."""
+    bx, by = PAD_BADGE
     def inside(x, y):
         return max(abs(y) / (SQ3 / 2), abs(x) + abs(y) / SQ3) <= R - 1.5
     def fits(x, y):
-        clear = not (y <= -8 and x <= 5 and x + 9 >= -5)
+        clear = not (y <= by + 10 and x <= bx + 10 and x + 9 >= bx)
         return clear and all(inside(cx + 0.5, cy + 0.5) for cx in (x, x + 9) for cy in (y, y + 5))
     out = []
     for y in range(-18, 16, 7):
@@ -205,6 +214,13 @@ def _pad_slots():
 
 
 PAD_SLOTS = _pad_slots()
+# More than the pad can hold one by one: a stack for each colour with its count on it, every colour always in the
+# same place. The stacks are 13 x 11 and share their outlines, so all five fit beside the badge.
+STACK_AT = {"white": (0, -17), "green": (-12, -7), "red": (0, -7), "blue": (-12, 3), "yellow": (0, 3)}
+STACK_W, STACK_H = 13, 11
+STACK_INK = {"red": "white", "blue": "white"}            # the count's colour, ink on the light ones
+NARROW = {"1": (".#.", "##.", ".#.", ".#.", ".#.", ".#.", "###"),      # so that two digits keep clear of the outline
+          "0": (".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###.")}
 
 
 def base(cv):
@@ -219,6 +235,7 @@ def base(cv):
     qx0, qy0, qx1, qy1 = QUAY
     quay = (xx >= qx0) & (xx < qx1) & (yy >= qy0) & (yy < qy1)
     land = (np.minimum(e1, e3) + 0.30 * (n - 0.5)) < 1
+    land |= (xx >= 180) & (xx < 206) & (yy >= qy1) & (yy < 34)     # no pool between the quay and the headland
     land = (land & ~cove & (yy >= qy1)) | quay
     # shallows and foam
     dist = ring_distance(land, 12)
@@ -262,9 +279,6 @@ def base(cv):
             cv.blit(fx, qy0 - 2, ["kkkk", "kssk"], {"k": "ink", "s": "asphalt"}, shadow=())
     for bx in BOLLARDS:
         cv.blit(bx, qy0 + 2, [".k.", "ksk", ".k."], {"k": "ink", "s": "yellow"}, shadow=((1, 1),))
-    for lx in (SHIP_X[1] - 2, SHIP_X[3] - 2):             # lamp posts on the apron's landward edge
-        cv.blit(lx, qy1 - 6, [".k.", "kyk", ".k.", ".s.", ".s.", ".s."], {"k": "ink", "y": "yellow", "s": "steel_dk"},
-                shadow=((1, 1), (2, 1), (3, 1)))
     return dict(land=land, grass=grass, paved=paved, quay=quay)
 
 
@@ -288,7 +302,7 @@ def pad(cv, k, open_=True):
     cv.paint((cv.hexd(cx, cy - RAISE) <= R - 2.3) & ~(cv.hexd(cx, cy - RAISE) <= R - 3.5), inner if k == "black" else PLAYER[k][1])
     tx, ty = pad_top(k)
     from .emblems import badge
-    badge(cv, tx - 5, ty - 19, k)
+    badge(cv, tx + PAD_BADGE[0], ty + PAD_BADGE[1], k)
 
 
 def pad_top(k):
@@ -301,6 +315,21 @@ def pad_container(cv, k, i, colour):
     tx, ty = pad_top(k)
     sx, sy = PAD_SLOTS[i]
     cv.blit(tx + sx, ty + sy, CONTAINER, container(colour), shadow=((1, 1),))
+
+
+def pad_stack(cv, k, colour, count):
+    """All of a pad's containers of one colour as one stack with their number on it."""
+    tx, ty = pad_top(k)
+    x, y = tx + STACK_AT[colour][0], ty + STACK_AT[colour][1]
+    inner = STACK_W - 2
+    rows = ["k" * STACK_W, "k" + "l" * inner + "k", *["k" + "o" * inner + "k"] * 7, "k" + "do" * (inner // 2) + "dk", "k" * STACK_W]
+    cv.blit(x, y, rows, container(colour))
+    ink = STACK_INK.get(colour, "ink")
+    digits = [NARROW.get(d, GLYPHS[d]) for d in str(count)]
+    dx = x + (STACK_W - sum(len(d[0]) + 1 for d in digits) + 1) // 2
+    for d in digits:
+        cv.blit(dx, y + 2, d, {"#": ink}, shadow=())
+        dx += len(d[0]) + 1
 
 
 def scenery(cv, land, grass, paved, quay):
@@ -329,14 +358,16 @@ def scenery(cv, land, grass, paved, quay):
     # lighthouse on its headland, rocks along the east and north-east shore
     rng = RNG(7)
     coast = land & ~erode(land, 2)
-    pts = np.argwhere(coast & (xx > 190) & (yy > 44) & (yy < 140))
-    for py, px in pts[rng.choice(len(pts), 9, replace=False)]:
+    pts = np.argwhere(coast & ~dilate(paved, 3) & (xx > 190) & (xx < 210) & (yy > 44) & (yy < 140))
+    for py, px in pts[rng.choice(len(pts), min(6, len(pts)), replace=False)]:
         cv.blit(px - 2, py - 2, ROCK_BIG if rng.random() < 0.6 else ROCK_SMALL, ROCK_C)
     cv.blit(204, 42, ROCK_SMALL, ROCK_C)
     cv.blit(198, 28, LIGHTHOUSE, LIGHTHOUSE_C, shadow=((1, 1), (2, 1), (3, 1)))
     # trees, bushes and the photo's quirks, on free grass only
     free = grass & ~dilate(paved, 2) & ~dilate(quay, 2)
     free &= ~((xx >= bx - 2) & (xx < bx + bw + 4) & (yy < by + bh + 10)) & ~((xx > 190) & (yy < 46))
+    for x, y, rows, _ in QUIRKS:                              # nothing grows on them
+        free[y - 2:y + len(rows) + 5, x - 5:x + len(rows[0]) + 5] = False
     trees = 0
     for (tx, ty) in sorted(((int(x), int(y)) for y, x in np.argwhere(free)), key=lambda p: RNG(p[0] * 999 + p[1]).random()):
         box = free[max(ty - 6, 0):ty + 2, max(tx - 4, 0):tx + 5]
@@ -349,9 +380,8 @@ def scenery(cv, land, grass, paved, quay):
     for (tx, ty) in ((30, 76), (60, 70), (24, 124), (150, 138), (206, 76), (204, 116), (120, 140)):
         if free[ty, tx]:
             cv.blit(tx - 2, ty - 2, BUSH, TREE_C)
-    cv.blit(40, 128, TENT, {"k": "ink", "p": "pink", "P": "pink_dk"})
-    cv.blit(196, 96, DINO, {"k": "ink", "g": "green_dk"})
-    cv.blit(98, 143, DUCK, {"k": "ink", "y": "yellow", "o": "orange"})
+    for x, y, rows, colours in QUIRKS:
+        cv.blit(x, y, rows, colours)
 
 
 def steps(cargo, seated=tuple(HEXES), ctx=None):
@@ -361,7 +391,14 @@ def steps(cargo, seated=tuple(HEXES), ctx=None):
     for k in sorted(HEXES, key=lambda k: HEXES[k][1]):
         out.append(Step(f"pad {k}", lambda cv, k=k: pad(cv, k, k in seated)))
         if k in seated:
-            for i, c in enumerate(cargo.get(k, ())[:len(PAD_SLOTS)]):
+            load = cargo.get(k, ())
+            if len(load) > len(PAD_SLOTS):
+                for c in STACK_AT:
+                    if c in load:
+                        out.append(Step(f"pad {k} {c}", lambda cv, k=k, c=c, n=load.count(c): pad_stack(cv, k, c, n),
+                                        live=("stack", k, c, load.count(c))))
+                continue
+            for i, c in enumerate(load):
                 out.append(Step(f"pad {k} {i}", lambda cv, k=k, i=i, c=c: pad_container(cv, k, i, c), live=("pad", k, i, c)))
     out.append(Step("scenery", lambda cv: scenery(cv, **ctx)))
     return out

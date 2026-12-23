@@ -1,4 +1,5 @@
 """Where everything on a player board lies: a 213x148 cell in two mirrored orientations (Geo)."""
+from .frames import GARAGE_ROWS
 from .ship import L as SHIP_L
 
 W, H = 213, 148
@@ -41,6 +42,7 @@ class Geo:
         self.F_HEAD, self.F_YARD = (fb[0], fb[0] + 8), (fb[0] + 8, fb[1])
         self.ROAD = band(66, 75)
         self.LANES = band(25, 124)
+        self.GARAGE_Y = self.LANES[0] if f else self.LANES[1] - GARAGE_ROWS
         p = band(125, 144)
         self.PANEL = (6, p[0], 207, p[1])
         self.FACE = (129, 131) if f else (145, 148)       # the visible wall: harbour wall, or the board's south face

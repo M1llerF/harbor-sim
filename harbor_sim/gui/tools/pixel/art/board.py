@@ -33,7 +33,7 @@ from .buildings import factory, forecourt, plot, warehouse
 from .companies import THEMES
 from .container_island import Canvas
 from .ground import DEEP, water
-from .landmarks import landmarks
+from .landmarks import PROPS, landmarks, prop
 from .layers import Step
 from .master import snap
 from .moorings import gangway, gangway_top, moor, quay_fittings
@@ -121,6 +121,7 @@ def steps(player, state, ships=(), quay="top"):
                                 live=("lot", side, price, k, c), log="game"))
     out += [Step("fence", lambda cv: fences(cv, th, g), log="decor"),
             Step("landmarks", lambda cv: landmarks(cv, th, g), log="decor"),
+            *(Step(f"prop {n}", lambda cv, n=n: prop(cv, th, g, n), live=("prop", n), group="props") for n in PROPS[th["name"]]),
             Step("panel", lambda cv: panel_base(cv, player, th, g))]
     f_use = (sum(len(v) for v in state["factory"].values()), 2 * len(built))
     h_use = (sum(len(v) for v in state["harbor"].values()), state["warehouses"])

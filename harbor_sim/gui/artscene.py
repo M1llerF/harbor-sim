@@ -150,6 +150,8 @@ class ArtScene(ArtLayout):
                 _, side, price, _, colour = live
                 sprites.append(self._sprite(ident, piece, Layer.PIECE, container(C.Color(colour)),
                                             lot(Side(side), seat, price)))
+            elif kind == "prop":                                 # named, so the ambience can hide it and play its frames
+                sprites.append(replace(self._sprite(ident, piece, Layer.PIECE), style=f"prop {seat} {live[1]}"))
             elif kind == "panel":
                 sprites.append(self._sprite(ident, piece, Layer.PIECE, zone=purse(seat)))
             else:
@@ -215,24 +217,16 @@ class ArtScene(ArtLayout):
 
     def _island(self, state: GameState, held, ships) -> list[Sprite]:
         cargo = {p.color.value: colours(held(island(p.index))) for p in state.players}
-        shown = len(ci.PAD_SLOTS) - 2         # a full pad gives its bottom row to the count of the rest
-        cargo = {k: c if len(c) <= len(ci.PAD_SLOTS) else c[:shown] for k, c in cargo.items()}
         owner = {p.color.value: p.index for p in state.players}
         sprites, ship_pieces = [], []
         for ident, piece in self.table.island(cargo, self._docked(ships, "island")):
             live = ident[-1]
-            if live[0] == "pad":
-                sprites.append(self._sprite(ident, piece, Layer.PIECE, container(C.Color(live[-1])), island(owner[live[1]])))
+            if live[0] in ("pad", "stack"):                      # one container, or all of a colour with its count
+                sprites.append(self._sprite(ident, piece, Layer.PIECE, container(C.Color(live[-1 if live[0] == "pad" else 2])),
+                                            island(owner[live[1]])))
             else:
                 ship_pieces.append((ident, piece))
         sprites += self._with_holds(state, ship_pieces, lambda s: dock(Location.CONTAINER_ISLAND))
-        for p in state.players:                                  # more than a pad holds: the rest as a count
-            total = sum(held(island(p.index)).values())
-            if total > len(ci.PAD_SLOTS):
-                tx, ty = ci.pad_top(p.color.value)
-                row = ci.PAD_SLOTS[-1][1]
-                sprites.append(self._chip("island", ("pad more", p.color.value, total - shown), tx, ty + row,
-                                          f"+{total - shown}", centred=True))
         return sprites
 
     def _at_sea(self, state: GameState, ships) -> list[Sprite]:

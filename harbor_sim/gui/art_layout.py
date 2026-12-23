@@ -16,7 +16,7 @@ from typing import Iterable, Optional
 
 from ..interact.specs import BOUGHT
 from ..state import GameState, Location, LotKind, Side
-from ..zones import ZoneId, ZoneKind, bank_bid, dock, zones_of
+from ..zones import ZoneId, ZoneKind, bank_bid, containers_in, dock, zones_of
 from .geometry import Placement, Quad, Rect, box
 from .sprites import ShipPose, Sprite
 from .tools.pixel.art import board_layout as b3
@@ -70,6 +70,8 @@ class ArtLayout:
         return seats
 
     def stacked(self, zone: ZoneId, state: Optional[GameState] = None) -> bool:
+        if zone.kind is K.ISLAND and state is not None:         # a full pad shows one stack per colour
+            return sum(containers_in(state, zone).values()) > len(ci.PAD_SLOTS)
         return zone.kind in self.stacked_kinds
 
     speech_lane = (at.PASSAGE_Y, at.BOTTOM)                      # open water beside every dock, for the bubbles

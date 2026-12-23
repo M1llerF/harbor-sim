@@ -126,8 +126,13 @@ def test_emblems_are_8_by_8_for_every_company():
         assert len(rows) == 8 and all(len(r) == 8 for r in rows)
 
 
-def test_island_pads_hold_ten_containers_inside_the_pad():
-    assert len(container_island.PAD_SLOTS) == 10
+def test_island_pads_show_ten_containers_and_count_the_rest():
+    def shown(load):
+        return [s.live for s in container_island.steps({"teal": load}) if s.live]
+    ten = ("red",) * 4 + ("blue",) * 3 + ("white",) * 3
+    assert shown(ten) == [("pad", "teal", i, c) for i, c in enumerate(ten)]
+    assert {(live[2], live[3]) for live in shown(ten + ("white",))} == {("red", 4), ("blue", 3), ("white", 4)}
+    assert all(live[0] == "stack" for live in shown(ten + ("white",)))
 
 
 def test_unseated_companies_have_no_island_pad_or_bank_bay():

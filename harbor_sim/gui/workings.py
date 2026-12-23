@@ -5,12 +5,13 @@ from __future__ import annotations
 from ..state import GameState
 from .tools.pixel.art.board_layout import F_TRACK
 from .tools.pixel.art.companies import THEMES
+from .tools.pixel.art import frames as fr
 from .tools.pixel.art import table as at
 
-# At each factory, from its top-left corner: (what, x, y).
-WORKINGS = {"red": (("smoke", 7, 2), ("smoke", 28, 4)), "yellow": (("smoke", 5, 2),),
-            "blue": (("pipe", 2, 21), ("lamp", 7, 4)), "green": (("belt", 11, 2),),
-            "white": (("fan", 22, 7), ("weld", 6, 9))}
+# At each factory while it makes goods, from its cell's top left corner: (what, x, y). Smoke rises from the
+# chimney tops.
+WORKINGS = {"red": (("smoke", 7, 2), ("smoke", 28, 3), ("furnace_red", 5, 16)), "yellow": (("smoke", 5, 2), ("loom_yellow", 4, 15)),
+            "blue": (("flow_blue", *fr.PIPE[:2]),), "green": (("grain_green", 0, 0),), "white": (("weld_white", 5, 4), ("fan", 22, 5))}
 LIGHTHOUSES = ((411, 9), (413, 213))         # their lamps, on the table
 
 

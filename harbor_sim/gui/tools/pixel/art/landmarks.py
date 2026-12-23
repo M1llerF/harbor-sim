@@ -1,4 +1,5 @@
-"""The company's landmarks and goods on the two corners of its quay."""
+"""The company's landmarks and goods on the two corners of its quay, and the props among them that come to life."""
+from . import frames as fr
 from .container_island import dilate
 from .offshore_bank import raised, rect
 
@@ -14,83 +15,95 @@ STALL = ["kkkkkkkkkkkk",
 CRATE = ["kkkkkk", "klllwk", "kwwwwk", "kkkkkk"]
 BARREL = [".kkk.", "kdsdk", "kdddk", ".kkk."]
 FISHBOX = ["kkkkk", "kcwck", "kwwwk", "kkkkk"]
-PARCEL = ["kkkk", "kllk", "kwwk", "kkkk"]
+PARCEL = fr.FRAMES["parcel"][0][0]
 DRUM = [".kkk.", "krrrk", "kdddk", "krrrk", ".kkk."]
-GULL = ["w...w", ".wkw."]
-OCTO = ["..kkkkk..",
-        ".koooook.",
-        "kowooowok",
-        "koooooook",
-        ".kdddddk.",
-        "kokokokok",
-        "k.k.k.k.k"]
-FORKLIFT = ["..kkkk",
-            "..kppk",
-            "kkkppk",
-            "k.kkkk",
-            "k.k..k"]
+FORKLIFT = ["...kkkk",
+            "...kwpk",
+            "k..kppk",
+            "k.kpppk",
+            "kkkpppk",
+            "...k..k"]
+
+GOODS = {"k": "ink", "l": "sand_lt", "w": "sand_dk"}           # pale wood, to show on decks of any colour
+FISH = {"k": "ink", "c": "crest", "w": "white"}
+
+# What comes to life on a board, by company: name -> (corner, x, rows below the corner's anchor, picture, colours).
+# Each is a live piece of its own ("prop", name), so the ambience can hide it and play the frames of
+# frames.py in its place.
+PROPS = {
+    "UNITED MISCELLANY": {"duck_box": ("left", 16, 0, CRATE, GOODS)},
+    "KRAKEN GLOBAL": {"octopus": ("right", 189, 0, fr.FRAMES["octo_wave"][0][0][1:], fr.OCTO)},
+    "PORT N STUFF": {"fish_box": ("left", 17, 0, FISHBOX, FISH)},
+    "SAINT KRILL": {"parcels": ("right", 181, 1, [row + ".." + row for row in PARCEL], GOODS)},
+    "BLACKREEF": {"lamp": ("left", 11, -19, *(lambda f, c: (f[1], c))(*fr.FRAMES["lamp_black"]))},
+}
+# Where a gull can stand on Port N Stuff's board: (corner, x, rows below the anchor) of its feet.
+PERCHES = (("left", 9, -5), ("right", 186, -1), ("right", 201, 2))
+
+
+def spot(g, corner, x, dy):
+    return x, (g.AL if corner == "left" else g.AR) + dy
+
+
+def prop(cv, th, g, name):
+    corner, x, dy, rows, colours = PROPS[th["name"]][name]
+    cv.blit(*spot(g, corner, x, dy), rows, colours, shadow=((1, 1),))
 
 
 def landmarks(cv, th, g):
     """Left quay corner: no berth in front of it (berth 1 starts at x 23), so tall landmarks stand here, rising
     over open water (quay on top) or standing on a pier (quay at the bottom). Right corner: berth 4 is in
-    front of it, so only low goods and gear, on the apron. A and R anchor the two corners."""
+    front of it, so only low goods and gear, on the apron. A and R anchor the two corners. Everything with a
+    door or a counter keeps free deck in front of it."""
     n = th["name"]
     A, R = g.AL, g.AR
     if n == "UNITED MISCELLANY":
-        cv.blit(5, A - 4, STALL, {"k": "ink", "a": "orange", "b": "white", "d": "orange_dk", "g": "orange",
+        cv.blit(4, A - 4, STALL, {"k": "ink", "a": "orange", "b": "white", "d": "orange_dk", "g": "orange",
                                   "y": "yellow", "l": "wood_lt"}, shadow=((1, 1), (2, 1)))
-        cv.blit(15, A + 4, CRATE, {"k": "ink", "l": "wood_lt", "w": "wood"})
         for x, y in ((181, R + 3), (187, R + 3), (184, R)):
-            cv.blit(x, y, CRATE, {"k": "ink", "l": "wood_lt", "w": "wood"})
+            cv.blit(x, y, CRATE, GOODS)
         for x in (194, 199):
-            cv.blit(x, R + 3, BARREL, {"k": "ink", "d": "wood_lt", "s": "steel"})
+            cv.blit(x, R + 3, BARREL, {"k": "ink", "d": "orange_dk", "s": "steel"})
     elif n == "KRAKEN GLOBAL":
-        raised(cv, 6, A - 17, 21, A - 13, A + 7, "purple_dk", "crest")          # the glass tower: headquarters
+        raised(cv, 6, A - 17, 21, A - 13, A + 4, "purple_dk", "crest")          # the glass tower: headquarters
         cv.paint(rect(cv, 6, A - 17, 21, A - 16), "purple")
-        for y in range(A - 10, A + 7, 3):
+        for y in range(A - 10, A + 4, 3):
             cv.paint(rect(cv, 6, y, 21, y + 1), "deep")
         for x in (9, 13, 17):
-            cv.paint(rect(cv, x, A - 13, x + 1, A + 7), "deep")
-        for k in range(6):
+            cv.paint(rect(cv, x, A - 13, x + 1, A + 4), "deep")
+        for k in range(5):
             cv.paint(rect(cv, 7 + k, A - 11 + k * 2, 8 + k, A - 9 + k * 2), "shallow_lt")
         cv.paint(rect(cv, 6, A - 13, 21, A - 11), "purple")
-        cv.paint(rect(cv, 11, A + 3, 16, A + 7), "ink")
-        raised(cv, 186, R + 5, 200, R + 7, R + 8, "grey1", "grey3")    # the octopus on its plinth
-        cv.blit(189, R, OCTO[:5] + [OCTO[6]], {"k": "ink", "o": "purple", "d": "purple_dk", "w": "white"},
-                shadow=((1, 1), (2, 1)))
+        cv.paint(rect(cv, 10, A - 1, 17, A + 5), "ink")
+        cv.paint(rect(cv, 11, A, 16, A + 5), "yellow")
+        cv.paint(rect(cv, 13, A, 14, A + 5), "yellow_dk")
+        raised(cv, 186, R + 5, 200, R + 6, R + 7, "grey1", "grey3")             # the octopus's plinth
     elif n == "PORT N STUFF":
-        cv.blit(5, A - 4, STALL, {"k": "ink", "a": "teal", "b": "white", "d": "teal_dk", "g": "crest",
+        cv.blit(4, A - 4, STALL, {"k": "ink", "a": "teal", "b": "white", "d": "teal_dk", "g": "crest",
                                   "y": "white", "l": "wood"}, shadow=((1, 1), (2, 1)))
-        cv.blit(17, A + 4, FISHBOX, {"k": "ink", "c": "crest", "w": "white"})
-        cv.paint(rect(cv, 182, R, 183, R + 8) | rect(cv, 197, R, 198, R + 8), "wood_dk")   # net rack
-        cv.paint(rect(cv, 182, R, 198, R + 1), "wood_dk")
-        net = rect(cv, 183, R + 1, 197, R + 6)
-        cv.paint(net & (((cv.xx.astype(int) + cv.yy.astype(int)) % 3) == 0), "green_dk")
-        cv.paint(rect(cv, 183, R + 5, 197, R + 6), "green_dk")
-        cv.blit(200, R + 4, FISHBOX, {"k": "ink", "c": "crest", "w": "white"})
-        for gx, gy in ((6, A - 16), (14, A - 13)):
-            cv.blit(gx, gy, GULL, {"w": "white", "k": "ink"}, shadow=())
+        cv.paint(rect(cv, 182, R, 183, R + 7) | rect(cv, 197, R, 198, R + 7), "ink")   # nets drying on a rack
+        cv.paint(rect(cv, 182, R, 198, R + 1), "ink")
+        net = rect(cv, 183, R + 1, 197, R + 5)
+        cv.paint(net & (((cv.xx.astype(int) + cv.yy.astype(int)) % 3) == 0), "sand_lt")
+        cv.paint(rect(cv, 183, R + 5, 197, R + 6) & (cv.xx.astype(int) % 3 == 0), "orange")
+        cv.blit(200, R + 3, FISHBOX, FISH)
     elif n == "SAINT KRILL":
-        for x, y in ((5, A + 3), (10, A + 3), (7, A)):
-            cv.blit(x, y, PARCEL, {"k": "ink", "l": "sand_lt", "w": "sand_dk"})
-        cv.blit(15, A + 2, FORKLIFT, {"k": "ink", "p": "pink"})
-        belt = rect(cv, 179, R + 4, 194, R + 7)                    # conveyor feeding the quay
+        for x, y in ((5, A + 2), (10, A + 2), (7, A - 1)):
+            cv.blit(x, y, PARCEL, GOODS)
+        cv.blit(15, A - 1, FORKLIFT, {"k": "ink", "p": "pink", "w": "white"})
+        belt = rect(cv, 179, R + 3, 194, R + 6)                    # conveyor from the quay into the parcel lift
         cv.paint(dilate(belt, 1) & ~belt, "ink")
         cv.paint(belt, "steel")
-        cv.paint(rect(cv, 179, R + 6, 194, R + 7), "steel_dk")
-        for bx in (181, 187):
-            cv.blit(bx, R + 3, PARCEL, {"k": "ink", "l": "sand_lt", "w": "sand_dk"}, shadow=())
-        raised(cv, 193, R + 1, 202, R + 3, R + 8, "pink", "white")
-        cv.paint(rect(cv, 195, R + 4, 200, R + 8), "ink")
+        cv.paint(rect(cv, 179, R + 5, 194, R + 6), "steel_dk")
+        raised(cv, 193, R + 1, 202, R + 3, R + 6, "pink", "white")
+        cv.paint(rect(cv, 193, R + 3, 195, R + 6), "ink")          # the belt's opening
     else:
-        for lx in (8, 16):                                            # watchtower with its red lamp
-            cv.paint(rect(cv, lx, A - 9, lx + 1, A + 7), "steel_dk")
-        for y in (A - 4, A + 2):
-            cv.paint(rect(cv, 8, y, 17, y + 1), "steel_dk")
+        for lx in (7, 17):                                            # watchtower: legs, a ladder up to the hatch
+            cv.paint(rect(cv, lx, A - 8, lx + 1, A + 4), "grey2")
+        cv.paint(rect(cv, 11, A - 8, 12, A + 4) | rect(cv, 14, A - 8, 15, A + 4), "ink")
+        for y in range(A - 7, A + 4, 2):
+            cv.paint(rect(cv, 12, y, 14, y + 1), "grey2")
         raised(cv, 6, A - 16, 19, A - 13, A - 8, "ink", "asphalt_dk")
         cv.paint(rect(cv, 8, A - 12, 17, A - 10), "red")
-        cv.paint(rect(cv, 12, A - 18, 13, A - 16), "red")
         for x in (182, 187, 192):
             cv.blit(x, R + 2, DRUM, {"k": "ink", "r": "red", "d": "red_dk"})
-        cv.blit(199, R + 1, ["k", "r", "k", "k", "k", "k"], {"k": "ink", "r": "red"})
