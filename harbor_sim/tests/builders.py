@@ -26,7 +26,7 @@ def begin_turn(state: GameState, player: int) -> None:
 
 
 def delivering_game() -> GameState:
-    """Player 0 has sailed to Container Island with 2 white and 1 red; player 1 is asked to bid."""
+    """Player 0 has sailed to Container Island with 2 white and 1 red, and player 1 is asked to bid."""
     s = game(3)
     stock(s, s.players[0].ship.cargo, W, 2)
     stock(s, s.players[0].ship.cargo, R)

@@ -49,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     problems = compare(before, after)
     moves = sum(len(g["moves"]) for g in before)
     if problems:
-        print(f"{len(problems)} of {len(before)} games differ; first divergence:")
+        print(f"{len(problems)} of {len(before)} games differ. First divergence:")
         for line in problems[:10]:
             print("  " + line)
         return 1

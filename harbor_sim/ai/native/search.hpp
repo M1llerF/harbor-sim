@@ -9,7 +9,7 @@
 
 inline double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-// ---- root candidates ------------------------------------------------------------------------------
+// Root candidates.
 inline bool sameMove(const Move& a, const Move& b) { return !memcmp(&a, &b, sizeof(Move)); }
 inline void addUnique(std::vector<Move>& v, const Move& m) { for (const Move& x : v) if (sameMove(x, m)) return; v.push_back(m); }
 
@@ -50,9 +50,9 @@ inline void rootMoves(const State& s, const Mind& mind, int bidRoom, std::vector
   }
 }
 
-// ---- search ---------------------------------------------------------------------------------------
+// Search.
 struct SearchConfig {
-  double seconds = 0.2;              // thinking time; ignored when sims > 0
+  double seconds = 0.2;              // thinking time, ignored when sims > 0
   int sims = 0;                      // total playouts, for reproducible runs
   int arms = 16;                     // candidates kept after the one-ply screening
   int maxExtraTurns = 200;           // a playout longer than this counts as a loss for everyone
@@ -60,7 +60,7 @@ struct SearchConfig {
   float priorWeight = 16;            // playouts the one-ply opinion counts for
   float priorSlope = 0.006f;         // win probability per dollar of one-ply value
   int horizon = 0;                   // > 0: stop a playout at the first turn start this many turns on, and
-                                     // ask the value network; 0: play to the end
+                                     // ask the value network (0: play to the end)
   int net = 0;                       // which loaded network
   int plans = 1;                     // how many styles (the population's first sets) we consider for our own future turns
   float explore = 0.25f;             // how eagerly plans that look worse are still tried
@@ -108,7 +108,7 @@ inline double rollout(State& s, Table& t, Rng& rng, int from, const SearchConfig
   return outcome(s, me, cfg.marginWeight);
 }
 
-// The moves worth searching here, best one-ply opinion first; prior is dollars below the best.
+// The moves worth searching here, best one-ply opinion first. The prior is dollars below the best.
 inline std::vector<Arm> screen(const State& s, Table& t, int me, int keep, int bidRoom, Rng& rng) {
   Mind mind(s, t, me); std::vector<Move> moves; std::vector<Arm> out;
   rootMoves(s, mind, bidRoom, moves);

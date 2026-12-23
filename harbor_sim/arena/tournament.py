@@ -156,7 +156,7 @@ def interval(values: list[float]) -> tuple[float, float]:
 
 def fmt(values: list[float], digits: int = 3) -> str:
     mean, half = interval(values)
-    return f"{mean:.{digits}f} ± {half:.{digits}f}" if values else "–"
+    return f"{mean:.{digits}f} ± {half:.{digits}f}" if values else "-"
 
 
 def seat_rows(results: Iterable[dict]):
@@ -235,14 +235,14 @@ def report(results: list[dict], title: str, focus_names: list[str]) -> str:
         lines += [f"### {players} players", ""]
         lines += entrant_table([r for r in results if r["players"] == players], focus_names,
                                lambda r, seat: r["seats"][seat]["name"] in r["focus"]) + [""]
-    lines += ["## By seat (all formats, focus seats; seat 0 moves first only if it is the first player)", "",
+    lines += ["## By seat (all formats, focus seats, seat 0 moves first only if it is the first player)", "",
               "| bot | " + " | ".join(f"seat {i}" for i in range(5)) + " |", "|---|" + "---|" * 5]
     for name in focus_names:
         cells = []
         for seat_no in range(5):
             w = [win_share(r, seat) for r, seat, s in seat_rows(results) if s["name"] == name and seat == seat_no
                  and name in r["focus"]]
-            cells.append(f"{statistics.mean(w):.2f} (n={len(w)})" if w else "–")
+            cells.append(f"{statistics.mean(w):.2f} (n={len(w)})" if w else "-")
         lines.append(f"| {name} | " + " | ".join(cells) + " |")
     lines += ["", "## Against each opponent (focus seat's win share in games where that opponent sat)", ""]
     opponents = sorted({s["name"] for _, _, s in seat_rows(results)} - set(focus_names))
@@ -252,13 +252,13 @@ def report(results: list[dict], title: str, focus_names: list[str]) -> str:
         for opp in opponents:
             w = [win_share(r, seat) for r, seat, s in seat_rows(results) if s["name"] == name and name in r["focus"]
                  and any(o["name"] == opp for o in r["seats"])]
-            cells.append(f"{statistics.mean(w):.2f}" if w else "–")
+            cells.append(f"{statistics.mean(w):.2f}" if w else "-")
         lines.append(f"| {name} | " + " | ".join(cells) + " |")
-    lines += ["", "## Paired field comparisons (row minus column: win share; margin)", ""]
+    lines += ["", "## Paired field comparisons (row minus column: win share, margin)", ""]
     for a, b in combinations(focus_names, 2):
         paired = paired_field(results, a, b)
         if paired:
-            lines.append(f"- {a} − {b}: win share {paired[0]}, margin {paired[1]} (n={paired[2]} paired games)")
+            lines.append(f"- {a} minus {b}: win share {paired[0]}, margin {paired[1]} (n={paired[2]} paired games)")
     lines += ["", "## Cost and conduct", "", "| bot | decisions | mean s/decision | p95 (max over games) | max | "
               "CPU s/game | peak MB | strikes | timeouts | illegal | crashes |", "|---|---|---|---|---|---|---|---|---|---|---|"]
     for name in names:

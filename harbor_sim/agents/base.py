@@ -1,3 +1,5 @@
+"""What every agent can do: pick one of the offered moves."""
+
 from __future__ import annotations
 
 from typing import Protocol, Sequence

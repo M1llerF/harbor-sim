@@ -1,3 +1,5 @@
+"""The course of a turn, and the end of the game."""
+
 from __future__ import annotations
 
 from typing import Callable

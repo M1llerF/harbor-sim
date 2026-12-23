@@ -56,7 +56,7 @@ def _require_accepts(zone: ZoneId, piece: Piece) -> None:
 
 
 def _stored_contents(state: GameState, zone: ZoneId) -> Optional[Counter]:
-    """The zone's counter; None for pieces in hand, which ride on the decision being answered
+    """The zone's counter. None for pieces in hand, which ride on the decision being answered
     (its handler checked the move against that decision)."""
     rules = ZONE_KINDS[zone.kind]
     if not rules.stored:
@@ -88,7 +88,7 @@ def _take(source: Optional[Counter], bag: Mapping[Color, int]) -> None:
 
 
 def transfer(state: GameState, src: ZoneId, dst: ZoneId, bag: Mapping[Color, int]) -> None:
-    """Moves containers; the destination gains each colour in the bag's order."""
+    """Moves containers. The destination gains each colour in the bag's order."""
     _require_accepts(dst, Piece.CONTAINER)
     source = _source(state, src, bag)
     _require_room(state, dst, sum(bag.values()))
@@ -119,7 +119,7 @@ def transfer_all(state: GameState, src: ZoneId, dst: ZoneId) -> None:
 
 def arrange(state: GameState, owner: int, side: Side, layout: Lots, incoming: Incoming = ()) -> None:
     """Lays out one district as `layout`: its own containers plus those arriving from `incoming`
-    (source zone, bag) pairs. Containers only move; none are created."""
+    (source zone, bag) pairs. Containers only move, none are created."""
     board = state.players[owner].board
     district = board.district(side)
     sources = [_source(state, src, bag) for src, bag in incoming]
@@ -244,7 +244,7 @@ def release_storage(state: GameState, owner: int) -> None:
 
 
 def open_auction(state: GameState, kind: LotKind, lot_index: int, bidder: int) -> Auction:
-    """Puts an auction token from the supply on a Bank lot; the bid is placed separately."""
+    """Puts an auction token from the supply on a Bank lot. The bid is placed separately."""
     bank = state.bank
     require(bank.auction_tokens > 0, "no auction token left")
     auction = Auction(kind, lot_index, bidder)
@@ -262,7 +262,7 @@ def take_lead(state: GameState, auction: Auction, bidder: int) -> None:
 
 
 def close_auction(state: GameState, auction: Auction) -> None:
-    """Returns the auction token to the supply; the lot and bid are settled separately."""
+    """Returns the auction token to the supply. The lot and bid are settled separately."""
     state.bank.auctions.remove(auction)
     state.bank.auction_tokens += 1
     if state.journal is not None:
@@ -280,6 +280,6 @@ def seal_since(state: GameState, mark: int, player: int) -> None:
 
 
 def record(state: GameState, event_type: type, *fields) -> None:
-    """Records an event that changes no count; builds it only when the journal is on."""
+    """Records an event that changes no count, and builds it only when the journal is on."""
     if state.journal is not None:
         state.journal.append(event_type(*fields))

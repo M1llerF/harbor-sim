@@ -1,6 +1,6 @@
 // The Container rules on a flat, copyable state. The Python engine is the authority: this port exists
 // only for speed, and tests/test_ai_native.py replays Python games through it move by move.
-// It assumes legal moves (the generator makes only legal ones; Python re-checks the move we return).
+// It assumes legal moves (the generator makes only legal ones, and Python checks the move we return again).
 #pragma once
 #include <cstdint>
 #include <cstring>
@@ -19,8 +19,11 @@ enum Stage : uint8_t { S_INTEREST, S_AUCTION, S_ACTIONS };
 enum MoveType : uint8_t { M_BUILD_F, M_BUILD_W, M_PRODUCE, M_FBUY, M_HBUY, M_LOAD, M_SAIL, M_REPRICE, M_START,
                           M_RAISE, M_LOAN, M_REPAY, M_END, M_BID, M_ACCEPT, M_BUYOUT, M_RESHELVE, M_PLACE, M_SEIZE };
 
-extern uint8_t CARDS[5][NC];            // CARDS[card][row] = colour; rows are worth 10, 10/5, 6, 4, 2
+extern uint8_t CARDS[5][NC];            // CARDS[card][row] = colour, rows are worth 10, 10/5, 6, 4, 2
 
+// The layout is shared with ai/bridge.py. Short names: fac = factory colours as bits, nfac = factories,
+// wh = warehouses, fd and hd = factory and harbor district by price and colour, fres and hres = their
+// reserve tokens, harb = harbor the ship lies in, hold = Bank holding area.
 #pragma pack(push, 1)
 struct PlayerS {
   int16_t cash;
@@ -45,7 +48,7 @@ struct State {
 };
 struct Move {
   uint8_t type;
-  int8_t a, b, c;                       // meanings by type; see apply()
+  int8_t a, b, c;                       // their meaning depends on the type, see apply()
   int16_t amt;
   uint8_t loans, bag[NC], g1[5][NC], g2[5][NC];
 };
@@ -170,7 +173,7 @@ inline void settleInterest(State& s) {
   }
   p.cash -= paid; payBankCash(s, paid);
   if (!unpaid) return;
-  // Seize by itself while there is no choice; ask the player on the right otherwise.
+  // Seize by itself while there is no choice, else ask the player on the right.
   int open[LOTS], k = openContainerLots(s, open);
   State t = s; bool choice = false;
   for (int j = 0; j < unpaid && !choice; j++) {
@@ -257,7 +260,7 @@ inline void apply(State& s, const Move& m) {
       p.cash -= WAGE; s.p[(me + s.n - 1) % s.n].cash += WAGE; s.produced = 1;
       break;
     }
-    case M_FBUY: {      // a: seller; g1: bought, by factory price; g2: the whole harbor district afterwards
+    case M_FBUY: {      // a: seller, g1: bought, by factory price, g2: the whole harbor district afterwards
       PlayerS& o = s.p[m.a]; int cost = 0;
       for (int i = 0; i < FP; i++) for (int c = 0; c < NC; c++) cost += m.g1[i][c] * fprice(i);
       takeGrid(o.fd, m.g1, FP); memcpy(p.hd, m.g2, sizeof p.hd); p.cash -= cost; o.cash += cost;
@@ -265,7 +268,7 @@ inline void apply(State& s, const Move& m) {
     }
     case M_HBUY: harborBuy(s, me, p.harb, m); break;
     case M_LOAD: loadBank(s, me, m); break;
-    case M_SAIL:        // a: destination; b: harbor owner; c: 0 no anchor action, 1 buy, 2 load
+    case M_SAIL:        // a: destination, b: harbor owner, c: 0 no anchor action, 1 buy, 2 load
       p.loc = m.a; p.harb = m.a == HARBOR ? m.b : -1;
       if (m.c == 1) harborBuy(s, me, m.b, m);
       else if (m.c == 2) loadBank(s, me, m);
@@ -276,7 +279,7 @@ inline void apply(State& s, const Move& m) {
       }
       break;
     case M_REPRICE: if (m.a == 0) memcpy(p.fd, m.g1, sizeof p.fd); else memcpy(p.hd, m.g1, sizeof p.hd); break;
-    case M_START:       // a: lot; c: 0 cash bid (amt), 1 container bid (g1 factory, g2 harbor)
+    case M_START:       // a: lot, c: 0 cash bid (amt), 1 container bid (g1 factory, g2 harbor)
       s.aOn[m.c] = 1; s.aLot[m.c] = m.a; s.aWho[m.c] = me; s.tokens--; s.called = 1; placeBankBid(s, me, m);
       break;
     case M_RAISE: {
@@ -310,13 +313,13 @@ inline void apply(State& s, const Move& m) {
       break;
     }
     case M_RESHELVE: memcpy(p.fd, m.g1, sizeof p.fd); memcpy(p.hd, m.g2, sizeof p.hd); memset(s.bagF, 0, NC); memset(s.bagH, 0, NC); break;
-    case M_PLACE: {     // g1 read flat: the colours in order; amt: how many
+    case M_PLACE: {     // g1 read flat: the colours in order, amt: how many
       int open[LOTS], k = openContainerLots(s, open);
       for (int j = 0; j < m.amt; j++) s.conLot[open[j % k]][flat(m.g1)[j]]++;
       memset(s.bagF, 0, NC);
       break;
     }
-    case M_SEIZE: {     // g1 read flat: (colour, price) pairs; amt: how many
+    case M_SEIZE: {     // g1 read flat: (colour, price) pairs, amt: how many
       int open[LOTS], k = openContainerLots(s, open);
       for (int j = 0; j < m.amt; j++) seizeOne(s, s.victim, {flat(m.g1)[2 * j], flat(m.g1)[2 * j + 1]}, open[j % k]);
       s.victim = s.count = 0;

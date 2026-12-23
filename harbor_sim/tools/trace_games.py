@@ -1,12 +1,11 @@
 """Record seeded games as move traces, to compare two engine versions.
 
-Standalone: it imports harbor_sim from --root and uses only APIs that every version since
-Phase 3 has (setup_game, play_game, HeuristicAgent, HeuristicParams, RandomAgent).
+It imports harbor_sim from --root, so it can trace an older copy of the package too.
 
     python harbor_sim/tools/trace_games.py --root <folder holding harbor_sim> \
         --agents heuristic --players 3 4 5 --seeds 0-99 --out traces.json
 
-Agent seeds follow the tournament: game_seed * 10 + seat."""
+Agents get the seeds of the tournament, game_seed * 10 + seat."""
 
 from __future__ import annotations
 
@@ -76,7 +75,7 @@ def main(argv: list[str] | None = None) -> None:
     games = [trace_game(args.agents, players, seed, params, args.length, args.max_turns)
              for players in args.players for seed in args.seeds]
     Path(args.out).write_text(json.dumps(games, indent=1))
-    print(f"{len(games)} games, {sum(len(g['moves']) for g in games)} moves -> {args.out}")
+    print(f"{len(games)} games, {sum(len(g['moves']) for g in games)} moves written to {args.out}")
 
 
 if __name__ == "__main__":

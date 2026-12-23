@@ -7,7 +7,7 @@ inline void noteLoan(Memory& mem, const State& s, const Move& m) {
   if (m.type == M_LOAN || m.type == M_REPAY) { mem.loanTurn = s.turn; mem.loanMove = m.type; }
 }
 
-struct Population { const Params* sets; int count; };   // playing styles; set 0 also plays our own seat in playouts
+struct Population { const Params* sets; int count; };   // playing styles, of which set 0 also plays our own seat in playouts
 
 struct CardBelief {                  // every deal of the unseen cards to the opponents, with its weight
   int me = 0, n = 0, deals = 0;
@@ -39,8 +39,8 @@ struct CardBelief {                  // every deal of the unseen cards to the op
   }
 };
 
-// The plain model, without habits: a first-round delivery bid of `amount`, given the state just before the auction's bids: bidders offer a
-// share f ~ U[lo, hi] of what the cargo adds to their island, as far as their cash goes, or something odd.
+// How likely a first-round delivery bid of `amount` is with each card, without habits. Bidders offer an even
+// share from lo to hi of what the cargo adds to their island, as far as their cash goes, or something odd.
 inline void bidLikelihood(const State& s, int bidder, int amount, double* out) {
   const double lo = 0.2, hi = 1.05, odd = 0.1;
   const PlayerS& q = s.p[bidder]; const uint8_t* cargo = s.p[s.deliverer].cargo;

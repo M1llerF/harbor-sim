@@ -1,6 +1,6 @@
-"""Phase 0: the arena's observation interface and sandbox.
+"""The arena's observation interface and sandbox.
 
-- Every move survives the JSON codec; malformed input is refused.
+- Every move survives the JSON codec, malformed input is refused.
 - Observations hold all public information, the full public history and the exact legal moves.
 - Opponents' cash and loans are exactly inferable from the public history, which justifies showing them.
 - Hidden facts (opponents' cards, sealed bids) cannot change the bytes a bot receives.

@@ -1,8 +1,8 @@
 """Golden traces: seeded games recorded before an engine refactor, replayed by test_golden.py.
 
-- golden_trace.json: random games, recorded before Phase 1.
-- golden_heuristic.json: heuristic games (default params), plus a few heuristic-vs-random games
-  so that every move type appears; recorded before Phase 7.
+- golden_trace.json: random games.
+- golden_heuristic.json: heuristic games (default params), plus a few heuristic against random games
+  so that every move type appears.
 
 Regenerate with `python -m harbor_sim.tests.golden` only after a deliberate rules change."""
 
@@ -23,7 +23,7 @@ from harbor_sim.view import observe
 GOLDEN_PATH = Path(__file__).parent / "data" / "golden_trace.json"
 HEURISTIC_GOLDEN_PATH = Path(__file__).parent / "data" / "golden_heuristic.json"
 # (agents, players, seed). Pure heuristic play never reprices or takes a plain loan, so the
-# mixed games (heuristic in even seats, random in odd) cover those; together all 19 move types.
+# mixed games (heuristic in even seats, random in odd) cover those. Together they have all 19 move types.
 HEURISTIC_GAMES = (("heuristic", 3, 0), ("heuristic", 3, 1), ("heuristic", 4, 0), ("heuristic", 4, 1),
                    ("heuristic", 5, 0), ("mixed", 3, 2), ("mixed", 4, 0), ("mixed", 5, 1))
 HEURISTIC_LENGTH = "standard"

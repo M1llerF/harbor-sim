@@ -101,7 +101,7 @@ def mean_interval(values: Sequence[float]) -> Estimate:
 
 
 def proportion_interval(successes: float, trials: int) -> Estimate:
-    """Wilson 95% interval; `successes` may be fractional (shared wins)."""
+    """Wilson 95% interval. `successes` may be fractional (shared wins)."""
     if trials == 0:
         return Estimate(math.nan, 0.0, 1.0)
     p = successes / trials
@@ -113,7 +113,7 @@ def proportion_interval(successes: float, trials: int) -> Estimate:
 
 @dataclass(frozen=True)
 class EntrantStats:
-    """Per seat played. A shared win counts as 1/k of a win; a stalled game is won by no one.
+    """Per seat played. A shared win counts as 1/k of a win. A stalled game is won by no one.
     Margin is the seat's score minus the best other score in the game."""
     seats: int
     win_rate: Estimate
@@ -173,7 +173,7 @@ def game_seed(seed: int, players: int, index: int) -> int:
 
 def build_tasks(lineup: Sequence[Entrant], players: int, games: int, seed: int,
                 length: str, max_turns: int) -> list[GameTask]:
-    """`lineup` gives seat 0, 1, ...; a short lineup is padded with its last entrant."""
+    """`lineup` gives seat 0, 1, ... A short lineup is padded with its last entrant."""
     seated = list(lineup)[:players]
     seated += [seated[-1]] * (players - len(seated))
     tasks = []
@@ -187,8 +187,8 @@ def build_tasks(lineup: Sequence[Entrant], players: int, games: int, seed: int,
 def run_tournament(lineup: Sequence[Entrant], *, players: int = 4, games: int = 100, seed: int = 0,
                    processes: Optional[int] = None, pool=None, length: str = "standard",
                    max_turns: int = DEFAULT_MAX_TURNS) -> TournamentResult:
-    """Plays `games` seeded games. Pass an open multiprocessing `pool` to reuse it across calls;
-    otherwise one is made with `processes` workers (default: all cores; 1 runs in this process).
+    """Plays `games` seeded games. Pass an open multiprocessing `pool` to reuse it across calls.
+    Otherwise one is made with `processes` workers (default: all cores, and 1 runs in this process).
     Call it under `if __name__ == "__main__":` on Windows."""
     tasks = build_tasks(lineup, players, games, seed, length, max_turns)
     chunk = max(1, len(tasks) // (8 * (processes or multiprocessing.cpu_count())))
@@ -207,13 +207,13 @@ def _entrant(spec: str, params: HeuristicParams) -> Entrant:
         return random_entrant()
     if spec == "heuristic":
         return heuristic(params=params)
-    raise ValueError(f"unknown entrant {spec!r}; use 'heuristic' or 'random'")
+    raise ValueError(f"unknown entrant {spec!r}, use 'heuristic' or 'random'")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--lineup", nargs="+", default=["heuristic", "random"],
-                        help="entrants for seats 0, 1, ...; the last fills the remaining seats")
+                        help="entrants for seats 0, 1, ... The last fills the remaining seats")
     parser.add_argument("--players", nargs="+", type=int, default=[3, 4, 5])
     parser.add_argument("--games", type=int, default=120, help="games per player count")
     parser.add_argument("--seed", type=int, default=0)

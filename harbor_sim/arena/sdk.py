@@ -2,7 +2,7 @@
 
     def make_bot(seed: int, info: GameInfo) -> object with .choose(obs: Observation) -> Move
 
-`obs.view` is the engine's PlayerView for your seat; `obs.history` holds the public records since your
+`obs.view` is the engine's PlayerView for your seat, and `obs.history` holds the public records since your
 previous decision. Your own legal moves come from `legal(obs, pricing)`, which equals the
 referee's list for your decision. You may also return any other legal move (custom layouts and bids)."""
 

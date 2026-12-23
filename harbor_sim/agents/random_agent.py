@@ -1,3 +1,5 @@
+"""An agent that plays at random."""
+
 from __future__ import annotations
 
 import random

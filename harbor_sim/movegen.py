@@ -1,6 +1,6 @@
 """Candidate moves for the pending decision.
 
-The engine alone decides legality; this module only proposes moves. Choices
+The engine alone decides legality. This module only proposes moves. Choices
 with too many variants to list (prices, purchases, bid sizes) are narrowed by
 a PricingPolicy, so agents can swap in their own shortlist."""
 
@@ -27,6 +27,7 @@ from .state import District, GameState, Location, LotKind, Player, Side, total
 
 
 class PricingPolicy(Protocol):
+    """Narrows the choices with too many variants to a shortlist."""
     def layouts(self, contents: Counter, prices: tuple[int, ...]) -> Iterable[Lots]: ...
     def purchases(self, district: District, budget: int, room: int) -> Iterable[Lots]: ...
     def cash_bids(self, minimum: int, cash: int) -> Iterable[int]: ...
@@ -69,7 +70,7 @@ def _one_price_per_color(stock: tuple[tuple[C.Color, int], ...],
 
 
 class SimplePricing:
-    """Every container of a colour shares one price; purchases take the cheapest first."""
+    """Every container of a colour shares one price. Purchases take the cheapest first."""
 
     delivery_bid_steps = (1, 2, 3, 4, 6, 8, 10, 13, 16, 20, 25, 30)
 

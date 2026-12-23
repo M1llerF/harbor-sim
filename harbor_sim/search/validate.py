@@ -59,7 +59,7 @@ def validate(best: HeuristicParams, players: int, games: int, seed: int, pool) -
 
 def ablate(best: HeuristicParams, players: int, games: int, seed: int, pool) -> list[dict]:
     """For each group: the best with that group reset to default, in one seat against copies of
-    the best (fair share 1/players); and the default with that group taken from the best,
+    the best (fair share 1/players). Then the default with that group taken from the best,
     against copies of the default."""
     default = HeuristicParams()
     rows = []
@@ -84,7 +84,7 @@ def bid_worth(state: GameState, bidder: int) -> int:
 
 
 def note_move(stats: Counter, state: GameState, move) -> None:
-    """Adds one move by the acting player to its counters; `state` is the state before the move."""
+    """Adds one move by the acting player to its counters. `state` is the state before the move."""
     anchor = move.anchor if isinstance(move, Sail) else move
     if isinstance(move, BuildFactory):
         stats["factories_built"] += 1

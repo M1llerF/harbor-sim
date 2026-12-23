@@ -1,3 +1,5 @@
+"""The table as plain text, for logs and debugging."""
+
 from __future__ import annotations
 
 from collections import Counter

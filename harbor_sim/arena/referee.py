@@ -1,8 +1,8 @@
 """Plays one game between bot packages, each in its own confined process.
 
-The real state lives only here. Each decision the deciding seat gets an `Observation`; its answer is
+The real state lives only here. Each decision the deciding seat gets an `Observation`. Its answer is
 decoded strictly and played with the engine, which alone judges legality. A timeout, a crash, a
-malformed or illegal move plays a fallback move and costs a strike; after `strikes_to_forfeit`
+malformed or illegal move plays a fallback move and costs a strike. After `strikes_to_forfeit`
 strikes (or a crash) the seat plays the fallback for the rest of the game."""
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ ARENA_DIR = Path(__file__).resolve().parent
 
 @dataclass(frozen=True)
 class BotSpec:
+    """One entrant: its folder, its options and who made it."""
     name: str
     path: Path  # folder holding bot.py
     options: dict = field(default_factory=dict)
@@ -44,6 +45,7 @@ class BotSpec:
 
 @dataclass(frozen=True)
 class TimeControl:
+    """How long a bot may think, and how many mistakes it may make."""
     decision_limit: float = 1.0
     bank_seconds: float = 20.0
     init_limit: float = 15.0
@@ -311,7 +313,7 @@ def _strike(stats: SeatStats, tc: TimeControl, why: str, illegal: bool = False, 
 
 def _ask(seat: _Seat, stats: SeatStats, state: GameState, log: PublicLog, tc: TimeControl, seq: int) -> Move:
     if stats.forfeited:
-        log.since(state.pending.actor)  # keep the cursor moving; the bot no longer listens
+        log.since(state.pending.actor)  # keep the cursor moving, though the bot no longer listens
         return fallback_move(state)
     limit = min(tc.decision_limit, stats.bank_left)
     observation = build_observation(state, state.pending.actor, log, Clock(stats.bank_left, limit), seq)

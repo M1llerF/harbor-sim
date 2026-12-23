@@ -31,22 +31,22 @@ Counts = tuple[int, ...]
 
 @dataclass(frozen=True)
 class HeuristicParams:
-    """Every tunable number of the agent. Money is in dollars; shares are fractions.
+    """Every tunable number of the agent, in dollars or as a fraction.
 
-    pricing:    lot price for every container put in the factory / harbor district.
-    bidding:    sealed delivery bid as a share of what the cargo adds to our island; the total
-                we go to in a runoff; how far a bid must exceed our cash before we borrow for it.
-    building:   worth of the first extra factory / warehouse at the start; each further one
+    pricing:    lot price for every container put in the factory or harbor district.
+    bidding:    sealed delivery bid as a share of what the cargo adds to our island, the total
+                we go to in a runoff, and how far a bid must exceed our cash before we borrow.
+    building:   worth of the first extra factory or warehouse at the start. Each further one
                 is worth half the one before, and all shrink as the game runs down.
-    bank_loans: cost of a loan beyond its $11 at the start (interest still to pay); cash we
-                like to keep, and the bonus per dollar of it; chance our Bank bid wins; worth
-                of a container waiting in our Bank holding area.
-    delivery:   share of their island gain we expect opponents to bid; discount on cargo not
-                yet delivered; cost of the action to deliver; cost of a ship left docked.
-    valuation:  share of the asking price unsold factory / harbor stock is worth; share of the
-                game left when stock starts sliding to its end-of-game value; weight on the
-                opponents' mean score; reward for moving the game to its end; its growth per
-                turn of no production; weight on our lead in that reward.
+    bank_loans: cost of a loan beyond its $11 at the start (interest still to pay), the cash we
+                like to keep and the bonus per dollar of it, the chance our Bank bid wins, and
+                the worth of a container waiting in our Bank holding area.
+    delivery:   share of their island gain we expect opponents to bid, discount on cargo not
+                yet delivered, cost of the action to deliver, and cost of a ship left docked.
+    valuation:  share of the asking price unsold factory and harbor stock is worth, share of the
+                game left when stock starts sliding to its end-of-game value, weight on the
+                opponents' mean score, reward for moving the game to its end, its growth per
+                turn of no production, and weight on our lead in that reward.
     """
 
     factory_price: float = 2.0
@@ -224,6 +224,8 @@ def _produced_share(state: GameState) -> float:
 
 
 class HeuristicAgent:
+    """Plays the move that leads to the position it values most."""
+
     def __init__(self, params: HeuristicParams = HeuristicParams(), seed: Optional[int] = None):
         self.params = params
         self.rng = random.Random(seed)

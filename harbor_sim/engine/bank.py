@@ -1,3 +1,5 @@
+"""The Off-Shore Bank: auctions, loans, interest and seizures."""
+
 from __future__ import annotations
 
 from collections import Counter

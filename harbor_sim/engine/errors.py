@@ -1,3 +1,6 @@
+"""How a rule refuses a move."""
+
+
 class IllegalMove(Exception):
     pass
 

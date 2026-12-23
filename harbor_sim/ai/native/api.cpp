@@ -108,7 +108,7 @@ API void house_match(const State* startState, const float* params, const int* se
   for (int i = 0; i < s.n; i++) { int best = -100000; for (int j = 0; j < s.n; j++) if (j != i) best = std::max(best, finalScore(s, j).total); out[5 + i] = finalScore(s, i).total - best; }
 }
 
-// ---- the live bot (ai/bot.py) ----
+// The live bot (ai/bot.py).
 API int house_rivals_size() { return sizeof(Rivals); }
 API int house_memory_size() { return sizeof(Memory); }
 API void house_memory_init(Memory* m) { *m = Memory(); }
@@ -123,12 +123,12 @@ API int house_rivals_evidence(const State* s, int seat, const Move* m, const flo
   Evidence e = r->evidence(*s, seat, *m, Population{reinterpret_cast<const Params*>(popSets), popCount}, temperature);
   memcpy(fit, e.fit, sizeof e.fit); memcpy(generic, e.generic, sizeof e.generic); return e.kind;
 }
-// cards: 5 x 5, seat by card; styles: 5 x MAX_STYLES, seat by style.
+// cards: 5 x 5, seat by card, styles: 5 x MAX_STYLES, seat by style.
 API void house_rivals_read(const Rivals* r, float* cards, float* styles) {
   Belief m; r->cards.marginals(m); memcpy(cards, m, sizeof m); if (styles) memcpy(styles, r->weight, sizeof r->weight);
 }
 // report: playouts, estimated win probability of the chosen move, candidates. top: the moves studied most,
-// with (estimate, playouts) each; unused rows have 0 playouts.
+// with (estimate, playouts) each, unused rows have 0 playouts.
 API void house_search(const State* s, const Rivals* b, Memory* memory, const float* popSets, int popCount, const double* config,
                       uint64_t seed, Move* out, double* report, int nTop, Move* top, double* topStats) {
   Table t; Population pop{reinterpret_cast<const Params*>(popSets), popCount};
@@ -143,7 +143,7 @@ API void house_search(const State* s, const Rivals* b, Memory* memory, const flo
   report[0] = r.sims; report[1] = r.arms[r.best].best(); report[2] = (double)r.arms.size();
 }
 
-// ---- value network ----
+// The value network.
 API int house_feature_count(int n) { return featureCount(n); }
 API void house_features(const State* s, float* x) { features(*s, x); }
 API void house_net_set(int slot, int n, int h1, int h2, const float* w) {   // w1 (in x h1), b1, w2 (h1 x h2), b2, w3 (h2 x out), b3

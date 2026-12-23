@@ -22,7 +22,7 @@ from . import sandbox
 from .paths import COMPETITION
 
 LEDGER = COMPETITION / "ledger"
-TRAINING_CPUS = 0b11111100  # logical CPUs 2-7; 0-1 stay free for the user
+TRAINING_CPUS = 0b11111100  # logical CPUs 2-7, 0-1 stay free for the user
 MEMORY_MB = 4096
 PROCESSES = 64
 
@@ -60,12 +60,12 @@ def main() -> None:
     args = parser.parse_args()
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     if not command:
-        sys.exit("give the command after --")
+        sys.exit("give the command after two hyphens")
 
     ledger = load_ledger(args.who)
     budget, used = ledger.get("budget_seconds", 0.0), ledger.get("used_seconds", 0.0)
     if ledger.get("running"):
-        sys.exit(f"a job is already running for {args.who} (pid {ledger['running']}); one at a time")
+        sys.exit(f"a job is already running for {args.who} (pid {ledger['running']}), one at a time")
     if used >= budget:
         sys.exit(f"training budget spent: {used / 60:.1f} of {budget / 60:.1f} min")
     on_ac, percent = battery()
@@ -80,7 +80,7 @@ def main() -> None:
     ledger["running"] = process.pid
     save_ledger(args.who, ledger)
     left = budget - used
-    print(f"[train_run] {args.who}: started pid {process.pid}; {left / 60:.1f} min of budget left", flush=True)
+    print(f"[train_run] {args.who}: started pid {process.pid}, {left / 60:.1f} min of budget left", flush=True)
 
     last = sandbox.unbiased_seconds()
     killed = False

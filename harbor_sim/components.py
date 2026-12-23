@@ -1,4 +1,4 @@
-"""Game data transcribed from the rulebook and the component photos."""
+"""Game data from the rulebook and the components."""
 
 from __future__ import annotations
 
@@ -77,11 +77,8 @@ SCORING_ROW_VALUES = (10, None, 6, 4, 2)
 TWO_VALUE_FULL = 10
 TWO_VALUE_PARTIAL = 5
 
-# The five cards are the five rotations of one colour cycle. All five were checked
-# against the physical cards (2026-12-22). The physical cards are numbered by
-# shift 0, 1, 2, 3, 4; this tuple keeps its historical order (0, 1, 3, 2, 4)
-# because cards are dealt with rng.sample, and reordering would change every
-# seeded deal.
+# The five cards are the five rotations of one colour cycle. Their order here is not the printed
+# one, and changing it would change every seeded deal.
 _CYCLE = (Color.WHITE, Color.GREEN, Color.RED, Color.BLUE, Color.YELLOW)
 SCORING_CARDS: tuple[tuple[Color, ...], ...] = tuple(
     _CYCLE[shift:] + _CYCLE[:shift] for shift in (0, 1, 3, 2, 4))

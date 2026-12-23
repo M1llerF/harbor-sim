@@ -1,9 +1,9 @@
 """Every place a piece or cash can be, declared once.
 
-A ZoneId addresses a place on the typed GameState; the ZONE_KINDS table says, per kind,
+A ZoneId addresses a place on the typed GameState. The ZONE_KINDS table says, per kind,
 what it holds, where that lives in the state, how much room it has, who owns it, what it
-is worth at the end and who may see it. The ledger moves pieces and cash between zones;
-scoring, invariants and rendering read them through zones_of()."""
+is worth at the end and who may see it. The ledger moves pieces and cash between zones.
+Scoring, invariants and rendering read them through zones_of()."""
 
 from __future__ import annotations
 
@@ -42,13 +42,13 @@ class Piece(str, Enum):
     WAREHOUSE = "warehouse"
     SHIP = "ship"
     LOAN = "loan card"
-    # Markers that no zone stores; they show who leads a Bank auction or has bid on a delivery.
+    # Markers that no zone stores. They show who leads a Bank auction or has bid on a delivery.
     AUCTION_TOKEN = "auction token"
     BID_MARKER = "bid marker"
 
 
 class Role(str, Enum):
-    """Who a zone belongs to; a PLAYER zone names its owner in ZoneId.owner."""
+    """Who a zone belongs to. A PLAYER zone names its owner in ZoneId.owner."""
     PLAYER = "player"
     BANK = "bank"
     SUPPLY = "supply"
@@ -76,6 +76,7 @@ class CashAccount:
 
 @dataclass(frozen=True)
 class ZoneRules:
+    """What holds for one kind of zone."""
     accepts: frozenset[Piece]
     role: Role
     containers: Optional[Callable[[GameState, ZoneId], Counter]] = None
@@ -170,7 +171,7 @@ ZONE_KINDS: dict[ZoneKind, ZoneRules] = {
     ZoneKind.BANK_BID: ZoneRules(
         frozenset({Piece.CONTAINER, Piece.CASH}), Role.PLAYER, containers=_bid_containers,
         cash=CashAccount(_bid_cash, _credit_bank_bid)),
-    # Hidden until the bidding round closes; observe() withdraws sealed bids from views.
+    # Hidden until the bidding round closes. observe() withdraws sealed bids from views.
     ZoneKind.DELIVERY_BID: ZoneRules(_CASH, Role.PLAYER, cash=CashAccount(
         lambda s, z: s.delivery.bids[z.owner], _credit_delivery_bid), visibility=Visibility.OWNER),
     ZoneKind.IN_HAND: ZoneRules(_CONTAINER, Role.PLAYER, containers=_in_hand, stored=False),
@@ -180,7 +181,7 @@ ZONE_KINDS: dict[ZoneKind, ZoneRules] = {
                                       room=lambda s, z: C.MAX_FACTORIES - len(s.players[z.owner].board.factories)),
     ZoneKind.WAREHOUSE_TRACK: ZoneRules(frozenset({Piece.WAREHOUSE}), Role.PLAYER,
                                         room=lambda s, z: C.MAX_WAREHOUSES - s.players[z.owner].board.warehouses),
-    # A harbor dock names its owner; the ocean, Container Island and the Bank have none.
+    # A harbor dock names its owner. The ocean, Container Island and the Bank have none.
     ZoneKind.DOCK: ZoneRules(frozenset({Piece.SHIP}), Role.TABLE),
 }
 
@@ -238,7 +239,7 @@ def track(piece: Piece, player: int) -> ZoneId:
 
 
 def containers_in(state: GameState, zone: ZoneId) -> Counter:
-    """The zone's live Counter (a computed one for IN_HAND); don't mutate it outside the ledger."""
+    """The zone's live Counter (a computed one for IN_HAND). Don't mutate it outside the ledger."""
     return ZONE_KINDS[zone.kind].containers(state, zone)
 
 

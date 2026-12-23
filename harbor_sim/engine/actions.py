@@ -1,3 +1,5 @@
+"""The actions of a turn: build, produce, buy, load, sail and reprice."""
+
 from __future__ import annotations
 
 from collections import Counter

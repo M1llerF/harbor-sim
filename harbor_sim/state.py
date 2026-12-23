@@ -1,3 +1,5 @@
+"""The state of a game: boards, ships, the Bank, the supply and the running turn."""
+
 from __future__ import annotations
 
 import random
@@ -21,7 +23,7 @@ def total(counter: Counter) -> int:
 
 
 def copy_counter(counter: Mapping[Color, int]) -> Counter:
-    """Counter(counter) without the slow Counter.update path; keeps order and zero counts."""
+    """Counter(counter) without the slow Counter.update path. Keeps order and zero counts."""
     copied = Counter.__new__(Counter)
     dict.update(copied, counter)
     return copied
@@ -34,6 +36,7 @@ class Side(str, Enum):
 
 @dataclass
 class District:
+    """One player's price lots on one side. Reserve tokens hold room for containers bid at the Bank."""
     lots: dict[int, Counter]
     reserve_tokens: int = 0
 
@@ -168,6 +171,7 @@ class LotKind(str, Enum):
 
 @dataclass
 class Auction:
+    """A running auction on a Bank lot. A container lot takes cash bids, a cash lot takes containers."""
     kind: LotKind
     lot: int
     bidder: int
@@ -188,6 +192,7 @@ class Auction:
 
 @dataclass
 class OffshoreBank:
+    """`holding` has the containers each player has won and not loaded yet."""
     container_lots: list[Counter]
     cash_lots: list[int]
     holding: list[Counter]
@@ -243,12 +248,13 @@ class TurnState:
 
 @dataclass
 class DeliveryAuction:
+    """The sealed bids on a cargo at Container Island. `waiting` has yet to bid."""
     deliverer: int
     bids: dict[int, int]
     waiting: list[int]
     candidates: tuple[int, ...]
     runoff: bool = False
-    # This round's bids, not yet revealed; `bids`, cash and loans already include them.
+    # This round's bids, not yet revealed. `bids`, cash and loans already include them.
     sealed: dict[int, Bid] = field(default_factory=dict)
 
     def clone(self) -> DeliveryAuction:
@@ -271,7 +277,7 @@ class GameState:
     pending: Optional[Decision] = None
     delivery: Optional[DeliveryAuction] = None
     game_over: bool = False
-    # Events of every move while it is a list (see events.py); None, the default, records nothing.
+    # Events of every move while it is a list (see events.py). None, the default, records nothing.
     # clone() never copies it, so searches on copies pay nothing.
     journal: Optional[list[Event]] = field(default=None, repr=False, compare=False)
 
@@ -294,7 +300,7 @@ class GameState:
         return [(player + k) % self.num_players for k in range(1, self.num_players)]
 
     def clone(self) -> GameState:
-        """A copy sharing no mutable object with this state; frozen values (decisions, cards) are shared."""
+        """A copy sharing no mutable object with this state. Frozen values (decisions, cards) are shared."""
         return GameState(
             players=[player.clone() for player in self.players],
             supply=self.supply.clone(),
@@ -357,7 +363,7 @@ def setup_game(num_players: int, length: str = "standard",
                seed: Optional[int] = None, first_player: Optional[int] = None,
                colors: Optional[Sequence[C.PlayerColor]] = None) -> GameState:
     """A new game. `colors` gives each seat its company colour (default: the first ones in
-    PLAYER_COLORS order); it changes nothing else in the deal."""
+    PLAYER_COLORS order) and changes nothing else in the deal."""
     if num_players not in C.SUPPORTED_PLAYER_COUNTS:
         raise ValueError(f"player count must be one of {C.SUPPORTED_PLAYER_COUNTS}")
     colors = tuple(colors) if colors is not None else C.PLAYER_COLORS[:num_players]

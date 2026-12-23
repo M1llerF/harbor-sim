@@ -1,3 +1,5 @@
+"""What the engine is waiting for. Each decision names the player who must answer it."""
+
 from __future__ import annotations
 
 from collections import Counter
@@ -24,12 +26,14 @@ class ChooseRunoffBid:
 
 @dataclass(frozen=True)
 class ChooseDeliveryOutcome:
+    """The deliverer accepts a top bid or buys the cargo. `candidates` hold the top bid."""
     actor: int
     candidates: tuple[int, ...]
 
 
 @dataclass(frozen=True)
 class ChooseReshelving:
+    """An outbid player puts the containers of the returned bid back on their lots."""
     actor: int
     factory: Bag
     harbor: Bag
@@ -41,6 +45,7 @@ class ChooseReshelving:
 
 @dataclass(frozen=True)
 class ChooseBankPlacement:
+    """The payer picks which Bank lots get which containers."""
     actor: int
     containers: Bag
 
@@ -51,6 +56,7 @@ class ChooseBankPlacement:
 
 @dataclass(frozen=True)
 class ChooseSeizure:
+    """The player on the right of `victim` takes containers for unpaid interest."""
     actor: int
     victim: int
     count: int

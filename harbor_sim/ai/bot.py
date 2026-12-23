@@ -2,7 +2,7 @@
 
 `PublicReplay` follows the game from the public history on the native engine, so card inference sees
 the exact position of every opponent decision. The engine checks each chosen move before it is
-returned; if the native side ever fails, the heuristic agent answers instead."""
+returned. If the native side ever fails, the heuristic agent answers instead."""
 
 from __future__ import annotations
 
@@ -118,8 +118,11 @@ def load_model(players: int) -> np.ndarray:
 
 
 class HouseBot:
+    """Searches with the native engine, within the time the clock allows."""
+
     wants_observation = True  # choose() takes an Observation, not a view and a move list
-    slow = True               # thinks for a noticeable time: run it off the display thread
+    slow = True               # thinks for a noticeable time, so the window runs it off its own thread
+
     def __init__(self, seed: int, info: GameInfo):
         self.info = info
         self.rng = random.Random(seed)

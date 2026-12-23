@@ -1,3 +1,5 @@
+"""Every move a player can make, as frozen values the engine checks and plays."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -20,11 +22,13 @@ class BuildWarehouse:
 
 @dataclass(frozen=True)
 class Produce:
+    """`layout` is the whole factory district after producing."""
     layout: Lots
 
 
 @dataclass(frozen=True)
 class FactoryPurchase:
+    """`harbor` is the whole harbor district after buying."""
     seller: int
     bought: Lots
     harbor: Lots

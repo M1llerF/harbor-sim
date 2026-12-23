@@ -1,7 +1,7 @@
 """What the referee sends a bot: the engine's PlayerView plus the public history since its last turn.
 
 The public log lives in the referee. Each seat reads it through its own cursor, so a bot gets each
-record once. Other seats' unrevealed delivery bids appear only as `SealedBid`; the amounts arrive
+record once. Other seats' unrevealed delivery bids appear only as `SealedBid`. The amounts arrive
 later in the public `BidsRevealed` event."""
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from ..view import PlayerView, observe
 
 @dataclass(frozen=True)
 class SealedBid:
-    """Another seat placed a sealed delivery bid; its amount and loans are hidden until revealed."""
+    """Another seat placed a sealed delivery bid. Its amount and loans are hidden until revealed."""
     runoff: bool
 
 
@@ -32,6 +32,7 @@ class Record:
 
 @dataclass(frozen=True)
 class Clock:
+    """The time a bot has left."""
     bank_seconds: float
     decision_limit: float
 
@@ -49,6 +50,7 @@ class GameInfo:
 
 @dataclass(frozen=True)
 class Observation:
+    """Everything a bot gets for one decision."""
     view: PlayerView
     history: tuple[Record, ...]
     clock: Optional[Clock] = None
@@ -97,7 +99,7 @@ def _record(entry: _Entry, seat: int) -> Record:
 
 def build_observation(state: GameState, seat: int, log: PublicLog,
                       clock: Optional[Clock] = None, decision: int = 0) -> Observation:
-    journal, state.journal = state.journal, None  # the history carries events; skip the copy
+    journal, state.journal = state.journal, None  # the history already carries the events
     try:
         view = observe(state, seat)
     finally:

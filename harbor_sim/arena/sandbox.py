@@ -1,10 +1,10 @@
-"""OS-level confinement for bot processes (Windows; no admin rights needed).
+"""OS-level confinement for bot processes (Windows, no admin rights needed).
 
 - A bot runs on a copy of the interpreter whose file carries a Low integrity label, so the process
   runs at Low integrity. It cannot write medium-labelled files (the whole user profile), and it cannot
   open the medium-integrity referee to read its memory.
 - The process starts suspended. Its process object gets a Medium no-read-up/no-write-up label before
-  it runs anything, so other Low bots cannot open it either; the referee still can.
+  it runs anything, so other Low bots cannot open it either. The referee still can.
 - It joins a job object: a memory cap, a hard CPU cap, one process at most (no children), and it is
   killed when the job handle closes.
 
@@ -35,7 +35,7 @@ class Limits:
     memory_mb: int = 512
     cpu_percent: float = 100 / max(1, os.cpu_count() or 1)  # one logical CPU of the machine
     processes: int = 1
-    affinity: Optional[int] = None  # CPU mask; None leaves the default
+    affinity: Optional[int] = None  # CPU mask, None leaves the default
 
 
 if WINDOWS:

@@ -1,3 +1,5 @@
+"""Sends each move to the rule registered for its type."""
+
 from functools import singledispatch
 
 from .errors import IllegalMove

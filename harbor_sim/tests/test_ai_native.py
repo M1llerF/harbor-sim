@@ -24,7 +24,7 @@ def differences(ours, theirs, path=""):
 
 
 def replay(players, seed, agents, max_moves=1500):
-    """Plays one game on both engines; returns how many moves of each type it checked."""
+    """Plays one game on both engines and returns how many moves of each type it checked."""
     lib = bridge.load()
     state = setup_game(players, seed=seed)
     native = bridge.to_native(state)

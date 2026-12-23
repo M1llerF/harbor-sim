@@ -74,7 +74,7 @@ def test_opponent_cards_do_not_change_the_view():
 
 
 def play_round(start: GameState, viewer: int, viewer_bid: Bid, rng: random.Random) -> list[GameState]:
-    """Plays one sealed bidding round with random opponent bids; returns the state before each bid."""
+    """Plays one sealed bidding round with random opponent bids and returns the state before each bid."""
     state, before_each_bid = start.clone(), []
     while type(state.pending) is type(start.pending):
         before_each_bid.append(state.clone())

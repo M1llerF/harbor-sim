@@ -316,7 +316,7 @@ def log_line(entry: dict) -> str:
 
 
 def counted_seconds(seconds: float, history: list[dict]) -> float:
-    """A generation far slower than usual means the machine slept; count a typical one instead."""
+    """A generation far slower than usual means the machine slept. Count a typical one instead."""
     if len(history) < 3:
         return seconds
     typical = median(entry["seconds"] for entry in history[-10:])
@@ -326,7 +326,7 @@ def counted_seconds(seconds: float, history: list[dict]) -> float:
 def run_search(search: SearchState, run_dir: Path, hours: float, pool=None,
                max_generations: Optional[int] = None, verbose: bool = True) -> SearchState:
     """Runs generations until the total time (over all resumes, sleep excluded) would pass
-    `hours`, leaving room for the playoff, or until `max_generations` in total; then runs the
+    `hours`, leaving room for the playoff, or until `max_generations` in total. Then runs the
     playoff."""
     budget = hours * 3600
     search.finished = False
@@ -380,7 +380,7 @@ def main() -> None:
         print(f"resuming {run_dir} at generation {search.generation}, {search.elapsed / 3600:.2f} h used", flush=True)
     else:
         if checkpoint_path(run_dir).exists():
-            parser.error(f"{run_dir} already has a checkpoint; use --resume or another --tag")
+            parser.error(f"{run_dir} already has a checkpoint, use --resume or another --tag")
         search = new_search(SearchConfig(players=args.players, length=args.length, popsize=args.popsize,
                                          games_per_eval=args.games_per_eval, seed=args.seed,
                                          playoff_games=args.playoff_games))

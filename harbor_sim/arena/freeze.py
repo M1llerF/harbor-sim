@@ -4,7 +4,7 @@
     python -m harbor_sim.arena.freeze submit A 1 FOLDER       # archive FOLDER as A round 1, scan, smoke-test
     python -m harbor_sim.arena.freeze verify PATH             # check a frozen folder against its manifest
 
-Every frozen folder carries MANIFEST.json (SHA-256 per file) and its digest is printed; the
+Every frozen folder carries MANIFEST.json (SHA-256 per file) and its digest is printed. The
 orchestrator keeps the digests and evaluation re-verifies them."""
 
 from __future__ import annotations
@@ -90,7 +90,7 @@ def scan(folder: Path) -> list[str]:
 def submit(who: str, round_no: int, source: Path) -> dict:
     size_mb = sum(p.stat().st_size for p in source.rglob("*") if p.is_file()) / 2**20
     if size_mb > MAX_SUBMISSION_MB:
-        raise SystemExit(f"submission is {size_mb:.1f} MB; the limit is {MAX_SUBMISSION_MB} MB")
+        raise SystemExit(f"submission is {size_mb:.1f} MB, the limit is {MAX_SUBMISSION_MB} MB")
     if not (source / "bot.py").exists():
         raise SystemExit("a submission needs bot.py with make_bot(seed, info)")
     target = ARCHIVE / who / f"r{round_no}"

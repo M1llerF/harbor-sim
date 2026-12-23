@@ -1,6 +1,6 @@
 // A fast one-ply player: it lists sensible moves, applies each to a copy, and keeps the one whose
 // position it values most. The valuation is agents/heuristic.py's, so its tuned parameter sets carry
-// over; the cargo choice, the end-of-game check and the noise are new. Playouts use it for every seat.
+// over. The cargo choice, the end-of-game check and the noise are new. Playouts use it for every seat.
 #pragma once
 #include "engine.hpp"
 #include <cmath>
@@ -162,7 +162,7 @@ struct Mind {                        // one player's view of one decision
     if (mem.stagnant) v += p.stallUrgency * mem.stagnant * (1 - sum5(s.supply) / (float)(NC * s.total));
     return v;
   }
-  // Our lead, in dollars, once a finished game is counted; rivals' islands at their expected value.
+  // Our lead, in dollars, once a finished game is counted, with rivals' islands at their expected value.
   float finalLead(const State& s) const {
     float best = -1e9;
     auto score = [&](int i) { const PlayerS& q = s.p[i]; return q.cash + islandNow(s, i) - LOAN_PENALTY * q.loans + 3 * (sum5(q.cargo) + sum5(q.hold)) + 2 * hStored(q); };
@@ -171,7 +171,7 @@ struct Mind {                        // one player's view of one decision
   }
 };
 
-// ---- move building ------------------------------------------------------------------------------
+// Move building.
 struct MoveList {
   Move m[160]; int n = 0;
   Move& add(uint8_t type) { Move& x = m[n < 160 ? n++ : 159]; memset(&x, 0, sizeof x); x.type = type; if (type == M_SAIL) x.b = -1; return x; }
@@ -413,7 +413,7 @@ inline void remember(const State& s, Memory& mem, int me) {   // counts our turn
   mem.stagnant = now == mem.seenSupply ? mem.stagnant + 1 : 0; mem.seenTurn = s.turn; mem.seenSupply = now;
 }
 
-// Values every candidate; values[] in dollars. Moves that would end the game wrongly get -1e6.
+// Values every candidate, in dollars. Moves that would end the game wrongly get -1e6.
 inline void valueMoves(const State& s, const Mind& mind, const MoveList& list, float* values, Rng& rng) {
   const Params& p = mind.p;
   float here = mind.value(s), effect = 0;

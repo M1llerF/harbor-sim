@@ -2,7 +2,7 @@
 
 Hidden from the viewer: opponents' scoring cards, and opponents' delivery bids
 (normal or runoff) that are sealed but not yet revealed. Bluff cards only
-disguise sealed bids; the engine never spends them, so hiding the sealed bids,
+disguise sealed bids. The engine never spends them, so hiding the sealed bids,
 with the cash and loans that paid for them, hides their use too."""
 
 from __future__ import annotations

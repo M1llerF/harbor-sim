@@ -70,7 +70,7 @@ def main() -> None:
                  history_blocks=counts(args.history_blocks), rng=random.Random(secrets.randbits(62)))
     name = f"round_{args.round}{args.tag}"
     out = COMPETITION / "results" / f"{name}.jsonl"
-    print(f"{len(games)} games planned -> {out}", flush=True)
+    print(f"{len(games)} games planned, written to {out}", flush=True)
     started = time.time()
     results = run(games, out, python=sandbox.low_python(LOW_PYTHON_DIR), workers=args.workers,
                   time_control=TimeControl(), deadline_seconds=args.minutes * 60 if args.minutes else None)

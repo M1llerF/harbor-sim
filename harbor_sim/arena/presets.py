@@ -1,8 +1,8 @@
 """Baseline opponents: existing agents and style presets of HeuristicAgent.
 
 Each style moves a few parameters away from the evolved 4-player best toward one way of playing.
-`behaviour` tests in the competition check that each preset really plays its style. The withheld
-opponents of the final tournament are random presets drawn by `withheld_params` with a secret seed."""
+The withheld opponents of the final tournament are random presets drawn by `withheld_params` with a
+secret seed."""
 
 from __future__ import annotations
 

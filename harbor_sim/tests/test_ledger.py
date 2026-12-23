@@ -261,7 +261,7 @@ def test_every_count_a_bid_changes_is_private_to_the_bidder():
 def test_invariants_check_every_zone():
     s = game(3)
     s.check_invariants()
-    stock(s, s.players[0].board.factory_district.lots[1], R, 2)  # 1 factory stores 2; one is already there
+    stock(s, s.players[0].board.factory_district.lots[1], R, 2)  # 1 factory stores 2, and one is already there
     with pytest.raises(AssertionError, match="over capacity"):
         s.check_invariants()
     s = game(3)

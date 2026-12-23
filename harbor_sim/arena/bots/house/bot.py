@@ -1,4 +1,4 @@
-"""The house bot as an arena entrant; the bot itself lives in harbor_sim/ai."""
+"""The house bot as an arena entrant. The bot itself lives in harbor_sim/ai."""
 
 from harbor_sim.ai.bot import HouseBot
 

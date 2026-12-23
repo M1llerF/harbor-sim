@@ -64,7 +64,7 @@ def time_games(games: int) -> tuple[int, float]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--games", type=int, default=40, help="random games per round")
-    parser.add_argument("--rounds", type=int, default=3, help="rounds of games; the fastest is reported")
+    parser.add_argument("--rounds", type=int, default=3, help="rounds of games, of which the fastest is reported")
     parser.add_argument("--states", type=int, default=200, help="mid-game states to clone, observe and determinize")
     parser.add_argument("--clone-repeats", type=int, default=20)
     args = parser.parse_args()

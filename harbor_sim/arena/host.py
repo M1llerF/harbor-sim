@@ -1,7 +1,7 @@
 """Runs one bot in its own process: `python -I host.py ENGINE_ROOT BOT_DIR [LIBRARY_DIR ...]`.
 
 Talks to the referee over stdin/stdout in length-prefixed frames. The referee sends pickles
-(init, decide, quit); the bot answers in JSON. `print` in a bot goes to stderr."""
+(init, decide, quit), the bot answers in JSON. `print` in a bot goes to stderr."""
 
 from __future__ import annotations
 

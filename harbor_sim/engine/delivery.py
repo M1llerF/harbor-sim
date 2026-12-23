@@ -1,3 +1,5 @@
+"""Deliveries to Container Island: sealed bids, a runoff for ties, then sale or buy-out."""
+
 from __future__ import annotations
 
 from .. import components as C

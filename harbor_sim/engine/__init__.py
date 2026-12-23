@@ -1,3 +1,5 @@
+"""The rules. apply() plays a move or raises IllegalMove and leaves the state untouched."""
+
 from __future__ import annotations
 
 from .. import components as C

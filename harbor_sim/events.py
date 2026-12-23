@@ -1,6 +1,6 @@
 """What happened, as the ledger and turn flow record it in `state.journal`.
 
-An event with `visible_to` set is seen only by that player: the cash and loans behind a
+An event with `visible_to` set is seen only by that player. The cash and loans behind a
 sealed delivery bid stay private until BidsRevealed. observe() hands each seat only the
 events it may see."""
 

@@ -52,7 +52,7 @@ inline void features(const State& s, float* x) {
   f[j++] = s.aOn[0] ? sum5(s.conLot[s.aLot[0]]) / 4.f : 0; f[j++] = s.aOn[1] ? s.cashLot[s.aLot[1]] / 10.f : 0; f[j++] = 1;
 }
 
-struct Net {                            // input -> h1 -> h2 -> (n win logits, n margins / 30), ReLU
+struct Net {                            // two hidden layers (ReLU), out: n win logits, then n margins / 30
   int in = 0, h1 = 0, h2 = 0, out = 0;
   std::vector<float> w1, b1, w2, b2, w3, b3;
   bool ready() const { return in > 0; }
@@ -71,4 +71,4 @@ struct Net {                            // input -> h1 -> h2 -> (n win logits, n
     for (int k = 0; k < s.n; k++) { int i = (s.cur + k) % s.n; win[i] = y[k] / z; margin[i] = 30 * y[s.n + k]; }
   }
 };
-extern Net NETS[2][MAXP + 1];           // by slot and player count; the second slot lets two networks duel
+extern Net NETS[2][MAXP + 1];           // by slot and player count, the second slot lets two networks duel

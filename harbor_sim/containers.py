@@ -1,3 +1,5 @@
+"""Frozen groups of containers, used in moves, decisions and events."""
+
 from __future__ import annotations
 
 from collections import Counter
@@ -9,6 +11,7 @@ from .components import Color
 
 @dataclass(frozen=True)
 class Bag:
+    """Containers counted by colour."""
     items: tuple[tuple[Color, int], ...] = ()
 
     @classmethod
@@ -28,6 +31,7 @@ class Bag:
 
 @dataclass(frozen=True)
 class Lots:
+    """Containers for sale, as (price, colour, count)."""
     items: tuple[tuple[int, Color, int], ...] = ()
 
     @classmethod
@@ -60,6 +64,7 @@ class Lots:
 
 
 def sub_bags(counts: Counter, size: int) -> Iterable[Counter]:
+    """Every way to take `size` containers out of `counts`."""
     colors = [c for c in sorted(counts) if counts[c] > 0]
 
     def build(index: int, remaining: int) -> Iterable[Counter]:
