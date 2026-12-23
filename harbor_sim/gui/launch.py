@@ -9,8 +9,8 @@ from typing import Optional, Sequence
 from ..interact.bots import BOT_KINDS
 from ..interact.session import GameConfig
 from .app import HarborApp
-from .happenings import SCENES
 from .hours import CHOICES
+from .scenes import SCENES, seating
 from .skins import DEFAULT_SKIN, SKINS
 
 DEMO_DELAY_MS = 15
@@ -51,7 +51,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     app.ambience.only = args.scene
     app.hours.set(args.time)
     if args.demo:
-        config = GameConfig(players=args.players, human_seat=None, bots=[args.bot] * args.players, seed=args.seed)
+        config = GameConfig(players=args.players, human_seat=None, bots=[args.bot] * args.players, seed=args.seed,
+                            colors=seating(args.scene, args.players))
         root.after(50, lambda: app.start(config))
     else:
         root.after(50, app.new_game)

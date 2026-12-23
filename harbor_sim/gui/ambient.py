@@ -19,14 +19,15 @@ from ..events import Built, ContainersMoved
 from ..zones import SUPPLY, Piece
 from .animate import made_in_flow
 from .geometry import Point
-from .happenings import STILL, Board, Program, Seen
+from .happenings import Program
 from .places import Places, tinted
 from .pixels import photo, pixels
+from .scenes import SCENES
 from .sprites import Sprite
+from .stage import PICTURES, STILL, Board, Seen
 from .tools.pixel.art import container_island as ci
 from .tools.pixel.art import looks
 from .tools.pixel.art.companies import THEMES
-from .tools.pixel.art.frames import FRAMES
 from .tools.pixel.art.master import MASTER
 from .workings import LIGHTHOUSES, WORKINGS
 
@@ -40,7 +41,8 @@ PUFF_LIFE = 33                     # how many ticks a puff of smoke lasts
 PUFF_EVERY, BUSY_PUFF_EVERY = 33, 11     # ticks between a chimney's puffs
 RISE, DRIFT = 11, 6                # how far a puff climbs and is carried east
 GLINTS, GLINT_LIFE, GLINT_REST = 6, 14, 60
-SHINES = {name: looks.LAMP for name in ("furnace_red", "loom_yellow", "weld_white", "lamp_black")}     # not dark at night
+SHINES = {name: looks.LAMP for name in ("furnace_red", "loom_yellow", "weld_white", "lamp_black", "bank_door")}     # not dark at night
+CLEAR = ("person", "guard", "robot", "fisher", "angler", "crab", "suit", "porter", "mouse", "gull", "duck_walk", "drone")
 OPEN_WATER = ("deep", "crest", "deep_dk")
 
 PUFF_ROWS = (                      # a light top left, b body, c shaded underside
@@ -105,6 +107,10 @@ class Ambience:
         self.shifts, self.busy, self.puffs, self.heard, self.open_water = {}, {}, [], set(), None
         self.program = Program(session.config.seed, {p.index: p.color.value for p in session.committed.players}, self.only)
         self.program.next += self.clock
+        if self.only and not self.program.only:
+            print(f"The scene {self.only} cannot play in this game. It needs these companies: {', '.join(SCENES[self.only].needs)}.")
+        elif self.only and not self.app.skin.art:
+            print(f"The scene {self.only} cannot play on this table. Scenes play only on the pixel table.")
         if self.app.lively.get():
             self.after_id = self.app.root.after(TICK_MS, self._tick)
 
@@ -219,9 +225,11 @@ class Ambience:
         self.items = {key: shown._replace(image=None) for key, shown in self.items.items()}
         self._show()
 
-    def _picture(self, key, rows, colours, tag=looks.SCENE):
+    def _picture(self, key, rows, colours, tag=looks.SCENE, clear=False):
+        """In the table's look. Who should stay `clear` to see by night is as light as at dawn."""
         if key not in self.pictures:
-            picture = looks.apply(pixels(rows, colours), self.app.scene.look, tag)
+            look = self.app.scene.look
+            picture = looks.apply(pixels(rows, colours), "dawn" if clear and look == "night" else look, tag)
             self.pictures[key] = photo(self.app.root, picture, self.scale)
         return self.pictures[key]
 
@@ -255,7 +263,7 @@ class Ambience:
             for name, dx, dy in WORKINGS[colour]:
                 key = "machine", seat, name
                 if name != "smoke" and not self._rests(key, corner[1]):
-                    frames, colours = FRAMES[name]
+                    frames, colours = PICTURES[name]
                     frame = (self.clock // (BUSY_PACE if busy else PACE) + seat) % len(frames)
                     self._draw(key, self._picture((name, frame), frames[frame], colours, SHINES.get(name, looks.SCENE)), corner[0] + dx, corner[1] + dy)
         for slot, born, x, y, look in self.puffs:
@@ -279,7 +287,7 @@ class Ambience:
 
     def _scene(self) -> None:
         state = self.app.drawn_state
-        self.program.tick(self.clock, state.turn, self._board)
+        self.program.tick(self.clock, state.turn, self._board, self.app.scene.look)
         self._cover()
         for n, seen, under in self.program.cast(self.clock):
             key = BELOW if under else "scene", n
@@ -304,7 +312,7 @@ class Ambience:
         return Board(self.app.scene.cell_of[seat], len(board.factories), board.warehouses)
 
     def _actor(self, item: tuple, seen: Seen) -> None:
-        frames, colours = FRAMES[seen.picture]
+        frames, colours = PICTURES[seen.picture]
         rows, x, y = frames[seen.frame], seen.x, seen.y
         if seen.west:
             rows = tuple(row[::-1] for row in rows)
@@ -324,7 +332,8 @@ class Ambience:
             return
         main, shade = self._livery(self.program.scene.seat)
         key = (seen.picture, seen.frame, seen.west, len(rows), len(rows[0]), x - seen.x, y - seen.y, main)
-        self._draw(item, self._picture(key, rows, tinted(colours, main, shade), SHINES.get(seen.picture, looks.SCENE)), x, y)
+        self._draw(item, self._picture(key, rows, tinted(colours, main, shade), SHINES.get(seen.picture, looks.SCENE),
+                                       seen.picture.startswith(CLEAR)), x, y)
 
     def _still(self, item: tuple, seen: Seen) -> None:
         """A still piece's own picture, moved from its place."""
@@ -348,7 +357,7 @@ class Ambience:
         table = self.app.scene.table.a
         if self.open_water is None:
             self.open_water = np.any([np.all(table == MASTER[c], axis=-1) for c in OPEN_WATER], axis=0)
-        rows, colours = FRAMES[seen.picture]
+        rows, colours = PICTURES[seen.picture]
         letters = np.array([list(row) for row in rows[seen.frame]])
         h, w = letters.shape
         x0, x1 = max(0, seen.x), min(table.shape[1], seen.x + w)

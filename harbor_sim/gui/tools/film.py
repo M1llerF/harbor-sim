@@ -4,7 +4,7 @@ The window is transparent and behind the others. Time only passes when `Film.wai
 is the same every time and takes no longer than its pictures.
 
     python -m harbor_sim.gui.tools.film moves OUT [--seeds 1 2 3] [--players 5]     one sheet per kind of move
-    python -m harbor_sim.gui.tools.film life OUT [--only truck gull]                one sheet per scene"""
+    python -m harbor_sim.gui.tools.film life OUT [--only truck gull] [--time night] one sheet per scene"""
 
 from __future__ import annotations
 
@@ -23,8 +23,11 @@ from ...interact.session import GameConfig
 from ...movegen import legal_moves
 from ...moves import RepayLoan, Reprice, TakeLoan
 from ..app import HarborApp
-from ..happenings import SCENES, STILL
+from ..scenes import SCENES
+from ..stage import PICTURES, STILL
 from .pixel.art.container_island import PLAYER
+from .pixel.art.frames import LEVIATHAN
+from .pixel.art.table import QUAY
 from .turn_exam import photograph
 
 SIZE = (640, 360)
@@ -174,20 +177,35 @@ def moves(out: Path, seeds: list[int], players: int = 4) -> None:
         film.close()
 
 
-TEAMS = (["orange", "purple", "teal", "pink"], ["black", "teal", "orange", "purple"])     # seats from the bottom left, clockwise
+# Seats from the bottom left, clockwise. Each company has its quay on both sides once.
+TEAMS = ["orange", "purple", "teal", "pink"], ["black", "teal", "orange", "purple"], ["teal", "black", "pink", "orange"]
 
 
-def life(out: Path, only: list[str], shots: int = 14) -> None:
-    """Films each scene from its start to its end, and the factories while they work."""
+def size(picture: str) -> tuple[int, int]:
+    """Its width and height, for a still piece a guess."""
+    if picture not in PICTURES:
+        return LEVIATHAN if picture == "sea_monster" else (12, 12)
+    rows = PICTURES[picture][0][0]
+    return len(rows[0]), len(rows)
+
+
+def life(out: Path, only: list[str], time: str = "day", shots: int = 14) -> None:
+    """Films each scene from its start to its end, a company's on both kinds of board."""
+    done = set()
     for team, colours in enumerate(TEAMS):
         film = Film(5, colours)
         app = film.app
         for _ in range(60):
             film.step()
+        app.hours.set(time)
+        app.daytime.changed()
+        film.wait(6000)
         for name in only:
             owner = SCENES[name].owner
-            if owner in PLAYER and owner not in colours or team and (owner in TEAMS[0] and owner != "teal" or owner not in PLAYER):
+            quay = QUAY[app.scene.cell_of[colours.index(owner)]] if owner in colours else ""
+            if owner in PLAYER and not quay or (name, quay) in done:
                 continue
+            done.add((name, quay))
             ambience = app.ambience
             ambience.only = name
             ambience.start()
@@ -199,17 +217,15 @@ def life(out: Path, only: list[str], shots: int = 14) -> None:
             place = {s.style: s for s in app.renderer.sprites}           # a still piece's spots are offsets from its place
             spots = [s._replace(x=s.x + round(p.x - p.w / 2), y=s.y + round(p.y - p.h / 2))
                      if s.picture.startswith(STILL) and (p := place[s.picture]) else s for s in spots]
-            x0, x1 = max(0, min(s.x for s in spots) - 14), min(640, max(s.x for s in spots) + 24)
-            y0, y1 = max(0, min(s.y for s in spots) - 14), min(332, max(s.y for s in spots) + 22)
-            if name == "sea monster":
-                y1 += 30
+            x0, x1 = max(0, min(s.x for s in spots) - 14), min(640, max(s.x + size(s.picture)[0] for s in spots) + 14)
+            y0, y1 = max(0, min(s.y for s in spots) - 14), min(332, max(s.y + size(s.picture)[1] for s in spots) + 14)
             for _ in range(shots):
                 pictures.append(film.picture().crop((x0, y0, x1, y1)))
                 film.wait(110 * max(1, length // (shots - 1)))
             zoom = max(1, min(4, 900 // (x1 - x0)))
             columns = max(1, 1800 // ((x1 - x0) * zoom))
-            sheet([(f"{name}, {length * 110 // 1000} s", pictures)], columns, zoom).save(out / f"scene-{name.replace(' ', '-')}-{team}.png")
-            print(name, team, length)
+            sheet([(f"{name}, {length * 110 // 1000} s", pictures)], columns, zoom).save(out / f"scene-{name.replace(' ', '-')}-{quay or 'sea'}-{time}.png")
+            print(name, quay, length)
         film.close()
 
 
@@ -220,12 +236,13 @@ def main() -> None:
     parser.add_argument("--seeds", type=int, nargs="+", default=[1, 2])
     parser.add_argument("--players", type=int, default=4, choices=(3, 4, 5))
     parser.add_argument("--only", nargs="+", default=list(SCENES))
+    parser.add_argument("--time", choices=("day", "night"), default="day")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     if args.what == "moves":
         moves(args.out, args.seeds, args.players)
     else:
-        life(args.out, args.only)
+        life(args.out, args.only, args.time)
 
 
 if __name__ == "__main__":
