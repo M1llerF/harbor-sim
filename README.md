@@ -2,7 +2,7 @@
 
 **Harbor Sim is based on the board game [Container](https://en.wikipedia.org/wiki/Container_(board_game)), designed by Franz-Benno Delonge, Thomas Ewert and Kevin Nesbitt.** It was first published by Valley Games in 2007, then by Mercury Games and now by Allplay. All credit for the game itself goes to them. If you like this, buy the real thing and play it with friends.
 
-This is a free fan project. It is not made, approved or supported by the designers or publishers. The code and the pixel art were made for this project, and the rules are explained in my own words. The official rulebook and pictures of the real game are not included.
+This is a free fan project. It is not made, approved or supported by the designers or publishers. The code and the pixel art were made for this project, and the rules are explained in my own words. The five companies, with their names and animals, come from the boards of the Allplay edition. The official rulebook and pictures of the real game are not included.
 
 ## Why I made this
 I played Container and realized how complex it gets. There are no fixed prices. The players set them all, everyone hides what their containers are worth, and one bad auction can cost you the game. It made me wonder if I could make a bot that plays it well, and does so consistently.
@@ -45,7 +45,7 @@ python -m harbor_sim.gui --demo    # watch the bots play a whole game
 
 The first start takes a few seconds longer, because the table is drawn once and then kept.
 
-[HOW_TO_PLAY.md](harbor_sim/HOW_TO_PLAY.md) explains the window, the controls and all the rules. In the game, press **?** for the keys.
+[HOW_TO_PLAY.md](harbor_sim/HOW_TO_PLAY.md) explains the window, the controls and all the rules. In the game, press **F1** for the rules and **?** for the keys.
 
 ## Test
 ```
