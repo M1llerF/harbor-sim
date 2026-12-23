@@ -77,10 +77,12 @@ SCORING_ROW_VALUES = (10, None, 6, 4, 2)
 TWO_VALUE_FULL = 10
 TWO_VALUE_PARTIAL = 5
 
-# The first three cards are read from the rulebook's scoring example (p.19); all
-# are rotations of one colour cycle, so the last two are inferred as the
-# remaining rotations. Check them against the physical cards.
+# The five cards are the five rotations of one colour cycle. All five were checked
+# against the physical cards (2026-12-22). The physical cards are numbered by
+# shift 0, 1, 2, 3, 4; this tuple keeps its historical order (0, 1, 3, 2, 4)
+# because cards are dealt with rng.sample, and reordering would change every
+# seeded deal.
 _CYCLE = (Color.WHITE, Color.GREEN, Color.RED, Color.BLUE, Color.YELLOW)
 SCORING_CARDS: tuple[tuple[Color, ...], ...] = tuple(
     _CYCLE[shift:] + _CYCLE[:shift] for shift in (0, 1, 3, 2, 4))
-SCORING_CARDS_VERIFIED = (True, True, True, False, False)
+SCORING_CARDS_VERIFIED = (True, True, True, True, True)

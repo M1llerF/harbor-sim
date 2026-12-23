@@ -4,7 +4,7 @@ import random
 from collections import Counter
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING, Mapping, Optional
+from typing import TYPE_CHECKING, Mapping, Optional, Sequence
 
 from . import components as C
 from .components import Color
@@ -354,9 +354,15 @@ class GameState:
 
 
 def setup_game(num_players: int, length: str = "standard",
-               seed: Optional[int] = None, first_player: Optional[int] = None) -> GameState:
+               seed: Optional[int] = None, first_player: Optional[int] = None,
+               colors: Optional[Sequence[C.PlayerColor]] = None) -> GameState:
+    """A new game. `colors` gives each seat its company colour (default: the first ones in
+    PLAYER_COLORS order); it changes nothing else in the deal."""
     if num_players not in C.SUPPORTED_PLAYER_COUNTS:
         raise ValueError(f"player count must be one of {C.SUPPORTED_PLAYER_COUNTS}")
+    colors = tuple(colors) if colors is not None else C.PLAYER_COLORS[:num_players]
+    if len(colors) != num_players or len(set(colors)) != num_players:
+        raise ValueError("colors must give each seat a different colour")
     if length not in C.CONTAINERS_PER_COLOR:
         raise ValueError(f"length must be one of {tuple(C.CONTAINERS_PER_COLOR)}")
     rng = random.Random(seed)
@@ -392,7 +398,7 @@ def setup_game(num_players: int, length: str = "standard",
         supply.warehouses -= 1
         supply.factories[color] -= 1
         supply.containers[color] -= 1
-        players.append(Player(index=i, color=C.PLAYER_COLORS[i], scoring_card=cards[i], board=board))
+        players.append(Player(index=i, color=colors[i], scoring_card=cards[i], board=board))
 
     if first_player is None:
         first_player = rng.randrange(num_players)

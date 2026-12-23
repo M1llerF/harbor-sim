@@ -71,3 +71,15 @@ def test_seed_is_deterministic():
     a, b = setup_game(5, seed=42), setup_game(5, seed=42)
     assert [p.scoring_card for p in a.players] == [p.scoring_card for p in b.players]
     assert a.bank.container_lots == b.bank.container_lots
+
+
+def test_seats_can_take_any_company_colours_without_changing_the_deal():
+    from harbor_sim.components import PlayerColor as P
+    plain = setup_game(4, seed=11)
+    coloured = setup_game(4, seed=11, colors=(P.BLACK, P.ORANGE, P.PURPLE, P.TEAL))
+    assert [p.color for p in coloured.players] == [P.BLACK, P.ORANGE, P.PURPLE, P.TEAL]
+    for a, b in zip(plain.players, coloured.players):
+        assert (a.scoring_card, a.board.factories, a.cash) == (b.scoring_card, b.board.factories, b.cash)
+    assert plain.first_player == coloured.first_player
+    with pytest.raises(ValueError):
+        setup_game(3, seed=1, colors=(P.BLACK, P.BLACK, P.TEAL))
