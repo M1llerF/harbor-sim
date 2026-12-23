@@ -298,18 +298,23 @@ def build() -> Path:
             fresh.unlink(missing_ok=True)
             print(compiled.stderr, file=sys.stderr)
             raise RuntimeError("g++ could not compile it")
-        os.replace(fresh, target)
-        _remove_leftovers(target)
+        try:
+            os.replace(fresh, target)
+        except OSError:  # if another process was faster and has loaded its library, that one will do
+            if not target.exists():
+                raise
+        _remove_leftovers(target, fresh)
     return target
 
 
-def _remove_leftovers(current: Path) -> None:
-    """Older libraries, and halves left behind when a window closed while compiling."""
-    abandoned = [p for p in NATIVE.glob("building-*.tmp") if time.time() - p.stat().st_mtime > 600]
-    for old in [p for p in NATIVE.glob("house-*.dll") if p != current] + abandoned:
+def _remove_leftovers(current: Path, own: Path) -> None:
+    """Older libraries, our own file if it was not needed, and halves left behind when a window closed while compiling."""
+    for old in [*NATIVE.glob("house-*.dll"), *NATIVE.glob("building-*.tmp")]:
         try:
-            old.unlink()
-        except OSError:  # still in use
+            compiling = old.suffix == ".tmp" and old != own and time.time() - old.stat().st_mtime < 600
+            if old != current and not compiling:
+                old.unlink()
+        except OSError:  # still in use, or already gone
             pass
 
 

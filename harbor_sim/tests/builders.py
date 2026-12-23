@@ -1,5 +1,6 @@
 """Small positions and helpers that the tests share."""
 
+import shutil
 from collections import Counter
 
 import pytest
@@ -14,7 +15,9 @@ from harbor_sim.state import GameState, Location, TurnState, setup_game
 W, G, R, B, Y = Color.WHITE, Color.GREEN, Color.RED, Color.BLUE, Color.YELLOW
 
 _problem = house_bot_problem()
-needs_house_bot = pytest.mark.skipif(bool(_problem), reason=f"the house bot is not available: {_problem}")
+# With a compiler at hand a problem is a fault, so the tests run and fail.
+needs_house_bot = pytest.mark.skipif(bool(_problem) and shutil.which("g++") is None,
+                                     reason=f"the house bot is not available: {_problem}")
 
 
 def game(players: int = 3, first: int = 0) -> GameState:
