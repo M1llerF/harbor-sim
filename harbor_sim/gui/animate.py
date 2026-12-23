@@ -4,6 +4,9 @@
 before the move and the one drawn after it. A tween either moves a sprite of the new drawing
 (it starts at its old place and goes home) or flies a ghost sprite (a banknote for a payment).
 
+Every move is shown once, when it happens. A guided action shows its steps as they are made, so when its move is
+played at last, `unseen` leaves only what the table did not show already.
+
 What happens together plays in order: a ship sails first, and only when it has landed do its gangway and lines
 show, its new goods come aboard and its owner pay (each tween's `window`). On the pixel table `places`
 (gui/places.py) says where goods and money start and end when the event only says "the supply", such as the door
@@ -31,7 +34,7 @@ from ..events import Built, CashPaid, ContainersMoved, Event, ShipMoved
 from ..interact.flow_run import CardAction
 from ..interact.pieces import Token, container, ship_token
 from ..state import Side
-from ..zones import SUPPLY, ZoneId, ZoneKind
+from ..zones import SUPPLY, Piece, ZoneId, ZoneKind, dock, purse
 from .geometry import Point, heading_to, rotate
 from .photo_layout import HEADINGS, OVERLAY_SIZES
 from .places import CRATE_OUT, SITE_DONE, Places
@@ -201,25 +204,85 @@ def plan(events: Sequence[Event], before: Sequence[Sprite], after: Sequence[Spri
 
 
 def made_in_flow(flow, before: Sequence[Sprite]) -> tuple[Event, ...]:
-    """The goods a running flow has just laid out for its player to price: they have only now left the factories."""
+    """What the latest step of a running flow did: new goods to price, a sail, containers moved, and the money for it.
+    `unseen` drops what the last drawing showed."""
     if flow is None:
         return ()
-    fresh = []
+    found: list[Event] = []
+    me, was, now = flow.me, flow.view.state.players, flow.preview.players
     for zone, bag in flow.draft.staged.items():
         if zone.kind is ZoneKind.IN_HAND and zone.key is Side.FACTORY and flow.flow.action is CardAction.PRODUCE \
                 and not any(s.zone == zone and s.token is not None for s in before):
-            fresh.append(ContainersMoved(SUPPLY, zone, Bag.of(bag)))
-    return tuple(fresh)
+            found.append(ContainersMoved(SUPPLY, zone, Bag.of(bag)))
+    berths = [dock(p.ship.location, p.ship.harbor_owner) for p in (was[me], now[me])]
+    if berths[0] != berths[1]:
+        found.append(ShipMoved(me, *berths))
+    step = flow._history[-1] if flow._history else ("",)
+    count = sum(n if dst is None else 1 for *_, dst, n in step[1]) if step[0] == "group" else step[0] == "place"
+    moved = [g for g in flow.draft.gestures[-count:] if g.token.piece is Piece.CONTAINER] if count else []
+    found += [ContainersMoved(g.src, g.dst, Bag.of({g.token.color: g.count})) for g in moved]
+    if any(isinstance(e, ContainersMoved) and e.src == SUPPLY for e in found) or any(
+            sum(s.zone == g.src and s.token == g.token for s in before) > flow.draft.held(g.src)[g.token.color] for g in moved):
+        found += [CashPaid(purse(me), purse(p.index), p.cash - was[p.index].cash) for p in now
+                  if p.index != me and p.cash > was[p.index].cash]
+    return tuple(found)
+
+
+def unseen(events: Sequence[Event], before: Sequence[Sprite], after: Sequence[Sprite]) -> list[Event]:
+    """The events, less what the drawing before them showed already: goods that lie where they went, a ship at its
+    new berth, money both sides have counted, a building that stands."""
+    def look(zone: ZoneId, sprites: Sequence[Sprite], token: Optional[Token] = None) -> list[tuple]:
+        return sorted((s.x, s.y, s.asset or "", s.text) for s in sprites if s.zone == zone and (token is None or s.token in (token, None)))
+
+    def changed(zone: ZoneId, token: Optional[Token] = None) -> bool:
+        return look(zone, before, token) != look(zone, after, token)
+
+    def berth(owner: int, sprites: Sequence[Sprite]) -> Optional[tuple]:
+        return next(((s.x, s.y, s.angle) for s in sprites if s.token == ship_token(owner)), None)
+
+    def fresh(src: ZoneId, dst: ZoneId, token: Token, n: int) -> int:
+        """How many of n containers were not seen moving: as many as left the one place or came to the other."""
+        if not changed(dst, token) and (src == SUPPLY or not changed(src, token)):
+            return 0
+        there = [sum(s.zone == zone and s.token == token for s in sprites) for zone in (src, dst) for sprites in (before, after)]
+        moved = max(there[3] - there[2], there[0] - there[1] if src != SUPPLY else 0)
+        return min(n, moved) if moved > 0 else 0
+
+    found: list[Event] = []
+    for event in events:
+        match event:
+            case ContainersMoved(src=src, dst=dst, bag=bag):
+                trays = {s.zone for s in before if s.token is not None and s.zone is not None and s.zone.owner == dst.owner
+                         and s.zone.kind is ZoneKind.IN_HAND} - {dst} if src == SUPPLY else ()
+                for start in trays or (src,):               # new goods in the tray have left their factory already
+                    left = {color: n for color, count in bag.items if (n := fresh(start, dst, container(color), count))}
+                    if left:
+                        found.append(ContainersMoved(start, dst, Bag.of(left)))
+            case ShipMoved(owner=owner):
+                if berth(owner, before) != berth(owner, after):
+                    found.append(event)
+            case CashPaid(payer=payer, payee=payee):
+                drawn = [zone for zone in (payer, payee) if zone != SUPPLY and (look(zone, before) or look(zone, after))]
+                if all(changed(zone) for zone in drawn):
+                    found.append(event)
+            case Built(piece=piece, color=color, dst=dst):
+                if changed(dst, Token(piece, color)):
+                    found.append(event)
+            case _:
+                found.append(event)
+    return found
 
 
 def play_events(app, events: Sequence[Event], before: Sequence[Sprite], after: Sequence[Sprite],
                 skip: Collection[tuple[ZoneId, ZoneId]], duration_ms: int, ship_ms: int) -> None:
-    """Shows what happened on the table the window has just drawn. Goods laid out in a running flow come with no
-    duration of their own."""
+    """Shows what happened on the table the window has just drawn. A running flow's steps come with no duration of
+    their own."""
     laid_out = app.session.flow is not None and not duration_ms
     if laid_out and app.delay.get() > 0:
         duration_ms = HUMAN_ANIMATION_MS
     places = Places(app.scene, app.drawn_state) if app.skin.art else None
+    steps = [e for e in made_in_flow(app.session.flow, before) if e not in events]     # of an action begun as another ended
+    events = [e for e in unseen([*events, *steps], before, after) if not (isinstance(e, ShipMoved) and (e.src, e.dst) in skip)]
     tweens = plan(events, before, after, skip, getattr(app.scene, "payment", PAYMENT), places)
     sails = any(isinstance(event, ShipMoved) for event in events)
     app.animator.play(tweens, ship_ms if sails else duration_ms)
@@ -257,8 +320,6 @@ def _slides(token: Token, src: ZoneId, dst: ZoneId, n: int, before: Sequence[Spr
     if ends and places is not None and places.stacked(dst):
         pile, ends = (after[ends[0]].x, after[ends[0]].y), []
     from_supply = places is not None and src == SUPPLY
-    if from_supply and sum(s.zone == dst and s.token == token for s in before) >= len(ends):
-        return []                                       # laid out by hand already
     middle = places.middle(src) if places is not None and not starts else None
     if not starts and middle is None and not from_supply:
         return []

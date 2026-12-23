@@ -254,8 +254,11 @@ def test_scripted_drags_play_moves_through_the_engine(window):
     assert verdict and dock(Location.HARBOR, 1) in targets
     verdict, _ = pointer.drag(pointer.sprite(lot(Side.HARBOR, 1, 3), container(W)), pointer.region(ship(0)))
     assert verdict, app.message_text
-    before = app.session.state
+    before, flights = app.session.state, []
+    app.animator.play = lambda tweens, *_: flights.extend(tweens)
     assert app.flow_op("done")
+    assert not flights                         # the table has shown all of it already, step by step
+    del app.animator.play
     sail = Sail(Location.HARBOR, 1, HarborPurchase(Lots.of({3: Counter({W: 1})})))
     assert describe.describe_move(sail, before, 0, names()) in app.session.log
     assert app.session.state.players[0].ship.cargo[W] == 1
