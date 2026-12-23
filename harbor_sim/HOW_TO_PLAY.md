@@ -96,7 +96,7 @@ The photo table is drawn from photos of the real components. It is used for 5 pl
 ### Guided actions
 Every action follows its steps, as on the player-aid card. The automatic parts happen by themselves: Produce pays the $1 wage and makes the containers. A purchase pays the seller for each container as you take it. You make only the real choices: what to build, where to sail, which seller, which lot, prices, how much to bid. You can never drop a container just anywhere: while you hold a piece, only the places that the current step allows light up.
 
-While an action runs, the places it can use now have a yellow line along their foot, and the flow bar shows its current step. **Done** finishes a step that places containers: anything still in a tray goes to the price the default pricing gives its colour. **Back** takes back your last choice or placement within the action. **Cancel** drops the action.
+While an action runs, the places it can use now have a yellow line along their foot and a yellow sign (the price, the amount or the numeral), and the flow bar shows its current step. **Done** finishes a step that places containers: anything still in a tray goes to the price the default pricing gives its colour. **Back** takes back your last choice or placement within the action. **Cancel** drops the action.
 
 ### Buying several containers
 A purchase is one action, however many containers you buy, as long as they come from one player and you have room for them. So a purchase stays open: drag a container from the seller to one of your harbor lots, then the next, and the next. The same holds for buying from a harbor onto your ship, and for loading from the Bank.
@@ -121,7 +121,7 @@ The strip, the board, drags and the keyboard (next section) all do the same thin
    - your own lots: Produce, or Reprice that store.
 
    Inside an action you can also **click to place**: click a container (for sale, in a tray, or on your lots), then click the place where it goes. The places it may go light up while it is selected. Click it again to let go.
-3. **Drag pieces**, as at a real table. While you hold a piece, every place that would take it has a yellow line along its foot, and the one it would land on a thick yellow frame. You need not hit it exactly: a drop just beside it counts. If the drop doesn't fit, the piece slides back and a note says why. A drag can also start an action:
+3. **Drag pieces**, as at a real table. While you hold a piece, every place that would take it has a yellow line along its foot and a yellow sign, and the one it would land on has a thick yellow frame as well. You need not hit it exactly: a drop just beside it counts. If the drop doesn't fit, the piece slides back and a note says why. A drag can also start an action:
    - your ship onto a dock or the open sea: Sail,
    - a factory or a warehouse from the supply (in the strip) onto your track: Build,
    - an auction token onto a Bank lot: Call Bank on it,

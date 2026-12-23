@@ -5,17 +5,19 @@
 from __future__ import annotations
 
 from ..interact.flow_run import CardAction, Place
-from ..zones import ZoneKind
+from ..zones import ZoneId, ZoneKind
 from .keys import Mode
-from .outlines import plate
+from .outlines import joined
 from .select import Item
 
 
 class Highlights:
     def show_places(self, zones) -> None:
-        """The corners of the places the running action can use now."""
-        self.renderer.highlight([quad for zone, quad, _ in self.scene.zone_rects(self.drawn_state, zones)
-                                 if zone in zones], "flow", "place")
+        """The places the running action can use now; a tray has a frame of its own."""
+        self.renderer.highlight(self._shapes(zone for zone in zones if zone.kind is not ZoneKind.IN_HAND), "flow", now=False)
+
+    def _shapes(self, zones) -> list:
+        return self.renderer.shapes.places(zones, self.drawn_state)
 
     @property
     def buying_on(self) -> bool:
@@ -52,36 +54,30 @@ class Highlights:
         where they may go, or the highlighted option's places; then the
         controls' prompt, options and key hint."""
         renderer, selection, mode = self.renderer, self.selection, self.keys.mode()
-        for tag in ("keys", "keys-chosen", "keys-cursor", "keys-plates"):
-            renderer.clear_highlight(tag)
+        for tag in ("keys", "keys-chosen", "keys-cursor"):
+            renderer.clear_highlight(tag, now=False)
+        flow = self.session.flow if self.session else None
+        bid_on = [zone for zone in flow.choices.values() if isinstance(zone, ZoneId)
+                  and zone.kind in (ZoneKind.BANK_LOT, ZoneKind.BANK_CASH)] if flow is not None else []
+        renderer.highlight(self._shapes(bid_on), "bid-on", "chosen", now=False)
         if mode in (Mode.PRICE, Mode.PICK):
-            targets = selection.all_targets() if selection.chosen or mode is Mode.PRICE and not self.buying_on else []
-            places = [quad for zone, quad, _ in self.scene.zone_rects(self.drawn_state, targets) if zone in targets]
-            renderer.highlight(places, "keys")
-            renderer.highlight([self._round(item, 1) for item in selection.chosen], "keys-chosen", "chosen")
+            if selection.chosen or mode is Mode.PRICE and not self.buying_on:
+                targets = selection.all_targets()
+            else:                              # nothing in hand yet: the places something can be taken from
+                targets = [zone for zone, _ in selection.groups if zone.kind is not ZoneKind.IN_HAND]
+            renderer.highlight(self._shapes(targets), "keys", now=False)
+            renderer.highlight([self._round(item) for item in selection.chosen], "keys-chosen", "chosen", now=False)
             if selection.cursor is not None:
-                renderer.highlight([self._round(selection.cursor, 3)], "keys-cursor", "cursor")
-            if mode is Mode.PICK:              # each container a number: its digit selects it
-                for number, item in enumerate(selection.pickable[:10], start=1):
-                    box = renderer.sprites[selection.sprite_of[item]].quad.bbox
-                    self._plate(number % 10, box.x0, box.y0)
+                renderer.highlight([self._round(selection.cursor)], "keys-cursor", "cursor", now=False)
         elif mode is Mode.CHOOSE:
-            flow = self.session.flow
             options = list(flow.options())
             if options:
                 zones = set(flow.step.zones(flow, options[min(self.keys.option, len(options) - 1)]))
-                renderer.highlight([quad for zone, quad, _ in self.scene.zone_rects(self.drawn_state, zones)
-                                    if zone in zones], "keys", "option")
+                renderer.highlight(joined(self._shapes(zones)), "keys", "option", now=False)
+        renderer.show_marks()
         if panel and self.session is not None:
             self.chrome.refresh()
 
-    def _plate(self, digit: int, x: float, y: float) -> None:
-        """A key's plate over the top left corner of a piece."""
-        g = self.renderer.grid
-        cx, cy = self.renderer.to_canvas(x, y)
-        self.renderer.stamp(plate(digit), cx - 5 * g, cy - 5 * g, "keys-plates")
-
-    def _round(self, item: Item, pad: float):
-        """The piece's outline, a little outside it."""
-        pad *= self.renderer.grid / self.renderer.scale
-        return self.renderer.sprites[self.selection.sprite_of[item]].quad.grown(pad)
+    def _round(self, item: Item):
+        """The line round a piece, just outside it."""
+        return self.renderer.shapes.piece(self.renderer.sprites[self.selection.sprite_of[item]], 1)

@@ -119,7 +119,7 @@ def _flow_bar(p: StripPainter, app, flow) -> None:
     if "Back" in fixed:
         buttons.append(("Back", "on", "back", None, "Back a step (Backspace)"))
     buttons.append(("Cancel", "on", "cancel", None, "Cancel the action (Esc)"))
-    p.flow(icon, title, flow.describe_step(), extra, app.drawn_state.players, buttons)
+    p.flow(icon, title, flow.describe_step(), extra, app.drawn_state.players, buttons, app.keys.digits_text())
 
 
 def _choices(app, flow, room: int) -> list[tuple]:

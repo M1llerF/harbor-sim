@@ -120,7 +120,7 @@ class DragController:
         item = selection.item_at(index)
         group = item is not None and item in selection.chosen and len(selection.chosen) > 1
         targets = selection.all_targets() if group else session.drag_targets(sprite.token, sprite.zone)
-        self.renderer.highlight(self._quads(targets))
+        self.renderer.highlight(self._shapes(targets))
         carried = [selection.sprite_of[other] for other in selection.chosen] if group else [index]
         riders = [k for k, other in enumerate(self.renderer.sprites) if other.carrier == sprite.token]
         original = [item for k in (*carried, *riders) for item in self.renderer.items[k]]
@@ -138,14 +138,14 @@ class DragController:
             if not self.drag.moved and self._wandered(event):
                 self.drag.moved = True
                 self.select(None)
-            self._carry(self.drag, event)
             over = self._landing(*self._point(event), self.drag.targets)
             if over != self.drag.over:
                 self.drag.over = over
-                self.renderer.highlight(self._quads([over] if over is not None else []), "landing", "landing")
+                self.renderer.highlight(self._shapes([over] if over is not None else []), "landing", "landing")
+            self._carry(self.drag, event)
 
-    def _quads(self, zones) -> list:
-        return [quad for zone, quad, _ in self.host.scene.zone_rects(self.host.drawn_state, zones) if zone in zones]
+    def _shapes(self, zones) -> list:
+        return self.renderer.shapes.places(zones, self.host.drawn_state)
 
     def _landing(self, x: float, y: float, targets) -> Optional[ZoneId]:
         """The target under a point, or the nearest one within reach."""
@@ -218,15 +218,13 @@ class DragController:
 
     def _draw_band(self, to: tuple[float, float]) -> None:
         (x0, y0), (x1, y1) = self.band_from, to
-        self.renderer.highlight([box((x0 + x1) / 2, (y0 + y1) / 2, abs(x1 - x0), abs(y1 - y0))], "band", "band")
+        self.renderer.highlight([self.renderer.shapes.quad(box((x0 + x1) / 2, (y0 + y1) / 2, abs(x1 - x0), abs(y1 - y0)))], "band", "band")
 
     def select(self, selected: Optional[Selected]) -> None:
         """Click-to-place: holds a clicked piece and lights up where it may go (None lets go)."""
         self.selected = selected
-        self.renderer.clear_highlight("selected")
-        if selected is None or self.host.scene is None:
-            return
-        self.renderer.highlight(self._quads(selected.targets), "selected")
+        held = selected is not None and self.host.scene is not None
+        self.renderer.highlight(self._shapes(selected.targets) if held else [], "selected")
 
     def _put_back(self, drag: _Drag) -> None:
         for item in drag.items:

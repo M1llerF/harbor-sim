@@ -93,9 +93,9 @@ KEY_TURNS = [
      [HarborPurchase(lots((3, G), (4, R)))]),
     ("sail with a harbor purchase", stocked, ["s", "3", "space", "Tab", "space", "Return"],
      [Sail(Location.HARBOR, 2, HarborPurchase(lots((3, G), (4, R))))]),
-    # In a picking step each container has a number: its digit selects it (again: unselects), Enter takes them.
-    ("harbor purchase by numbers", docked, ["h", "1", "3", "3", "2", "Return"], [HarborPurchase(lots((3, G), (4, R)))]),
-    ("factory purchase by numbers", stocked, ["f", "Return", "1", "2", "3", "Return", "5", "5", "6", "Return"],
+    # In a picking step a digit is a price: it selects the next container of that lot (all selected: lets go), Enter takes them.
+    ("harbor purchase by price", docked, ["h", "3", "5", "5", "4", "Return"], [HarborPurchase(lots((3, G), (4, R)))]),
+    ("factory purchase by price", stocked, ["f", "Return", "2", "3", "3", "Return", "5", "5", "6", "Return"],
      [FactoryPurchase(1, lots((2, B), (3, Y, 2)), lots((3, B), (4, Y), (5, B), (5, Y), (6, Y)))]),
     ("reprice", stocked, ["r", "6", "5", "Tab", "2", "Return"], [Reprice(Side.HARBOR, lots((2, Y), (5, B)))]),
     ("bank container bid", stocked, ["c", "3", "space", "Return"],

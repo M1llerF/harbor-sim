@@ -28,7 +28,7 @@ SHORTCUTS = (
     ("Backspace", "Undo: the last step, or the last move"),
     ("Esc", "Let go, cancel the action, close a panel"),
     ("1 to 9, arrows, Enter", "Choose an option, or type an amount"),
-    ("1 to 9 while buying", "Select the container with that number"),
+    ("1 to 9 while buying", "Select a container from the lot of that price"),
     ("1 to 9 while pricing", "Put the container on the lot of that price"),
     ("Left, Right, Tab", "The next container, the next place"),
     ("Space while placing", "Select the container, or let it go"),

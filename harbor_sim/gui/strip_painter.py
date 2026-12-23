@@ -263,9 +263,10 @@ class StripPainter(Sheet):
         self.tool(x0, x1, icon=[r.ljust(7) for r in MENU], state="on", y0=15, y1=26)
         self.spot(x0, 15, x1, 26, "Menu", command="menu", tip="Turn by turn or not, bot delay, new game, rules, shortcuts")
 
-    def flow(self, icon, title, prompt, extra, players, buttons):
+    def flow(self, icon, title, prompt, extra, players, buttons, keys=""):
         """The flow bar over the toolbar and context: the action's badge, the prompt with its figures (`extra`,
-        a recap's parts), then buttons (label, state, command, value, tip) right-aligned under it."""
+        a recap's parts), then buttons (label, state, command, value, tip) right-aligned under it, and left of them what
+        the digit `keys` do, if there is room."""
         x0, x1 = FLOW_X
         self.box(x0, 2, x1, 26, "ink")
         self.box(x0 + 1, 3, x1 - 1, 25, "asphalt")
@@ -281,6 +282,8 @@ class StripPainter(Sheet):
             bx -= self.button_width(label)
             self.button(bx, 13, label, state, command=command, value=value, tip=tip)
             bx -= 3
+        if lettering.width(keys) <= bx - x0 - 40:
+            self.words(keys, x0 + 37, 15, "grey1")
 
     def status(self, line: str, detail: str = "", colour: str = "grey1"):
         """The toolbar's place while there is nothing to do: what is going on."""

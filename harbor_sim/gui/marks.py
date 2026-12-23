@@ -16,6 +16,7 @@ from ..zones import SUPPLY, Piece, ZoneId, ZoneKind, purse
 from . import lettering
 from .art_layout import SHIP_H, SHIP_L
 from .geometry import Rect
+from .outlines import CLEAR, Mark, paint
 from .pixels import photo
 from .talk import PLATE
 from .tools.pixel.art.master import MASTER
@@ -65,22 +66,30 @@ class TurnMarks:
         a = np.zeros((*scene.size[::-1], 4), np.uint8)
         players = app.session.committed.players
         colour = players[recap.seat].color.value
-        frame(a, scene.rect_of(purse(recap.seat), app.drawn_state), MASTER["yellow"])
+        keep = app.renderer.keep.copy()              # (numbers join it, so none covers another)
+        for panel in app.renderer.shapes.places([purse(recap.seat)], app.drawn_state):
+            for _, picture, x, y in paint([Mark("active", panel)], keep, scene.size):
+                put(a, picture, x, y)
         money: Counter = Counter()
         for number, step in list(enumerate(recap.steps, start=1))[first:]:
             for seat, change in step.money.items():
                 money[seat] += change
-            spots = self._trails(a, step, players[step.seat].color.value)
-            for x, y in spots[:1]:
-                put(a, number_plate(number, colour), x - 4, y - 5)
+            spots = self._trails(a, step, players[step.seat].color.value, keep)
+            if spots:
+                plate = number_plate(number, colour)
+                (h, w), (H, W) = plate.shape[:2], keep.shape
+                spots = [(min(max(0, x), W - w), min(max(0, y), H - h)) for x, y in spots]
+                x, y = min(spots, key=lambda at: np.count_nonzero(keep[at[1]:at[1] + h, at[0]:at[0] + w]))
+                put(a, plate, x, y)
+                keep[y:y + h, x:x + w] = CLEAR
         for seat, change in money.items():
             if change:
                 self._money(a, seat, change)
         return a
 
-    def _trails(self, a: np.ndarray, step, colour: str) -> list[tuple[int, int]]:
-        """Draws a step's trails, from the edge of one place to the edge of the other so that neither is
-        covered; the places its number may stand, best first."""
+    def _trails(self, a: np.ndarray, step, colour: str, keep: np.ndarray) -> list[tuple[int, int]]:
+        """Draws a step's trails, from the edge of one place to the edge of the other and under what is to
+        `keep` in sight; where its number may stand (its top left corner), best first."""
         scene, spots = self.app.scene, []
         pairs = [(self._place(src, step.after if src.kind is ZoneKind.SHIP else step.before) if src != SUPPLY else None,
                   self._place(dst, step.after)) for src, dst in step.trails]     # cargo leaves the ship where it now lies
@@ -91,15 +100,16 @@ class TurnMarks:
             if end is None:
                 continue
             if start is None or start == end:
-                spots.append((round(end.x1) - 3, round(end.y0) + 3))
+                spots += beside(end)
                 continue
             p, q = leave(start, end.center), leave(end, start.center)
             if np.hypot(q[0] - p[0], q[1] - p[1]) >= SHORT and not start.contains(*q):
-                trail(a, p, q, MASTER[PLATE[colour]])
-                spots.append((round((p[0] + q[0]) / 2), round((p[1] + q[1]) / 2)))
+                trail(a, p, q, MASTER[PLATE[colour]], keep)
+                spots += [(round(p[0] + (q[0] - p[0]) * k / 8) - 4, round(p[1] + (q[1] - p[1]) * k / 8) - 5)
+                          for k in (4, 3, 5, 2, 6)]
             else:
-                spots.append((round(end.x1) - 3, round(end.y0) + 3))
-        return spots[::-1]
+                spots += beside(end)
+        return spots
 
     def _place(self, zone: ZoneId, state) -> Optional[Rect]:
         """A zone's place, or that of the newest building on a track."""
@@ -142,13 +152,13 @@ def leave(rect: Rect, toward) -> tuple[float, float]:
     return cx + dx * t, cy + dy * t
 
 
-def frame(a: np.ndarray, rect, colour) -> None:
-    x0, y0, x1, y1 = (round(v) for v in (rect.x0 - 1, rect.y0 - 1, rect.x1 + 1, rect.y1 + 1))
-    for box in ((y0, y0 + 2, x0, x1), (y1 - 2, y1, x0, x1), (y0, y1, x0, x0 + 2), (y0, y1, x1 - 2, x1)):
-        a[max(0, box[0]):box[1], max(0, box[2]):box[3]] = (*colour, 255)
+def beside(rect: Rect) -> list[tuple[int, int]]:
+    """Where a number may stand at a place: in its corners, or just outside it."""
+    x0, y0, x1, y1 = (round(v) for v in (rect.x0, rect.y0, rect.x1, rect.y1))
+    return [(x1 - 10, y0 + 2), (x1 - 10, y1 - 13), (x0 + 2, y1 - 13), (x1 + 1, y0), (x0 - 10, y0), (x1 - 10, y0 - 12), (x1 - 10, y1 + 1)]
 
 
-def trail(a: np.ndarray, start, end, colour) -> None:
+def trail(a: np.ndarray, start, end, colour, keep: np.ndarray) -> None:
     """Dots from start to end with an arrow head, in the player's colour on an ink edge."""
     (x0, y0), (x1, y1) = start, end
     length = max(1.0, float(np.hypot(x1 - x0, y1 - y0)))
@@ -164,5 +174,7 @@ def trail(a: np.ndarray, start, end, colour) -> None:
     edge = ink.copy()
     for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
         edge |= np.roll(ink, (dy, dx), (0, 1))
+    edge &= keep[:edge.shape[0], :edge.shape[1]] < CLEAR
+    ink &= edge
     a[edge] = (*MASTER["ink"], 255)
     a[ink] = (*colour, 255)

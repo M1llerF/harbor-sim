@@ -161,10 +161,10 @@ class AidCard:
     def draw(self, catalog: Optional[ActionCatalog], stage: Optional[Stage]) -> None:
         """Dims unavailable panels (none when there is no human seat), outlines the current turn
         step and draws the End turn button."""
-        self.renderer.clear_highlight("aid")
+        self.renderer.clear("aid")
         self.state = {}
         r = TURN_STEPS[stage].on(self.rect) if stage is not None else None
-        self.renderer.highlight([box(*r.center, r.w, r.h).grown(6)] if r else [], "aid-step", "step")
+        self.renderer.highlight([self.renderer.shapes.quad(box(*r.center, r.w, r.h), 1)] if r else [], "aid-step", "step")
         if catalog is None:
             return
         by_action = catalog.by_action()

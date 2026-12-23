@@ -21,13 +21,18 @@ from typing import Iterable, Optional, Sequence
 from ..interact.pieces import PIECE_KINDS
 from .assets_index import ASSETS_DIR, SCALES, asset_file, best_scale
 from .geometry import Quad
-from .outlines import lines, outline
+from .outlines import Mark, lines, paint
 from .photo_layout import SEATINGS
 from .pixels import photo
+from .shapes import Shapes
 from .sheet import note
 from .sprites import Sprite
 from .skins import PHOTO, Skin
 
+# Whose places are open to choose: only the first of these that has any is shown. What is dragged or held
+# comes before what the step could use.
+OPEN = ("highlight", "selected", "keys", "flow")
+LIT = ("open", "option", "landing")         # the marks of places that can be chosen: their signs light up
 WORDS = {  # by a sprite's style: the ink, and the plate under it
     "plate": ("white", "asphalt_dk"),
     "active": ("ink", "yellow"),
@@ -78,6 +83,12 @@ class Renderer:
         self.extent: tuple[int, int] = (1, 1)         # the scroll region (canvas pixels)
         self.grid = 1                                 # screen pixels to one pixel of the lettering and the panels
         self._stamps: dict[str, list] = {}            # the pictures on the table, by tag
+        self.shapes: Optional[Shapes] = None          # the shapes of the scene's places and pieces
+        self.marks: dict[str, tuple[str, list]] = {}  # the highlights on the table: tag -> (style, shapes)
+        self._marked: set[str] = set()                # the tags with pictures on the table
+        self.keep = None                              # what no highlight may cover, on the grid
+        self._words_at: list[tuple] = []              # where the table's words stand, on the grid
+        self._plates: list[tuple] = []                # and those on plates: the middle, the lines, and how they are stamped
         canvas.configure(background=skin.sea)
 
     @property
@@ -128,13 +139,15 @@ class Renderer:
         self._stamps.setdefault(tag, []).append(image)      # (Tk forgets a picture nobody keeps)
         return self.canvas.create_image(x, y, image=image, anchor="nw", tags=(tag,) if tag else ())
 
-    def draw(self, sprites: Sequence[Sprite]) -> None:
+    def draw(self, sprites: Sequence[Sprite], scene=None, state=None) -> None:
         self.canvas.delete("all")
-        self._stamps = {}
+        self._stamps, self.marks, self._words_at, self._plates = {}, {}, [], []
+        self.shapes = Shapes(self, scene) if scene is not None else None
         self.sprites = list(sprites)
         self.items = [[] for _ in self.sprites]
         for index in sorted(range(len(self.sprites)), key=lambda k: self.sprites[k].layer):
             self.items[index] = self.draw_sprite(self.sprites[index])
+        self.keep = self.shapes.keep(self.sprites, state, self._words_at) if self.shapes else None
 
     def draw_sprite(self, sprite: Sprite) -> list[int]:
         if sprite.frame:
@@ -169,36 +182,76 @@ class Renderer:
         picture = lines(text.split("\n"), *WORDS.get(style, WORDS[""]))
         h, w = picture.shape[:2]
         k = max(1, min(int(size * self.scale / 9 + 0.8), int(room / w)))
-        return self.stamp(picture, *((x, y) if corner else (round(x - w * k / 2), round(y - h * k / 2))), "", k)
+        x, y = (x, y) if corner else (round(x - w * k / 2), round(y - h * k / 2))
+        left, top = (x - self.origin[0]) / self.grid, (y - self.origin[1]) / self.grid
+        self._words_at.append((left, top, left + w * k / self.grid, top + h * k / self.grid))
+        if style == "plate":
+            self._plates.append((left + w * k / self.grid / 2, top + h * k / self.grid / 2, text.split("\n"), x, y, k))
+        return self.stamp(picture, x, y, "", k)
 
     def _frame(self, sprite: Sprite) -> list[int]:
         x0, y0 = self.to_canvas(sprite.rect.x0, sprite.rect.y0)
-        items = [self._outline(sprite.quad, "active" if sprite.style == "active" else "tray", "")]
+        shape = (self.shapes.places([sprite.zone], None) or [None])[0] if sprite.zone is not None and self.shapes.art else None
+        shape, items = shape or self.shapes.quad(sprite.quad), []
+        if sprite.style == "active":
+            items = [self._put(*drawn) for drawn in paint([Mark("active", shape)], None, self.grid_size())]
+        else:                                     # a tray: painted with the other marks
+            self.marks.setdefault("trays", ("tray", []))[1].append(shape)
         if sprite.text:
             items.append(self._words(sprite.text, sprite.style, sprite.font, x0 + 4, y0 + 3,
                                      sprite.w * self.scale - 8, corner=True))
         return items
 
-    def _outline(self, quad: Quad, style: str, tag: str) -> int:
-        points = [(round(x), round(y)) for x, y in (self.to_grid(*point) for point in quad.points)]
-        x1, y1 = max(x for x, _ in points), max(y for _, y in points)     # (the far edges end inside the shape)
-        x0, y0 = min(x for x, _ in points), min(y for _, y in points)
-        picture, dx, dy = outline(tuple((x - x0 - (x == x1), y - y0 - (y == y1)) for x, y in points), style)
-        return self.stamp(picture, self.origin[0] + (x0 + dx) * self.grid, self.origin[1] + (y0 + dy) * self.grid, tag)
+    def grid_size(self) -> tuple[int, int]:
+        """The table in pixels of the marks' grid."""
+        return tuple(math.ceil(v * self.scale / self.grid) for v in self.table_size)
 
-    def highlight(self, quads: Iterable[Quad], tag: str = "highlight", style: str = "target") -> None:
-        """Outlines places or pieces in a style of outlines.STYLES, in place of what had the tag before."""
-        self.clear_highlight(tag)
-        for quad in quads:
-            self._outline(quad, style, tag)
+    def _put(self, mark: Mark, picture, x: int, y: int) -> int:
+        return self.stamp(picture, self.origin[0] + x * self.grid, self.origin[1] + y * self.grid, mark.tag)
 
-    def clear_highlight(self, tag: str = "highlight") -> None:
+    def highlight(self, shapes: Iterable, tag: str = "highlight", style: str = "open", now: bool = True) -> None:
+        """Marks places or pieces (their shapes.py shapes) in a style of outlines.STYLES, in place of what had
+        the tag before. All marks are painted together, so none covers another; `now` paints them at once."""
+        before = self.marks.pop(tag, None)
+        shapes = list(shapes)
+        if shapes:
+            self.marks[tag] = (style, shapes)
+        if now and self.marks.get(tag) != before:
+            self.show_marks()
+
+    def show_marks(self) -> None:
+        for tag in self._marked | set(self.marks):
+            self.clear(tag)
+        self._marked = set(self.marks)
+        targets = next((tag for tag in OPEN if self.marks.get(tag, ("",))[0] == "open"), None)
+        marks = [Mark(style, shape, tag) for tag, (style, shapes) in self.marks.items()
+                 if style != "open" or tag == targets for shape in shapes]
+        for mark in marks:
+            if mark.style in LIT and self.shapes is not None:
+                self._light(mark)
+        for drawn in paint(marks, self.keep, self.grid_size()):
+            self._put(*drawn)
+
+    def _light(self, mark: Mark) -> None:
+        """Lights up the signs of the places in a mark, painted or written."""
+        for lit in self.shapes.lit(mark.points):
+            self._put(mark, *lit)
+        (x0, x1), (y0, y1) = ((min(v), max(v)) for v in zip(*mark.points))
+        for middle, level, words, x, y, k in self._plates:
+            if x0 <= middle <= x1 and y0 <= level <= y1:
+                self.stamp(lines(words, *WORDS["active"]), x, y, mark.tag, k)
+
+    def clear_highlight(self, tag: str = "highlight", now: bool = True) -> None:
+        self.highlight((), tag, now=now)
+
+    def clear(self, tag: str) -> None:
+        """Takes the pictures with a tag off the table."""
         self.canvas.delete(tag)
         self._stamps.pop(tag, None)
 
     def tooltip(self, x: float, y: float, text: str) -> None:
         """A small note at a table point (hover help on the controls); empty text removes it."""
-        self.clear_highlight("tooltip")
+        self.clear("tooltip")
         if not text:
             return
         picture = note(text, 170, "sand_lt")

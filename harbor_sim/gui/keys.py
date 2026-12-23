@@ -71,7 +71,7 @@ KEYS: tuple[Key, ...] = (
     Key(("Down",), frozenset({M.AMOUNT}), "adjust", -1),
     Key(("Return", "KP_Enter"), frozenset({M.AMOUNT}), "enter", hint="Enter set"),
     Key(DIGITS, frozenset({M.PRICE}), "digit", hint="{prices} price"),
-    Key(DIGITS, frozenset({M.PICK}), "digit", hint="1-9 select"),
+    Key(DIGITS, frozenset({M.PICK}), "digit", hint="{picks} select"),
     Key(("Left",), PLACING, "move", -1, hint="Left/Right container"),
     Key(("Right",), PLACING, "move", 1),
     Key(("Tab", "Down"), PLACING, "jump", 1, hint="Tab next place"),
@@ -136,9 +136,18 @@ class KeyboardController:
         mode = self.mode()
         if mode is M.WAIT:
             return ""
-        fill = {"prices": _span(self.app.selection.prices()), "options": len(self._options())}
+        fill = {"prices": _span(self.app.selection.prices()), "picks": _span(sorted(self.app.selection.by_digit())), "options": len(self._options())}
         hints = [row.hint.format(**fill) for row in self.rows(mode) if row.hint]
         return ", ".join(dict.fromkeys(hints))
+
+    def digits_text(self) -> str:
+        """What the digits do in a placing step, for the flow bar."""
+        mode, selection = self.mode(), self.app.selection
+        if mode is M.PRICE and selection.prices():
+            return f"{_span(selection.prices())} set the price"
+        if mode is M.PICK and selection.pickable:
+            return f"{_span(sorted(selection.by_digit()))} pick" + (" by price" if selection.by_price else "")
+        return ""
 
     def key(self, event) -> Optional[str]:
         """The window's key handler: runs the matching row; "break" when one matched."""
@@ -212,21 +221,21 @@ class KeyboardController:
         elif mode is M.PRICE:
             self.app.move_selection(price=digit)
         else:
-            self._pick(10 if digit == 0 else digit)
+            self._pick(digit)
 
-    def _pick(self, number: int) -> None:
-        """A picking step: the container with this number badge joins the selection, or leaves it
-        (Enter then takes them all, as one step)."""
+    def _pick(self, digit: int) -> None:
+        """A picking step: the next container on the lot of this price joins the selection; once all of them
+        are in it, they leave it. (Enter then takes the selection, as one step.)"""
         selection = self.app.selection
-        items = selection.pickable
-        count = min(len(items), 10)
-        if not 1 <= number <= count:
-            span = f"1 to {count}" if count < 10 else "1 to 9, or 0 for the tenth"
-            self.app.message(f"Press {span}: the numbers on the containers." if items else "Nothing to take here now.")
+        found = selection.by_digit()
+        items = found.get(digit)
+        if not items:
+            self.app.message(f"Press {_span(sorted(found))}." if found else "Nothing to take here now.")
             return
-        item = items[number - 1]
-        selection.toggle(item)
-        selection.set_cursor(item)
+        item = next((item for item in items if item not in selection.chosen), None)
+        for changed in [item] if item is not None else items:
+            selection.toggle(changed)
+        selection.set_cursor(item or items[0])
         self.app.sync_held()
 
     def _enter(self, arg, name) -> None:

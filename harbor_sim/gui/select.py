@@ -133,8 +133,22 @@ class Selection:
 
     @property
     def pickable(self) -> list[Item]:
-        """The pieces a number picks."""
+        """The pieces to pick in a picking step."""
         return [item for item in self.items if not self._is_priced(item)]
+
+    @property
+    def by_price(self) -> bool:
+        """Whether all there is to pick stands on price lots."""
+        return all(item.zone.kind in PRICED for item in self.pickable)
+
+    def by_digit(self) -> dict[int, list[Item]]:
+        """What each digit picks: the containers on the lots of that price; where there are no prices, the
+        first to the tenth container (0) in reading order."""
+        items, priced, found = self.pickable, self.by_price, {}
+        for k, item in enumerate(items, start=1):
+            if priced or k <= 10:
+                found.setdefault(item.zone.key if priced else k % 10, []).append(item)
+        return found
 
     def set_cursor(self, item: Optional[Item]) -> None:
         self.cursor = item

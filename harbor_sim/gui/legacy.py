@@ -42,7 +42,7 @@ class LegacyChrome(StripChrome):
     def place(self) -> None:
         """Paints the move panel and the log, and lays them on the table at their places."""
         app = self.app
-        app.renderer.clear_highlight("panel")
+        app.renderer.clear("panel")
         self.hot = []
         if app.scene is None or app.session is None:
             return

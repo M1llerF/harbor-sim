@@ -323,7 +323,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         sprites += self.chrome.sprites(self.drawn_state)
         self.animator.forget()
         self.drag.selected = None
-        self.renderer.draw(sprites)
+        self.renderer.draw(sprites, self.scene, self.drawn_state)
         self.chrome.place()
         fresh = self.ambience.hear(events, before)
         self.ambience.place()
