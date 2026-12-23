@@ -64,7 +64,7 @@
  ],
  "sold_rich": [
   "{other} bids {amount}, the Bank matches it. {total}. I nearly smiled.",
-  "{total} for my {goods}. {other}'s {amount} was most generous.",
+  "{total} for my {goods}: {other}'s {amount}, doubled by the Bank. Generous.",
   "{other}'s {amount}, doubled by the Bank. {total}. The machine works.",
   "Income: {total}. {other} bid {amount}, the Bank doubled it. Good.",
   "{other} overpaid. {amount}, doubled by the Bank to {total}."

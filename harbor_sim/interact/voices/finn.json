@@ -64,10 +64,10 @@
  ],
  "sold_rich": [
   "{other} bid {amount}, Bank doubled it. {total}. Good day.",
-  "{total} for my {goods}. Bless you, {other}, for that {amount}.",
+  "Bless you, {other}. {amount}, and the Bank doubles it. {total}.",
   "{other}'s {amount}, doubled by the Bank. {total}. Nobody wake me.",
   "{other} bid {amount}. Bank makes it {total}. Still got it.",
-  "{total} for my {goods}. {other} bid {amount}. Well, well."
+  "{other} bid {amount} for my {goods}. Bank makes it {total}. Well, well."
  ],
  "sold_poor": [
   "{amount} from {other} for my {goods}. Seen worse. Once.",
@@ -86,7 +86,7 @@
   "I bid {mine} for the Bank's {thing}. {other} bids {offer}. Bah.",
   "{other} bid {offer} at the Bank. Beats my {mine}. Never liked banks.",
   "You bid {offer} at the Bank, {other}? I was winning with {mine}.",
-  "There goes the Bank's {thing}. {other}'s {offer} beats my {mine}.",
+  "Losing the Bank's {thing}. {other}'s {offer} beats my {mine}.",
   "Outbid at the Bank. {other} bids {offer}, I had {mine}."
  ],
  "bank_won": [

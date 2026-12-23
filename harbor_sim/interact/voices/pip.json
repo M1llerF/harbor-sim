@@ -64,7 +64,7 @@
  ],
  "sold_rich": [
   "{other} paid {amount} and the Bank doubled it! {total}! EEE!",
-  "{total} for my {goods}! Thank you, {other}! You bid {amount}!",
+  "Thank you, {other}! You bid {amount} and the Bank doubled it! {total}!",
   "I got {total}! {other} bid {amount} and the Bank doubled it!",
   "{amount} from {other}, {amount} from the Bank! That's {total}!",
   "{other}, the Bank doubled your {amount}! I got {total}! High five!"

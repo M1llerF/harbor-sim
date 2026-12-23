@@ -64,7 +64,7 @@
  ],
  "sold_rich": [
   "{other} bids {amount}, the Bank adds the same. {total} for me. Lovely.",
-  "{total} for my {goods}. Thank you, {other}, for bidding {amount}.",
+  "Thank you, {other}. The Bank doubles your {amount} for my {goods}. {total}!",
   "At last, manners. {other} bids {amount}, the Bank makes it {total}.",
   "{other}, the Bank doubles your {amount}. I receive {total}. Charming.",
   "{amount} from {other}, doubled by the Bank. {total}. I may faint."

@@ -65,7 +65,7 @@
  "sold_rich": [
   "JACKPOT! {other} pays {amount} and the Bank matches it! {total}!",
   "{other} bid {amount}! The Bank doubles it! {total} for me!",
-  "{total} for my {goods}! What a bid, {other}! {amount}!",
+  "What a bid, {other}! {amount}, and the Bank doubles it! {total}!",
   "{other}'s {amount}, doubled by the Bank! {total} for Rosa!",
   "I could kiss {other}! {amount}, and the Bank makes it {total}!"
  ],
@@ -125,7 +125,7 @@
  ],
  "suspect": [
   "You got {goods}, {other}! {color} must be your best color!",
-  "Aha, {other}! {goods}! I bet you score most with {color}!",
+  "Aha, {other}! You got {goods}! I bet you score most with {color}!",
   "You grabbed {goods}, {other}! I bet my hat {color} scores best for you!",
   "{goods}, {other}? I say {color} is your secret favorite!"
  ],
