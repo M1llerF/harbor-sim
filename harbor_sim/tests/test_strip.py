@@ -17,7 +17,7 @@ PALETTE = {tuple(rgb) for rgb in MASTER.values()}
 
 
 def test_a_painted_strip_uses_the_master_palette_and_fits_its_blocks():
-    painter = StripPainter(lambda text, size: len(text) * size * 0.6)
+    painter = StripPainter()
     painter.turn("orange", 12, 3, 1)
     painter.toolbar({A.SAIL: "off"}, {A.SAIL: "no ship"})
     painter.context([(A.TAKE_LOAN, "LOAN", "yellow", None)])
@@ -55,12 +55,12 @@ def test_every_offered_action_has_a_button_dimmed_when_not_possible(window):
 def test_the_flow_bar_shows_the_steps_controls(window):
     app = window
     pointer = Pointer(app)
-    app.post_menu = lambda menu, x, y: None
+    app.post_menu = lambda menu, at: None
     seat_session(app, game(4, first=0), human=0)
     pointer.click(strip_point(app, action=A.PRODUCE))
     assert app.session.flow is not None and app.session.flow.flow.name == "Produce"
     commands = {hot.command for hot in app.chrome.painter.hot}
-    assert {"done", "back", "cancel"} <= commands
+    assert {"done", "cancel"} <= commands
     assert not any(hot.action in {a for a, _, _ in TOOLBAR} for hot in app.chrome.painter.hot)
     pointer.click(strip_point(app, command="cancel"))
     assert app.session.flow is None
@@ -90,21 +90,21 @@ def test_log_opens_over_the_table_and_esc_closes_it(window):
     pointer = Pointer(app)
     seat_session(app, game(4, first=0), human=0)
     pointer.click(strip_point(app, command="log"))
-    assert app.chrome.log_open and app.canvas.find_withtag("log")
+    assert app.chrome.log_open and app.panels.stack
     assert strip_hot(app, command="log")
-    assert app.chrome.log.get("1.0", "end").strip().startswith("Game start")
+    assert app.chrome.log.text().startswith("Game start")
     app._key(type("Event", (), {"keysym": "Escape", "state": 0, "char": ""})())
-    assert not app.chrome.log_open and not app.canvas.find_withtag("log")
+    assert not app.chrome.log_open and not app.panels.stack
     assert not app.errors
 
 
 def test_a_delivery_shows_its_bids_once_placed():
     from harbor_sim.gui.strip_view import revealed_bids
+    from harbor_sim.interact.recap import Who
     from harbor_sim.state import DeliveryAuction
     state = game(4, first=0)
     state.delivery = DeliveryAuction(0, bids={1: 9, 2: 12, 3: 0}, waiting=[3], candidates=(2,))
-    names = [p.color.value.title() for p in state.players]
-    assert revealed_bids(state, set()) == f"bids: {names[2]} $12, {names[1]} $9"
-    assert revealed_bids(state, {3}) == f"bids: {names[2]} $12, {names[1]} $9, {names[3]} sealed"
+    assert revealed_bids(state, set()) == (Who(2), "$12", Who(1), "$9")
+    assert revealed_bids(state, {3}) == (Who(2), "$12", Who(1), "$9", Who(3), "sealed")
     state.delivery = None
-    assert revealed_bids(state, set()) == ""
+    assert revealed_bids(state, set()) == ()

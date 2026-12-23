@@ -15,6 +15,9 @@ class Rect(NamedTuple):
     x1: float
     y1: float
 
+    def moved(self, dx: float, dy: float) -> Rect:
+        return Rect(self.x0 + dx, self.y0 + dy, self.x1 + dx, self.y1 + dy)
+
     @property
     def w(self) -> float:
         return self.x1 - self.x0
@@ -67,6 +70,16 @@ class Quad(NamedTuple):
     def bbox(self) -> Rect:
         xs, ys = [p[0] for p in self.points], [p[1] for p in self.points]
         return Rect(min(xs), min(ys), max(xs), max(ys))
+
+    def grown(self, pad: float) -> Quad:
+        """The same shape with every side `pad` farther out."""
+        def unit(a: Point, b: Point) -> Point:
+            length = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
+            return (b[0] - a[0]) / length, (b[1] - a[1]) / length
+        a, b, _, d = self.points
+        (ux, uy), (vx, vy) = unit(a, b), unit(a, d)
+        return Quad(tuple((x + pad * (i * ux + j * vx), y + pad * (i * uy + j * vy))
+                          for (x, y), (i, j) in zip(self.points, ((-1, -1), (1, -1), (1, 1), (-1, 1)))))
 
     def contains(self, x: float, y: float, slack: float = 1e-6) -> bool:
         sign = 0

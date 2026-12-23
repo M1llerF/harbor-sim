@@ -6,8 +6,8 @@ the current action allows. The builders below read a finished preview into a mov
 
 Trays are the flows' own holding places beside a board: `tray(player, key)` is an IN_HAND
 zone with a key (Side.FACTORY for new or returned containers waiting for factory prices,
-Side.HARBOR for bought or returned containers waiting for harbor prices, BOUGHT for
-containers picked from a seller, None for containers in hand to place in the Bank). A
+Side.HARBOR for bought or returned containers waiting for harbor prices, None for
+containers in hand to place in the Bank). A
 container Bank bid (BANK_BID(me, side)) is a tray too until the move is played.
 
 Nothing here judges legality: the engine's `apply` has the final word."""
@@ -26,8 +26,6 @@ from ..zones import Piece, ZoneId, ZoneKind, purse
 
 if TYPE_CHECKING:
     from .draft import Draft
-
-BOUGHT = "bought"
 
 
 def tray(player: int, key=None) -> ZoneId:
@@ -111,8 +109,9 @@ HARBOR_SHUFFLE = Pattern(CONTAINER, End(K.HARBOR_LOT), End(K.HARBOR_LOT))
 SHUFFLE = {Side.FACTORY: FACTORY_SHUFFLE, Side.HARBOR: HARBOR_SHUFFLE}
 TRAY_TO_FACTORY = Pattern(CONTAINER, End(K.IN_HAND, keys=_keys(Side.FACTORY)), End(K.FACTORY_LOT))
 TRAY_TO_HARBOR = Pattern(CONTAINER, End(K.IN_HAND, keys=_keys(Side.HARBOR)), End(K.HARBOR_LOT))
-PICK_FROM_FACTORY = Pattern(CONTAINER, End(K.FACTORY_LOT, Owner.SELLER), End(K.IN_HAND, keys=_keys(BOUGHT)),
-                            price=_lot_price)
+BUY_TO_LOT = Pattern(CONTAINER, End(K.FACTORY_LOT, Owner.SELLER), End(K.HARBOR_LOT), price=_lot_price)
+BUY_TO_TRAY = Pattern(CONTAINER, End(K.FACTORY_LOT, Owner.SELLER), End(K.IN_HAND, keys=_keys(Side.HARBOR)),
+                      price=_lot_price)
 BUY_FROM_HARBOR = Pattern(CONTAINER, End(K.HARBOR_LOT, Owner.DOCKED), End(K.SHIP), price=_lot_price)
 LOAD = Pattern(CONTAINER, End(K.BANK_HOLDING), End(K.SHIP), when=_ship_at(Location.BANK),
                unmet="your ship is not at the Off-Shore Bank")

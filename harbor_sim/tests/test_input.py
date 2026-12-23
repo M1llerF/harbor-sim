@@ -95,22 +95,19 @@ def test_the_card_draws_dimmed_panels_and_the_turn_step(photo_window):
     expected = {h.name: availability(catalog, by_action, h) for h in AID_HOTSPOTS}
     assert app.chrome.aid.state == expected
     dimmed = [h for h in AID_HOTSPOTS if not expected[h.name].available and h.action is not CardAction.END_TURN]
-    images = [item for item in app.canvas.find_withtag("aid") if app.canvas.type(item) == "image"]
-    assert dimmed and len(images) == len(dimmed)
+    assert dimmed and len(app.canvas.find_withtag("aid")) == len(dimmed) + 1      # and the End turn button
     # Hovering a dimmed panel tells why.
     repay = next(h for h in AID_HOTSPOTS if h.action is CardAction.REPAY_LOAN)
     x, y = app.chrome.aid.hotspot_rect(repay).center
     app._hover(pointer.event(x, y))
-    tip = [app.canvas.itemcget(i, "text") for i in app.canvas.find_withtag("tooltip") if app.canvas.type(i) == "text"]
-    assert tip == ["Repay Loan: no loan to repay"]
+    assert app.canvas.find_withtag("tooltip") and app.chrome.tooltip(app.hovered) == "Repay Loan: no loan to repay"
     # Clicking it does nothing but say so.
     pointer.click((x, y))
     assert app.session.flow is None and "no loan to repay" in app.message_text
     # The current turn step is outlined.
-    outlines = [app.canvas.coords(i) for i in app.canvas.find_withtag("aid") if app.canvas.type(i) == "rectangle"]
     step = TURN_STEPS[app.session.state.turn_state.stage].on(app.scene.card)
-    corner = app.renderer.to_canvas(step.x0, step.y0)
-    assert any(abs(c[0] - corner[0]) < 1 and abs(c[1] - corner[1]) < 1 for c in outlines)
+    x0, y0, x1, y1 = app.canvas.bbox("aid-step")
+    assert Rect(x0, y0, x1, y1).contains(*app.renderer.to_canvas(*step.center))
     assert not app.errors
 
 
@@ -168,7 +165,7 @@ def test_board_clicks_offer_the_entries_of_the_place(window):
 def test_a_board_menu_starts_the_chosen_entry(window):
     app, pointer = window, Pointer(window)
     menus = []
-    app.post_menu = lambda menu, x, y: menus.append(menu)
+    app.post_menu = lambda menu, at: menus.append(menu)
     seat_session(app, game(4, first=0), human=0)
     pointer.click(pointer.region(track(Piece.FACTORY, 0)))
     labels = [label for label, _ in app.menu_entries]
@@ -210,7 +207,7 @@ def test_the_same_turn_three_ways(window):
     board-click menus and click-to-place, and by drags. All three commit the same state."""
     app, pointer = window, Pointer(window)
     app.paused.set(True)  # the bots wait, so the committed states can be compared
-    app.post_menu = lambda menu, x, y: None
+    app.post_menu = lambda menu, at: None
     start = crafted_turn_state()
     color = next(c for c in COLORS if c not in start.players[0].board.factories)
     build_label = f"Build: {color.value} factory ($6)"
@@ -225,10 +222,10 @@ def test_the_same_turn_three_ways(window):
         app.root.update()
 
     def confirm():
-        assert app.confirm_dialog is not None and app.session.pending_commit == "you end your turn"
-        app.confirm_dialog.buttons["Confirm"].invoke()
+        assert app.confirm_panel is not None and app.session.pending_commit == "you end your turn"
+        app.confirm_panel.footer["Confirm"].invoke()
         app.root.update()
-        assert app.confirm_dialog is None and app.session.turn is None
+        assert app.confirm_panel is None and app.session.turn is None
         results[way] = app.session.committed.clone()
 
     # (a) The strip: BUILD gives a menu of what can be built; MAKE starts Produce, Done sets the default prices.
@@ -300,7 +297,7 @@ def test_the_same_turn_three_ways(window):
     assert not app.errors and not app.renderer.images.missing
 
 
-def test_the_confirm_dialog_opens_at_every_commit_point(window):
+def test_the_confirm_panel_opens_at_every_commit_point(window):
     app = window
     app.paused.set(True)
     reasons = Counter()
@@ -317,16 +314,17 @@ def test_the_confirm_dialog_opens_at_every_commit_point(window):
                 app.refresh()
                 continue
             app.refresh()
-            assert (app.confirm_dialog is not None) == bool(session.pending_commit)
+            assert (app.confirm_panel is not None) == bool(session.pending_commit)
             if session.pending_commit:
                 reasons[session.pending_commit] += 1
-                if rng.random() < 0.3:  # undo the last move: it is really taken back
-                    before = session.turn.applied[-1].before
-                    app.confirm_dialog.buttons["Undo last"].invoke()
-                    assert session.state == before and app.confirm_dialog is None
+                if rng.random() < 0.3:  # undo the last move (and an End turn after it): it is really taken back
+                    applied = session.turn.applied
+                    before = applied[-2 if app._ended_by_hand and len(applied) > 1 else -1].before
+                    app.confirm_panel.footer["Undo last"].invoke()
+                    assert session.state == before and app.confirm_panel is None
                     continue
-                app.confirm_dialog.buttons["Confirm"].invoke()
-                assert app.confirm_dialog is None and session.turn is None
+                app.confirm_panel.footer["Confirm"].invoke()
+                assert app.confirm_panel is None and session.turn is None
                 continue
             move = helper.choose(observe(session.state, session.human), session.legal_moves_for_human())
             if isinstance(session.state.pending, ChooseAction):
@@ -334,7 +332,7 @@ def test_the_confirm_dialog_opens_at_every_commit_point(window):
             else:
                 session.play(move)  # an answer: committed at once, no dialog
                 app.refresh()
-                assert app.confirm_dialog is None
+                assert app.confirm_panel is None
     assert reasons["you end your turn"] and reasons["your actions are used up: the turn ends"]
     assert not app.errors
 
@@ -351,12 +349,12 @@ def test_back_reopens_the_last_action_at_its_last_step(window):
     assert verdict, app.message_text
     if app.session.flow is not None:
         assert app.flow_op("done")
-    dialog = app.confirm_dialog
+    dialog = app.confirm_panel
     assert dialog is not None and app.session.pending_commit == "your actions are used up: the turn ends"
-    assert "Back" in dialog.buttons
+    assert "Back" in dialog.footer
     first_action = app.session.turn.applied[0].after
-    dialog.buttons["Back"].invoke()
-    assert app.confirm_dialog is None and app.session.flow is not None and app.session.flow.flow.name == "Sail"
+    dialog.footer["Back"].invoke()
+    assert app.confirm_panel is None and app.session.flow is not None and app.session.flow.flow.name == "Sail"
     assert app.session.state == first_action and app.session.flow.step.field == "to"  # choose again
     assert app.flow_op("cancel") and app.session.turn.open
     # A delivery is a commit point too.
@@ -366,8 +364,8 @@ def test_back_reopens_the_last_action_at_its_last_step(window):
     app.refresh()
     verdict, _ = pointer.drag(pointer.sprite(dock(Location.OCEAN), ship_token(me)),
                               pointer.region(dock(Location.CONTAINER_ISLAND)))
-    assert verdict and app.confirm_dialog is not None
+    assert verdict and app.confirm_panel is not None
     assert app.session.pending_commit == "your delivery starts an auction and ends your turn"
-    app.confirm_dialog.buttons["Undo last"].invoke()
-    assert app.confirm_dialog is None and app.session.state == s
+    app.confirm_panel.footer["Undo last"].invoke()
+    assert app.confirm_panel is None and app.session.state == s
     assert not app.errors

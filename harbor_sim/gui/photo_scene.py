@@ -256,7 +256,7 @@ class TableScene:
             if n:
                 sprites.append(Sprite(*mount.point(x, y - FONT * 0.35), w, h, Layer.PIECE, asset_name(token, state),
                                       mount.rotation, token, zone))
-            label = mount.point(x, y + inner.h / rows / 2 - FONT * 0.55)
+            label = mount.point(x, y + inner.h / rows / 2 - FONT * 0.9)
             sprites.append(Sprite(*label, w, FONT, Layer.LABEL, text=f"x{n}", zone=zone, font=FONT * 0.9))
         return sprites
 

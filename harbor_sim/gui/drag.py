@@ -2,8 +2,8 @@
 
 Press picks up the piece under the pointer and lights up the zones it may go to: the current
 flow step's targets, or those of the flows the drag could start (`session.drag_targets`); the
-piece follows the pointer; release drops it on the zone under the pointer through
-`session.drop`. An accepted drop redraws the table from the flow's preview, so the piece snaps
+piece follows the pointer; release drops it on the zone under the pointer, or the nearest one it may
+go to if that is close, through `session.drop`. An accepted drop redraws the table from the flow's preview, so the piece snaps
 into its slot; a refused one slides back and the reason is shown.
 
 A press and release without moving is a click, handed to the window (`host.click`, with the
@@ -25,12 +25,15 @@ from ..interact.session import GameSession
 from ..state import GameState
 from ..zones import ZoneId
 from .animate import Animator
-from .renderer import Renderer
+from .geometry import box
+from .panels import Panels
 from .photo_scene import TableScene
+from .renderer import Renderer
 from .sprites import Sprite
 
 RETURN_MS = 180
 CLICK_SLOP = 4  # screen pixels the pointer may wander between press and release of a click
+REACH = 1 / 45  # how far from a target a piece still lands on it, as a share of the table's width
 
 
 class Host(Protocol):
@@ -38,6 +41,7 @@ class Host(Protocol):
     session: Optional[GameSession]
     scene: Optional[TableScene]
     drawn_state: Optional[GameState]
+    panels: Panels
 
     def refresh(self) -> None: ...
 
@@ -65,6 +69,7 @@ class _Drag:
     moved: bool = False        # the pointer left the click slop: this is a drag
     index: int = -1            # the piece's sprite index
     group: bool = False        # it carries the window's selected containers
+    over: Optional[ZoneId] = None  # the target it would land on now
 
 
 @dataclass(frozen=True)
@@ -95,6 +100,9 @@ class DragController:
         return self.renderer.to_table(canvas.canvasx(event.x), canvas.canvasy(event.y))
 
     def press(self, event) -> None:
+        self.pressed_at = None
+        if self.host.panels.dismiss():
+            return                      # a menu closes, or a question waits for its answer
         self.animator.finish()
         self.renderer.canvas.focus_set()  # keys go to the table again after a click on the panel
         self.pressed_at = (event.x, event.y)
@@ -112,9 +120,7 @@ class DragController:
         item = selection.item_at(index)
         group = item is not None and item in selection.chosen and len(selection.chosen) > 1
         targets = selection.all_targets() if group else session.drag_targets(sprite.token, sprite.zone)
-        rects = [rect for zone, rect, _ in self.host.scene.zone_rects(self.host.drawn_state, targets)
-                 if zone in targets]
-        self.renderer.highlight(rects)
+        self.renderer.highlight(self._quads(targets))
         carried = [selection.sprite_of[other] for other in selection.chosen] if group else [index]
         riders = [k for k, other in enumerate(self.renderer.sprites) if other.carrier == sprite.token]
         original = [item for k in (*carried, *riders) for item in self.renderer.items[k]]
@@ -133,6 +139,26 @@ class DragController:
                 self.drag.moved = True
                 self.select(None)
             self._carry(self.drag, event)
+            over = self._landing(*self._point(event), self.drag.targets)
+            if over != self.drag.over:
+                self.drag.over = over
+                self.renderer.highlight(self._quads([over] if over is not None else []), "landing", "landing")
+
+    def _quads(self, zones) -> list:
+        return [quad for zone, quad, _ in self.host.scene.zone_rects(self.host.drawn_state, zones) if zone in zones]
+
+    def _landing(self, x: float, y: float, targets) -> Optional[ZoneId]:
+        """The target under a point, or the nearest one within reach."""
+        scene, state = self.host.scene, self.host.drawn_state
+        under = next((zone for zone in scene.zones_at(x, y, state, targets) if zone in targets), None)
+        if under is not None:
+            return under
+        near = []
+        for zone, quad, _ in scene.zone_rects(state, targets):
+            if zone in targets:
+                box = quad.bbox
+                near.append((max(box.x0 - x, x - box.x1, 0) + max(box.y0 - y, y - box.y1, 0), len(near), zone))
+        return min(near)[2] if near and min(near)[0] <= scene.size[0] * REACH else None
 
     def _wandered(self, event) -> bool:
         if self.pressed_at is None:
@@ -153,7 +179,8 @@ class DragController:
         drag, self.drag = self.drag, None
         pressed, self.pressed_at = self.pressed_at, None
         band, self.band_from = self.band_from, None
-        self.renderer.canvas.delete("band")
+        self.renderer.clear_highlight("band")
+        self.renderer.clear_highlight("landing")
         if pressed is None:  # a release without its press (the click that closed a popup menu)
             return Verdict(False, "")
         x, y = self._point(event)
@@ -170,8 +197,9 @@ class DragController:
         self.select(None)
         self._carry(drag, event)
         self.renderer.clear_highlight()
-        zones = self.host.scene.zones_at(x, y, self.host.drawn_state, drag.targets)
-        dst = next((z for z in zones if z in drag.targets), zones[0] if zones else None)
+        dst = self._landing(x, y, drag.targets)
+        if dst is None:                 # refused, with the reason for the place under the pointer
+            dst = next(iter(self.host.scene.zones_at(x, y, self.host.drawn_state, drag.targets)), None)
         if dst is None or dst == drag.src:
             verdict = Verdict(False, "" if dst == drag.src else "drop it on a place on the table")
         elif drag.group:
@@ -189,10 +217,8 @@ class DragController:
         return verdict
 
     def _draw_band(self, to: tuple[float, float]) -> None:
-        canvas = self.renderer.canvas
-        canvas.delete("band")
-        (x0, y0), (x1, y1) = self.renderer.to_canvas(*self.band_from), self.renderer.to_canvas(*to)
-        canvas.create_rectangle(x0, y0, x1, y1, outline="#ffffff", dash=(3, 3), width=2, tags=("band",))
+        (x0, y0), (x1, y1) = self.band_from, to
+        self.renderer.highlight([box((x0 + x1) / 2, (y0 + y1) / 2, abs(x1 - x0), abs(y1 - y0))], "band", "band")
 
     def select(self, selected: Optional[Selected]) -> None:
         """Click-to-place: holds a clicked piece and lights up where it may go (None lets go)."""
@@ -200,9 +226,7 @@ class DragController:
         self.renderer.clear_highlight("selected")
         if selected is None or self.host.scene is None:
             return
-        quads = [quad for zone, quad, _ in self.host.scene.zone_rects(self.host.drawn_state, selected.targets)
-                 if zone in selected.targets]
-        self.renderer.highlight(quads, tag="selected")
+        self.renderer.highlight(self._quads(selected.targets), "selected")
 
     def _put_back(self, drag: _Drag) -> None:
         for item in drag.items:

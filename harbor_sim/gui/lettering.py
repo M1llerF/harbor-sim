@@ -1,4 +1,4 @@
-"""Pixel lettering for words that change: speech bubbles and the turn recap, one logical pixel a dot.
+"""Pixel lettering for every word the window writes, one logical pixel a dot.
 
 The capitals, digits and signs of the boards' 5x7 font (tools/pixel/font.py) with small letters and
 punctuation to match, each only as wide as it needs. A line is 9 rows: 7 above the base line, 2 below it."""
@@ -61,6 +61,13 @@ Z|#####|....#|...#.|..#..|.#...|#....|#####
 &|.#..|#.#.|.#..|#.#.|#..#|#..#|.##.
 %|#...#|#..#.|...#.|..#..|.#...|.#..#|#...#
 /|..#|..#|.#.|.#.|.#.|#..|#..
+<|...|..#|.#.|#..|.#.|..#|...
+>|...|#..|.#.|..#|.#.|#..|...
+=|...|...|###|...|###|...|...
+[|##|#.|#.|#.|#.|#.|##
+]|##|.#|.#|.#|.#|.#|##
+_|....|....|....|....|....|....|####
+#|.#.#.|#####|.#.#.|.#.#.|#####|.#.#.|.....
 """
 
 
@@ -93,20 +100,32 @@ def line(text: str) -> np.ndarray:
     return mask
 
 
+def fill(text: str, room: int) -> list[str]:
+    """The words in lines of at most `room` pixels, each as full as it can be."""
+    lines = [""]
+    for word in text.split():
+        longer = f"{lines[-1]} {word}".strip()
+        if lines[-1] and width(longer) > room:
+            lines.append(word)
+        else:
+            lines[-1] = longer
+    return lines
+
+
+def clip(text: str, room: int) -> str:
+    """The words cut short with dots where they do not fit in `room` pixels."""
+    if width(text) <= room:
+        return text
+    while text and width(text + "...") > room:
+        text = text[:-1]
+    return text.rstrip() + "..."
+
+
 def wrap(text: str, room: int) -> list[str]:
     """The words in as few lines of at most `room` pixels as they need, the lines about equally long."""
-    def fill(limit: int) -> list[str]:
-        lines = [""]
-        for word in text.split():
-            longer = f"{lines[-1]} {word}".strip()
-            if lines[-1] and width(longer) > limit:
-                lines.append(word)
-            else:
-                lines[-1] = longer
-        return lines
-    best = fill(room)
+    best = fill(text, room)
     for limit in range(room, 20, -4):
-        tighter = fill(limit)
+        tighter = fill(text, limit)
         if len(tighter) > len(best) or max(map(width, tighter)) > room:
             break
         best = tighter

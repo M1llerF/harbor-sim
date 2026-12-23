@@ -21,7 +21,7 @@ from harbor_sim.gui.photo_layout import (BANK_BAY, CONTAINER_BAY, HEADINGS, HOLD
 from harbor_sim.gui.photo_scene import TableScene
 from harbor_sim.interact.draft import Draft
 from harbor_sim.interact.pieces import PIECE_KINDS, container, ship_token
-from harbor_sim.interact.specs import BOUGHT, tray
+from harbor_sim.interact.specs import tray
 from harbor_sim.movegen import SimplePricing, legal_moves
 from harbor_sim.moves import Bid
 from harbor_sim.state import Location, Side, setup_game
@@ -271,7 +271,7 @@ def test_snap_positions_stay_inside_their_rotated_regions_at_maximum_counts():
 
 
 def all_trays(players: int, focus: int):
-    return [tray(focus, key) for key in (Side.FACTORY, Side.HARBOR, BOUGHT, None)] + [
+    return [tray(focus, key) for key in (Side.FACTORY, Side.HARBOR, None)] + [
         bank_bid(p, side) for p in range(players) for side in (Side.FACTORY, Side.HARBOR)]
 
 

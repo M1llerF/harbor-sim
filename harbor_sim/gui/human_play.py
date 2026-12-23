@@ -1,24 +1,25 @@
-"""The human's play in the window: what clicks, menus, keys and dialogs start, step, confirm or undo.
+"""The human's play in the window: what clicks, menus, keys and panels start, step, confirm or undo.
 
 `HumanPlay` is a part of the window (app.py), which holds its state. Every way of acting ends in
 `_after_human`, which redraws the table and lets the bots carry on."""
 
 from __future__ import annotations
 
-import tkinter as tk
 from typing import Optional
 
 from ..decisions import ChooseAction
-from ..interact import describe
 from ..interact.catalog import Entry
 from ..interact.draft import Verdict
 from ..interact.flow_run import CardAction, Choose
+from ..moves import EndTurn
+from ..zones import ZoneKind
 from .aid import menu_label
 from .animate import HUMAN_ANIMATION_MS, HUMAN_SHIP_MS
-from .dialogs import ConfirmDialog
+from .dialogs import confirm_turn
 from .drag import Selected
 from .geometry import Rect
 from .keys import Mode
+from .panels import Item as MenuItem, Panel, beside
 from .select import Item
 
 CTRL, SHIFT = 0x4, 0x1
@@ -39,13 +40,13 @@ class HumanPlay:
 
     def start_action(self, action: CardAction) -> Verdict:
         """Starts an action by name (a key; the same entries as the card's panel)."""
-        catalog = self.session.catalog()
+        if action is CardAction.END_TURN:
+            return self.end_turn()
+        catalog = self.session.catalog_ahead()
         found = catalog.by_action().get(action)
         if found is not None and not found.available:
             self.message(f"{action.value}: {found.reason}.")
             return Verdict(False, found.reason)
-        if action is CardAction.END_TURN:
-            return self.end_turn()
         entries = [entry for entry in catalog.entries() if entry.action is action]
         if not entries:
             self.message(f"{action.value}: not possible now.")
@@ -83,12 +84,12 @@ class HumanPlay:
         selection = self.selection
         items = list(selection.chosen)
         minimum = flow.step.minimum(flow) if callable(flow.step.minimum) else flow.step.minimum
-        if not items and flow.moved < minimum and selection.cursor is not None:
+        if not items and flow.taken < minimum and selection.cursor is not None:
             items = [selection.cursor]
         if items:
             verdict = self.flow_op("group", selection.moves(items))
-            if not verdict or self.session.flow is not flow:
-                return verdict
+            if not verdict or self.session.flow is not flow or any(z.kind is ZoneKind.IN_HAND for z in flow.staged):
+                return verdict                       # (what stands in the tray now waits for its prices)
         return self.flow_op("done")
 
     def band(self, x0: float, y0: float, x1: float, y1: float, state: int = 0) -> None:
@@ -113,12 +114,8 @@ class HumanPlay:
 
     def start_entry(self, entry: Entry) -> Verdict:
         """Starts an entry from the card, a board menu or the panel (a free move plays at once)."""
-        session = self.session
-        played = session.moves_played
-        if session.flow is not None and session.flow._history and not entry.current:
-            verdict = Verdict(False, "finish or cancel the current action first")
-        else:
-            verdict = session.start_flow(entry)
+        played = self.session.moves_played
+        verdict = self.session.start_flow(entry)
         self._after_human(verdict, played)
         return verdict
 
@@ -129,7 +126,7 @@ class HumanPlay:
         return verdict
 
     def end_turn(self) -> Verdict:
-        """End turn: always confirmed in the dialog that follows."""
+        """End turn: always confirmed in the panel that follows."""
         played = self.session.moves_played
         verdict = self.session.request_end_turn()
         self._after_human(verdict, played)
@@ -144,10 +141,22 @@ class HumanPlay:
         return verdict
 
     def back(self) -> Verdict:
-        """The confirm dialog's Back: reopens the latest action at its last step."""
-        verdict = self.session.back()
-        self._after_human(verdict, self.session.moves_played)
+        """The confirm panel's Back: on with the turn, or into the latest action again at its last step."""
+        session = self.session
+        verdict = session.undo() if self._ended_by_hand else session.back()
+        self._after_human(verdict, session.moves_played)
         return verdict
+
+    def undo_last(self) -> None:
+        """The confirm panel's Undo last: takes back the latest action, and the End turn that followed it."""
+        if self._ended_by_hand and len(self.session.turn.applied) > 1:
+            self.session.undo()
+        self.undo()
+
+    @property
+    def _ended_by_hand(self) -> bool:
+        turn = self.session.turn
+        return turn is not None and turn.open and isinstance(turn.applied[-1].move, EndTurn)
 
     def drop(self, token, src, dst) -> Verdict:
         """A piece placed by click-to-place: the same drop as a drag."""
@@ -174,28 +183,27 @@ class HumanPlay:
         self._after_human(Verdict(True), played)
 
     def undo(self) -> None:
-        """Cancels the running action, or takes back the turn's latest move (also the dialog's Undo last)."""
+        """Takes back the running action's latest step, or the turn's latest move."""
         if self.session and self.session.undo():
             self.message("")
             self.refresh()
 
     def _refresh_confirm(self) -> None:
-        """Opens the confirm dialog at a commit point, and closes it once the turn is confirmed or undone."""
+        """Opens the confirm panel at a commit point, and closes it once the turn is confirmed or undone."""
         session = self.session
         if not session.pending_commit:
-            self._close_confirm()
-            return
-        if self.confirm_dialog is not None:
-            return
-        shown = session.display_state()
-        actions = [describe.option_text(move, shown, session.human, session.names) for move in session.turn_moves()]
-        self.confirm_dialog = ConfirmDialog(self.root, session.pending_commit, actions, self.confirm,
-                                            self.undo, self.back if session.can_back else None)
+            if self.confirm_panel is not None:
+                self.confirm_panel.close()
+            self.confirm_panel = None
+        elif self.confirm_panel is None:
+            back = self.back if session.can_back or self._ended_by_hand else None
+            self.confirm_panel = self.panels.open(confirm_turn(session, self.confirm, self.undo_last, back, self._confirm_place))
 
-    def _close_confirm(self) -> None:
-        dialog, self.confirm_dialog = self.confirm_dialog, None
-        if dialog is not None:
-            dialog.destroy()
+    def _confirm_place(self, size, edges) -> tuple[int, int]:
+        """Beside the human's own board, which stays in sight, and above the controls."""
+        controls = getattr(self.scene, "controls", None)
+        bottom = edges[3] if controls is None else int(controls.y0)
+        return edges[0] + (edges[2] - edges[0]) // 2 - 96, bottom - size[1] - 8
 
     def click(self, x: float, y: float, piece: Optional[int], state: int = 0) -> None:
         """A click on the table (no drag): the card, a piece to place, an option's place, or a
@@ -234,8 +242,11 @@ class HumanPlay:
         group = len(self.selection.chosen) > 1
         if selected is not None:
             self.drag.select(None)
-            zones = self.scene.zones_at(x, y, self.drawn_state, selected.targets)
-            dst = next((zone for zone in zones if zone in selected.targets), None)
+            dst = None
+            if item is not None:                     # another piece: its place, if that is meant, or it is taken instead
+                dst = sprite.zone if sprite.zone in selected.targets else None
+            elif sprite is None or sprite.zone != selected.src:
+                dst = self.drag._landing(x, y, selected.targets)
             if dst is not None:
                 if group:
                     self.move_selection(dst)
@@ -261,10 +272,10 @@ class HumanPlay:
             if options:
                 self.offer([(step.text(flow, v), lambda v=v: self.flow_op("choose", v)) for v in options], (x, y))
                 return
-        if flow is not None and flow._history:
+        if flow is not None and flow._history and session.ahead() is None:
             self.message("Finish or cancel the current action first, or click a piece to place it.")
             return
-        entries = [entry for entry in session.catalog().at_zone(zone) if not entry.current]
+        entries = [entry for entry in session.catalog_ahead().at_zone(zone) if not entry.current]
         if not entries and sprite is not None:
             targets = session.drag_targets(sprite.token, sprite.zone)
             if targets:
@@ -273,7 +284,16 @@ class HumanPlay:
         if not entries:
             self.message("Nothing to do there now.")
             return
-        self.offer([(menu_label(entry), lambda e=entry: self.start_entry(e)) for entry in entries], (x, y))
+        self.offer([(menu_label(entry), lambda e=entry: self._start_with(e, sprite)) for entry in entries], (x, y))
+
+    def _start_with(self, entry: Entry, sprite) -> None:
+        """Starts an action from the board; the piece that was clicked is in hand if the action can move it."""
+        flow = self.session.flow if self.start_entry(entry) else None
+        if flow is None or sprite is None or any(zone.kind is ZoneKind.IN_HAND for zone in flow.staged):
+            return                                       # (new goods in the tray come first)
+        item = next((i for i in self.selection.items if (i.token, i.zone) == (sprite.token, sprite.zone)), None)
+        if item is not None:
+            self._select(sprite, self.selection.targets(item), item)
 
     def _select(self, sprite, targets, item: Optional[Item] = None) -> None:
         self.selection.only(item)
@@ -287,16 +307,20 @@ class HumanPlay:
         if len(rows) == 1 and not force_menu:
             rows[0][1]()
             return
-        menu = tk.Menu(self.root, tearoff=0)
-        for label, command in rows:
-            menu.add_command(label=label, command=command)
+        def choose(command):
+            def go() -> None:
+                menu.close()
+                command()
+            return go
+        menu = Panel("", [MenuItem(label, choose(command), str(k) if k < 10 else "")
+                          for k, (label, command) in enumerate(rows, start=1)],
+                     modal=False, popup=True, place=beside(*self.renderer.to_grid(*at)))
+        menu.build()
         self.menu, self.menu_entries = menu, rows
-        x, y = self.renderer.to_canvas(*at)
-        self.post_menu(menu, self.canvas.winfo_rootx() + int(x - self.canvas.canvasx(0)),
-                       self.canvas.winfo_rooty() + int(y - self.canvas.canvasy(0)))
+        self.post_menu(menu, at)
 
-    def post_menu(self, menu: tk.Menu, x: int, y: int) -> None:
-        menu.tk_popup(x, y)
+    def post_menu(self, menu: Panel, at: tuple[float, float]) -> None:
+        self.panels.open(menu)
 
 
 def _spans(prices: list[int]) -> str:

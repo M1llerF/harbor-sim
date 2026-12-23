@@ -188,11 +188,15 @@ def test_score_table_text():
 
 def _window(capfd, skin=None):
     tk = pytest.importorskip("tkinter")
-    try:
-        # On Windows, Tk start-up intermittently fails while pytest redirects the std handles.
-        with capfd.disabled():
-            root = tk.Tk()
-    except tk.TclError:
+    root = None
+    for _ in range(5):           # on Windows, Tk start-up fails now and then while pytest redirects the std handles
+        try:
+            with capfd.disabled():
+                root = tk.Tk()
+            break
+        except tk.TclError:
+            continue
+    if root is None:
         pytest.skip("no display")
     from harbor_sim.gui.app import HarborApp
     app = HarborApp(root, delay_ms=0, auto_close=True, skin=skin)  # auto_close: stays a window, not full screen
@@ -302,15 +306,12 @@ def test_scripted_drags_play_moves_through_the_engine(window):
                               pointer.region(lot(Side.FACTORY, 2, 1)))
     assert not verdict and app.message_text and app.session.flow is None
 
-    # Factory purchase by dragging: the seller's container into my bought tray, then from my harbor tray
-    # onto my $4 harbor lot, then Done. That is the second action: the turn must be confirmed.
+    # Factory purchase in one drag: the seller's container straight onto my $4 harbor lot. The purchase stays
+    # open for more until something else is done; Done ends it. That is the second action: the turn must be confirmed.
     verdict, targets = pointer.drag(pointer.sprite(seller_lot, container(seller_color)),
-                                    pointer.region(tray(0, "bought")))
-    assert verdict and tray(0, "bought") in targets, app.message_text
-    assert app.flow_op("done")  # picked: the Auto step moves them to my harbor tray
-    verdict, _ = pointer.drag(pointer.sprite(tray(0, Side.HARBOR), container(seller_color)),
-                              pointer.region(lot(Side.HARBOR, 0, 4)))
-    assert verdict, app.message_text
+                                    pointer.region(lot(Side.HARBOR, 0, 4)))
+    assert verdict and tray(0, Side.HARBOR) in targets, app.message_text
+    assert app.buying_on and app.session.flow.taken == 1
     assert app.flow_op("done")
     assert any(line.startswith(f"{names()[0]} buys") for line in app.session.log[-4:])
     assert app.session.state.players[0].board.harbor_district.lots[4][seller_color] == 1
@@ -372,12 +373,11 @@ def test_auction_token_drags_from_its_rest_onto_a_bank_lot(window):
 
 def test_the_setup_dialog_lets_you_pick_your_colour(window):
     from harbor_sim.components import PlayerColor as P
-    from harbor_sim.gui.dialogs import SetupDialog
-    dialog = SetupDialog(window.root, False, "none")
-    dialog.colour.set("Black")
-    dialog._set_human_choices(2)
-    dialog._ok()
-    config = dialog.result
+    window.new_game()
+    panel = window.panels.top
+    for key in (*["Tab"] * 4, "Right", "Right", "Tab", *["Right"] * 4, "Return"):     # seat 3, black, Start
+        panel.key(key)
+    config = window.config
     assert config.human_seat == 2 and config.colors == (P.ORANGE, P.PURPLE, P.BLACK, P.TEAL)
-    window.start(config)
+    window._cancel_tick()
     assert window.session.state.players[2].color is P.BLACK and not window.errors

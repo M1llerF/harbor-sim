@@ -1,7 +1,6 @@
 """Paints the control strip, 640 x 28 logical pixels (approved by the user 2026-12-21, sheets 06h-06j).
 
-Pixel art like the table; long, changing words (the flow's prompt, option names, what the bots are
-doing) are native text drawn after scaling. Blocks, left to right:
+Pixel art like the table, words and all. Blocks, left to right:
 
   turn      whose turn (their badge), TURN n, the three turn steps, the actions left; while a rival
             plays, their colour's name and the turn's number
@@ -19,18 +18,16 @@ What to show is decided in strip_view.py."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any, Callable, Optional
+from typing import Optional
 
 import numpy as np
 
 from .. import components as C
 from ..interact.flow_run import CardAction
 from ..interact.pieces import WAREHOUSE, Token, container, factory
-from ..interact.recap import Goods, Money, Who
 from . import lettering
-from .geometry import Rect
 from .pixels import pixels
+from .sheet import PLAYER_PLATE, Sheet
 from .tools.pixel.art import container_island as ci
 from .tools.pixel.art.emblems import badge
 from .tools.pixel.art.master import MASTER as M
@@ -73,50 +70,25 @@ FACTORY = ["k......", "kk..k..", "kkk.kk.", "kkkkkkk", "kkkkkkk", "kkkkkkk"]
 WAREHOUSE_ICON = ["...k...", "..kkk..", ".kkkkk.", "kkkkkkk", "k.k.k.k", "kkkkkkk"]
 LOANCARD = ["kkkkk", "kwwwk", "kwkwk", "kwwwk", "kwkwk", "kwwwk", "kkkkk"]
 ROW_VALUES = ("10", "10/5", "6", "4", "2")
-TEXT_SIZE = 6.5                              # native text, logical pixels
-SMALL_SIZE = 5.5
-PLAYER_PLATE = {"black": "steel_dk"}         # the company colour behind white words (Blackreef's own is the strip's)
 
 
-@dataclass(frozen=True)
-class Hot:
-    """A strip button: what a click does. `action` starts a card action (through the catalog, as the
-    card's panels did); `command` is a window command; `value` goes with it."""
-    name: str
-    rect: Rect                                    # table (logical) pixels
-    action: Optional[CardAction] = None
-    command: str = ""
-    value: Any = None
-    tip: str = ""
-    enabled: bool = True
+class StripPainter(Sheet):
+    """One strip, painted at 1x: `rgba`, its `hot` buttons in table pixels, and `pieces`: (name, token,
+    picture, x, y) for the supply pieces drawn as their own sprites."""
 
-
-class StripPainter:
-    """One strip, painted at 1x: `a` (28 x 640 RGB), `native` text (x, y, text, size, colour name, anchor),
-    `hot` buttons, and `pieces`: (token, zone, rect) for the supply pieces drawn as their own sprites."""
-
-    def __init__(self, measure: Callable[[str, float], float]):
-        self.measure = measure
-        self.a = np.zeros((SH, SW, 3), np.uint8)
-        self.cv = ci.Canvas(self.a)
-        self.native: list[tuple] = []
-        self.hot: list[Hot] = []
+    def __init__(self):
+        super().__init__(SW, SH)
         self.pieces: list[tuple[str, Token, np.ndarray, int, int]] = []
-        self.a[:] = M["asphalt_dk"]
-        self.cv.paint(rect(self.cv, 0, 0, SW, 1), "ink")
-        self.cv.paint(rect(self.cv, 0, 1, SW, 2), "asphalt")
+        self.box(0, 0, SW, 1, "ink")
+        self.box(0, 1, SW, 2, "asphalt")
 
-    def _hot(self, x0, y0, x1, y1, name, **kw) -> None:
-        self.hot.append(Hot(name, Rect(x0, TOP + y0, x1, TOP + y1), **kw))
+    def spot(self, x0, y0, x1, y1, name, **kw) -> None:
+        super().spot(x0, TOP + y0, x1, TOP + y1, name, **kw)
 
     # --- pieces ----------------------------------------------------------------------------------
-    def button(self, x0, x1, label=None, icon=None, state="on", y0=2, y1=26):
-        top = {"on": "asphalt", "off": "asphalt_dk", "hot": "asphalt", "go": "yellow"}[state]
-        face = {"go": "yellow_dk"}.get(state, "ink")
-        raised(self.cv, x0, y0, x1, y1 - 2, y1, top, face)
-        if state in ("on", "hot"):
-            self.cv.paint(rect(self.cv, x0, y0, x1, y0 + 1), "steel" if state == "on" else "yellow")
-        ink = {"on": "white", "off": "steel", "hot": "yellow", "go": "ink"}[state]
+    def tool(self, x0, x1, label=None, icon=None, state="on", y0=2, y1=26):
+        """A button with a picture, capitals or both."""
+        ink = self.plate(x0, y0, x1, y1, state)
         cx = (x0 + x1) // 2
         if icon:
             rows = ICONS[icon] if isinstance(icon, str) else icon
@@ -124,13 +96,7 @@ class StripPainter:
                     "r": "ink", "c": "red" if state != "off" else "steel_dk"}
             self.cv.blit(cx - len(rows[0]) // 2, y0 + 2, rows, cmap, shadow=())
         if label:
-            text(self.cv, label, cx + 1, y1 - 10 if icon else (y0 + y1) // 2 - 4, ink, anchor="mt")
-        return ink
-
-    def native_button(self, x0, x1, label, state="on", y0=13, y1=25):
-        """A button whose label is native text (an option's own words)."""
-        ink = self.button(x0, x1, state=state, y0=y0, y1=y1)
-        self.native.append(((x0 + x1) / 2, (y0 + y1 - 2) / 2, label, SMALL_SIZE, ink, "center"))
+            self.caps(label, cx + 1, y1 - 10 if icon else (y0 + y1) // 2 - 4, ink)
 
     def chip(self, x0, x1, y0, label, colour="yellow", on=True):
         if not on:
@@ -150,14 +116,14 @@ class StripPainter:
             self.cv.paint(box, {"now": "yellow", "done": "steel_dk", "next": "asphalt"}[now])
             self.cv.paint(box & ~ci.erode(box, 1), "ink")
             text(self.cv, str(i + 1), bx + 5, 17, {"now": "ink", "done": "grey3", "next": "steel"}[now], anchor="mt")
-        self._hot(x0, 14, x0 + 32, 26, "Turn steps",
+        self.spot(x0, 14, x0 + 32, 26, "Turn steps",
                   tip="Each turn: 1 pay loan interest, 2 win a Bank auction you started, 3 take two actions.")
         for i in range(2):                                    # actions left: a lit token is still to use
             tx = x0 + 38 + i * 9
             tok = rect(self.cv, tx, 17, tx + 7, 24)
             self.cv.paint(tok & ~ci.erode(tok, 1), "ink")
             self.cv.paint(ci.erode(tok, 1), "orange" if i < actions_left else "asphalt")
-        self._hot(x0 + 36, 15, x0 + 56, 26, "Actions left", tip=f"{actions_left} of 2 actions left this turn.")
+        self.spot(x0 + 36, 15, x0 + 56, 26, "Actions left", tip=f"{actions_left} of 2 actions left this turn.")
 
     def rival(self, player: str, number: int):
         """The turn block while a rival plays: whose turn is shown."""
@@ -179,7 +145,7 @@ class StripPainter:
         for space in (6, 3, 1):                  # a long turn stands closer; what still finds no room is the start
             rows, x = [[]], x0 + 3
             for number, step in enumerate(steps, start=1):
-                w = self._step_width(step.parts)
+                w = 10 + sum(self.part_width(part) + 3 for part in step.parts)
                 if x + w > x1 and rows[-1]:
                     rows.append([])
                     x = x0 + 3
@@ -193,36 +159,13 @@ class StripPainter:
             for x, number, step in row:
                 self._step(x, y, number, step, players, seen=number <= fresh)
 
-    def _step_width(self, parts) -> int:
-        return 10 + sum(self._part_width(part) + 3 for part in parts)
-
-    @staticmethod
-    def _part_width(part) -> int:
-        if isinstance(part, Goods):
-            return 11 * len(part.colours) - 1 if len(part.colours) <= 6 else 11 + lettering.width(f"x{len(part.colours)}")
-        if isinstance(part, Who):
-            return 10
-        return lettering.width(_money(part) if isinstance(part, Money) else part)
-
     def _step(self, x: int, y: int, number: int, step, players, seen: bool = False) -> None:
         actor = players[step.seat].color.value
-        ink, coin = ("grey3", "grey3") if seen else ("white", "yellow")
-        self.cv.paint(rect(self.cv, x, y, x + 7, y + 10), "steel_dk" if seen else PLAYER_PLATE.get(actor, actor))
-        lettering.stamp(self.a, str(number), x + (7 - lettering.width(str(number))) // 2, y + 1, M["white"])
+        self.number(number, x, y, "steel_dk" if seen else actor)
         x += 10
         for part in step.parts:
-            if isinstance(part, Goods):
-                for i, colour in enumerate(part.colours if len(part.colours) <= 6 else part.colours[:1]):
-                    self.cv.blit(x + 11 * i, y + 2, ci.CONTAINER, ci.container(colour), shadow=())
-                if len(part.colours) > 6:
-                    lettering.stamp(self.a, f"x{len(part.colours)}", x + 11, y + 1, M[ink])
-            elif isinstance(part, Who):
-                badge(self.cv, x, y, players[part.seat].color.value)
-            elif isinstance(part, Money):
-                lettering.stamp(self.a, _money(part), x, y + 1, M[coin])
-            else:
-                lettering.stamp(self.a, part, x, y + 1, M[ink])
-            x += self._part_width(part) + 3
+            x = 3 + self.part(part, x, y + 1, lambda seat: players[seat].color.value,
+                              *(("grey3", "grey3") if seen else ("white", "yellow")))
 
     def next(self, ready: bool):
         """The end block while a rival plays: NEXT, lit when the turn is over and waiting for you."""
@@ -233,23 +176,28 @@ class StripPainter:
         for k in range(4):                       # an arrow head
             self.cv.paint(rect(self.cv, x0 + 38 + k, 5 + k, x0 + 40 + k, 12 - k), ink)
         lettering.stamp(self.a, "Space", x0 + 5, 14, M[ink])
-        self._hot(x0, 2, x1, 26, "Next", command="next",
+        self.spot(x0, 2, x1, 26, "Next", command="next",
                   tip="On to the next move (Space); Shift+Space: to the end of this turn" if ready else "Skip ahead (Space)")
 
-    def toolbar(self, states: dict, reasons: dict):
+    def toolbar(self, states: dict, reasons: dict, going_on: Optional[CardAction] = None):
+        """The actions. `going_on`: the purchase under way, lit, with everything else ready to follow it."""
         x0, _ = BLOCKS["toolbar"]
         for i, (action, label, icon) in enumerate(TOOLBAR):
             bx = x0 + i * 33
+            if action is going_on:
+                self.tool(bx, bx + 32, label, icon, "hot")
+                self.spot(bx, 2, bx + 32, 26, action.value, command="done", tip="Stop buying (Enter)")
+                continue
             state = states.get(action, "on")
-            self.button(bx, bx + 32, label, icon, state)
+            self.tool(bx, bx + 32, label, icon, state)
             tip = action.value if state != "off" else f"{action.value}: {reasons.get(action, 'not possible now')}."
-            self._hot(bx, 2, bx + 32, 26, action.value, action=action, tip=tip, enabled=state != "off")
+            self.spot(bx, 2, bx + 32, 26, action.value, action=action, tip=tip, enabled=state != "off")
 
     def context(self, chips):
         x0, x1 = BLOCKS["context"]
         for i, (action, label, colour, extra) in enumerate(chips):
             self.chip(x0, x1, 3 + i * 12, label, colour)
-            self._hot(x0, 3 + i * 12, x1, 14 + i * 12, action.value, action=action, value=extra, tip=action.value)
+            self.spot(x0, 3 + i * 12, x1, 14 + i * 12, action.value, action=action, value=extra, tip=action.value)
 
     def supply(self, containers: dict, factories: dict, warehouses: int, loans: int):
         """Containers and factories left per colour; the pieces are their own sprites, so they drag."""
@@ -267,7 +215,7 @@ class StripPainter:
         text(self.cv, str(warehouses), wx + 8, 4, "white")
         self.cv.blit(wx + 1, 16, LOANCARD, {"k": "red_dk", "w": "red"}, shadow=())
         text(self.cv, str(loans), wx + 8, 16, "white")
-        self._hot(x0, 2, BLOCKS["supply"][1], 26, "Supply",
+        self.spot(x0, 2, BLOCKS["supply"][1], 26, "Supply",
                   tip="The supply: containers and factories left per colour, warehouses, loan cards.")
 
     def _piece(self, name, token, rows, cmap, x, y, present):
@@ -288,64 +236,56 @@ class StripPainter:
             self.cv.blit(x, y + 1, ci.CONTAINER, ci.container(c), shadow=())
             text(self.cv, v, x + 11, y, "ink")
             x += 11 + len(v) * 6 + 3
-        self._hot(x0, 2, x1, 26, "Scoring card", tip="Your scoring card: what each colour on Container Island is "
+        self.spot(x0, 2, x1, 26, "Scoring card", tip="Your scoring card: what each colour on Container Island is "
                   "worth at the end (the 10/5 colour is worth 5 if you hold the most of it).")
 
     def end(self, can_undo=True, can_end=True):
         x0, x1 = BLOCKS["end"]
-        self.button(x0, x0 + 25, "UNDO", [r.ljust(9) for r in UNDO], "on" if can_undo else "off")
-        self._hot(x0, 2, x0 + 25, 26, "Undo", command="undo", tip="Take back the last move (Backspace)",
+        self.tool(x0, x0 + 25, "UNDO", [r.ljust(9) for r in UNDO], "on" if can_undo else "off")
+        self.spot(x0, 2, x0 + 25, 26, "Undo", command="undo", tip="Take back the last move (Backspace)",
                   enabled=can_undo)
         ex = x0 + 28
         raised(self.cv, ex, 2, x1, 24, 26, "yellow" if can_end else "asphalt_dk", "yellow_dk" if can_end else "ink")
         ink = "ink" if can_end else "steel"
         text(self.cv, "END", (ex + x1) // 2 + 1, 5, ink, anchor="mt")
         text(self.cv, "TURN", (ex + x1) // 2 + 1, 14, ink, anchor="mt")
-        self._hot(ex, 2, x1, 26, "End turn", action=A.END_TURN, tip="End your turn (E)", enabled=can_end)
+        self.spot(ex, 2, x1, 26, "End turn", action=A.END_TURN, tip="End your turn (E)", enabled=can_end)
 
     def menu(self, log_open=False):
         x0, x1 = BLOCKS["menu"]
-        self.button(x0, x1, "LOG", state="hot" if log_open else "on", y0=2, y1=14)
-        self._hot(x0, 2, x1, 14, "Log", command="log", tip="The game log")
-        self.button(x0, x1, icon=[r.ljust(7) for r in MENU], state="on", y0=15, y1=26)
-        self._hot(x0, 15, x1, 26, "Menu", command="menu", tip="Turn by turn or not, bot delay, new game, rules, shortcuts")
+        self.tool(x0, x1, "LOG", state="hot" if log_open else "on", y0=2, y1=14)
+        self.spot(x0, 2, x1, 14, "Log", command="log", tip="The game log")
+        self.tool(x0, x1, icon=[r.ljust(7) for r in MENU], state="on", y0=15, y1=26)
+        self.spot(x0, 15, x1, 26, "Menu", command="menu", tip="Turn by turn or not, bot delay, new game, rules, shortcuts")
 
-    def flow(self, icon, title, prompt, buttons):
-        """The flow bar over the toolbar and context: the action's badge, the prompt, then buttons
-        (label, state, command, value, native) right-aligned under the prompt."""
+    def flow(self, icon, title, prompt, extra, players, buttons):
+        """The flow bar over the toolbar and context: the action's badge, the prompt with its figures (`extra`,
+        a recap's parts), then buttons (label, state, command, value, tip) right-aligned under it."""
         x0, x1 = FLOW_X
-        self.cv.paint(rect(self.cv, x0, 2, x1, 26), "ink")
-        self.cv.paint(rect(self.cv, x0 + 1, 3, x1 - 1, 25), "asphalt")
-        self.cv.paint(rect(self.cv, x0 + 1, 3, x1 - 1, 4), "yellow")
-        self.button(x0 + 2, x0 + 32, title, icon, "hot", y0=4, y1=25)
-        self.native.append((x0 + 36, 4.5, prompt, TEXT_SIZE, "white", "nw"))
+        self.box(x0, 2, x1, 26, "ink")
+        self.box(x0 + 1, 3, x1 - 1, 25, "asphalt")
+        self.box(x0 + 1, 3, x1 - 1, 4, "yellow")
+        self.tool(x0 + 2, x0 + 32, title, icon, "hot", y0=4, y1=25)
+        figures = sum(self.part_width(part) + 3 for part in extra)
+        self.words(lettering.clip(prompt, x1 - x0 - 42 - figures), x0 + 37, 4, "white")
+        x = x1 - 2 - figures
+        for part in extra:
+            x = 3 + self.part(part, x, 4, lambda seat: players[seat].color.value, ink="yellow")
         bx = x1 - 2
-        for label, state, command, value, native, tip in reversed(buttons):
-            w = (round(self.measure(label, SMALL_SIZE)) + 8) if native else len(label) * 6 + 7
-            if native:
-                self.native_button(bx - w, bx, label, state)
-            else:
-                self.button(bx - w, bx, label, state=state, y0=13, y1=25)
-            self._hot(bx - w, 13, bx, 25, label, command=command, value=value, tip=tip)
-            bx -= w + 3
-        return bx
+        for label, state, command, value, tip in reversed(buttons):
+            bx -= self.button_width(label)
+            self.button(bx, 13, label, state, command=command, value=value, tip=tip)
+            bx -= 3
 
-    def status(self, player: Optional[str], line: str, detail: str = "", colour: str = "grey1"):
-        """The toolbar's place while others play: who, and what they are doing."""
+    def status(self, line: str, detail: str = "", colour: str = "grey1"):
+        """The toolbar's place while there is nothing to do: what is going on."""
         x0, x1 = FLOW_X
-        self.cv.paint(rect(self.cv, x0, 2, x1, 26), "asphalt_dk")
-        tx = x0 + 4
-        if player:
-            badge(self.cv, x0 + 3, 9, player)
-            tx = x0 + 17
-        self.native.append((tx, 4.5 if detail else 9, line, TEXT_SIZE, colour, "nw"))
+        self.box(x0, 2, x1, 26, "asphalt_dk")
+        self.words(lettering.clip(line, x1 - x0 - 6), x0 + 4, 4 if detail else 9, colour)
         if detail:
-            self.native.append((tx, 15, detail, SMALL_SIZE, "steel", "nw"))
+            self.words(lettering.clip(detail, x1 - x0 - 6), x0 + 4, 15, "grey2")
 
 
-def _money(part: Money) -> str:
-    return f"{'+' if part.change >= 0 else '-'}${abs(part.change)}"
-
-
-def fits_width(measure, labels, room) -> bool:
-    return sum(measure(label, SMALL_SIZE) + 11 for label in labels) <= room
+def fits(labels, room: int) -> bool:
+    """Whether buttons with these labels stand side by side in `room` pixels."""
+    return sum(Sheet.button_width(label) + 3 for label in labels) <= room

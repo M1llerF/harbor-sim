@@ -10,7 +10,10 @@ undoable TurnTransaction: the human sees it (`display_state()`, the log) and may
 The bots wait until the turn is committed: `pending_commit` says when it must be confirmed
 (End turn, the turn ending by itself, a delivery or an outbid that hands a decision to
 another player), and `confirm_commit()` makes it final. Answers to other players' decisions
-(bids, accept or buy out, reshelve, place in Bank, seize) are committed as soon as they are made."""
+(bids, accept or buy out, reshelve, place in Bank, seize) are committed as soon as they are made.
+
+A purchase may take any number of containers from one seller, so its flow stays open until something
+else is started or the turn ends (`settle`), and buying from that seller again reopens it (`_rejoin`)."""
 
 from __future__ import annotations
 
@@ -25,7 +28,7 @@ from ..decisions import ChooseAction
 from ..engine import IllegalMove, Score, apply_events, final_scores, winners
 from ..events import Event
 from ..movegen import SimplePricing, legal_moves
-from ..moves import Bid, EndTurn, Move
+from ..moves import Bid, EndTurn, Move, TakeLoan
 from ..state import GameState, setup_game
 from ..view import observe
 from ..zones import ZoneId
@@ -33,10 +36,10 @@ from . import describe
 from .bots import make_bot
 from .catalog import ActionCatalog, Entry
 from .draft import Verdict
-from .flow_run import FlowRun
+from .flow_run import CardAction, FlowRun
 from .game_record import GameRecord
 from .pieces import Token
-from .recap import Recaps
+from .recap import Recap, Recaps
 from .rival_reading import Reading, read_rival
 from .specs import FlowError
 from .table_talk import TableTalk
@@ -86,6 +89,7 @@ class GameSession:
         self.recaps = Recaps(self.committed)           # each turn in short steps, for the window
         self.turn_ended = False                        # whether the latest committed move ended a turn
         self.record = GameRecord(self.config)
+        self._ahead: tuple = (None, None)              # (a flow and its steps, the state once it ends): see ahead
         self.talk = TableTalk([p.color for p in self.committed.players],
                               [seat for seat in range(self.config.players) if seat != self.human], seed, self._suspicion)
         # The last move's events that the human may see, for animation.
@@ -171,21 +175,82 @@ class GameSession:
         seat = self.human if self.human is not None else 0
         return ActionCatalog(observe(self.state, seat), turn=self.turn, flow=self.flow)
 
+    def ahead(self) -> Optional[GameState]:
+        """The state once the open purchase ends where it stands; None if no action is open that can end so."""
+        flow = self.flow
+        if flow is None:
+            return None
+        key = (id(flow), tuple(flow._history))
+        if self._ahead[0] != key:
+            finished = flow.ended()
+            after = self.state.clone() if finished is not None else None
+            if after is not None:
+                apply_events(after, finished.compose())
+            self._ahead = key, after
+        return self._ahead[1]
+
+    def catalog_ahead(self) -> ActionCatalog:
+        """What could be started now: what an open purchase leaves possible, else the usual catalog."""
+        after = self.ahead()
+        return self.catalog() if after is None else ActionCatalog(observe(after, self.human))
+
+    def settle(self) -> Verdict:
+        """Makes room for something else: an open purchase ends, and an action with nothing done is dropped."""
+        if self.ahead() is not None:
+            return self.flow_step("done")
+        if self.flow is not None and self.flow._history:
+            return Verdict(False, "finish or cancel the current action first")
+        self.flow = None
+        return Verdict(True)
+
     def start_flow(self, entry: Entry) -> Verdict:
         """Starts the entry's action (finishing it at once if nothing is left to choose), or plays its free move."""
         if not self.human_to_move or self.pending_commit:
             return Verdict(False, "confirm or undo first" if self.pending_commit else "it is not your decision")
         if entry.current and self.flow is not None:
             return Verdict(True)
+        if isinstance(entry.move, EndTurn):
+            return self.request_end_turn()
+        if isinstance(entry.move, TakeLoan) and self.ahead() is not None:
+            return self._borrow()
+        settled = self.settle()
+        if not settled or self.pending_commit:
+            return settled
         if entry.move is not None:
-            if self.flow is not None:
-                return Verdict(False, "finish or cancel the current action first")
-            return self.request_end_turn() if isinstance(entry.move, EndTurn) else self._play_human(entry.move)
+            return self._play_human(entry.move)
         try:
             self.flow = self.catalog().run(entry)
         except FlowError as error:
             return Verdict(False, str(error))
+        self._rejoin()
         return self._finish_flow()
+
+    def _borrow(self) -> Verdict:
+        """A loan taken in the middle of a purchase comes before it, so the purchase stays open."""
+        flow, self.flow = self.flow, None
+        verdict = self._play_human(TakeLoan())
+        if verdict:
+            history, flow = flow._history, FlowRun(flow.flow, observe(self.state, self.human), flow.prefill.items())
+            flow._replay(history)
+        self.flow = flow
+        return verdict
+
+    def _rejoin(self) -> None:
+        """Buying on from the same seller belongs to the purchase just made: that one opens again, one action."""
+        flow = self.flow
+        last = self.turn.applied[-1].note[2] if self.turn is not None and self.turn.open else None
+        if last is None or not last._history or last._history[-1] != ("done",):
+            return
+        action, before = flow.flow.action, last.flow.action
+        if action is CardAction.FACTORY_PURCHASE:
+            same = before is action and flow.choices.get("seller") == last.choices["seller"]
+        else:
+            same = action is CardAction.HARBOR_PURCHASE and before in (action, CardAction.SAIL)
+        if same:
+            self.flow = None
+            self.undo()
+            last.back()
+            self.flow = last
 
     def flow_step(self, op: str, *args) -> Verdict:
         """Advances the current flow: ("choose", value), ("place", token, src, dst[, count]) for a drag,
@@ -197,20 +262,23 @@ class GameSession:
         if op == "cancel":
             self.flow = None
             return Verdict(True)
+        if op == "back" and flow.dragged:
+            return self.undo()
         ops = {"choose": flow.choose, "place": flow.place, "group": flow.group, "done": flow.done, "back": flow.back}
         if op not in ops:
             return Verdict(False, f"unknown step {op!r}")
         verdict = ops[op](*args)
+        if verdict and op == "choose":
+            self._rejoin()
         return self._finish_flow() if verdict else verdict
 
     def drag_targets(self, token: Token, src: ZoneId) -> list[ZoneId]:
         """Where a dragged piece may go: on the current flow's step, or by starting a flow it fits."""
         if not self.human_to_move or self.pending_commit:
             return []
-        catalog = self.catalog()
         if self.flow is not None and self.flow.targets(token, src):
             return self.flow.targets(token, src)
-        return catalog.targets(token, src)
+        return self.catalog_ahead().targets(token, src)
 
     def drop(self, token: Token, src: ZoneId, dst: ZoneId, count: int = 1) -> Verdict:
         """A drag-and-drop: advances the current flow, or starts the flow the drag fits and advances it."""
@@ -218,16 +286,17 @@ class GameSession:
             return Verdict(False, "confirm or undo first" if self.pending_commit else "it is not your decision")
         if self.flow is not None and dst in self.flow.targets(token, src):
             return self.flow_step("place", token, src, dst, count)
-        catalog = self.catalog()
+        catalog = self.catalog_ahead()
         for entry in catalog.for_drag(token, src):
-            if entry.current:
+            if entry.current or dst not in catalog.run(entry).targets(token, src):
                 continue
-            run = catalog.run(entry)
-            if dst in run.targets(token, src):
-                if self.flow is not None and self.flow._history:
-                    return Verdict(False, "finish or cancel the current action first")
-                self.flow = run
-                return self.flow_step("place", token, src, dst, count)
+            settled = self.settle()
+            if not settled:
+                return settled
+            self.flow = self.catalog().run(entry)
+            self.flow.dragged = True
+            self._rejoin()
+            return self.flow_step("place", token, src, dst, count)
         if self.flow is not None:
             return self.flow.place(token, src, dst, count)  # for its reason
         return Verdict(False, "that piece cannot go there now")
@@ -246,14 +315,15 @@ class GameSession:
         return verdict
 
     def request_end_turn(self) -> Verdict:
-        if self.flow is not None:
-            return Verdict(False, "finish or cancel the current action first")
-        return self._play_human(EndTurn())
+        settled = self.settle()
+        return self._play_human(EndTurn()) if settled and not self.pending_commit else settled
 
     def undo(self) -> Verdict:
-        """Cancels the current flow, or else takes back the turn's latest move exactly."""
+        """Takes back the latest step of the running action (or drops it, with none left), or else the
+        turn's latest move exactly."""
         if self.flow is not None:
-            self.flow = None
+            if not self.flow.back() or self.flow.dragged and not self.flow._history:
+                self.flow = None
             return Verdict(True)
         if self.turn is None or not self.turn.open:
             return Verdict(False, "nothing to undo")
@@ -285,8 +355,15 @@ class GameSession:
         return Verdict(True)
 
     def turn_moves(self) -> list[Move]:
-        """The moves of the human's open turn, for the confirmation."""
+        """The moves of the human's open turn."""
         return self.turn.moves() if self.turn is not None else []
+
+    def turn_recap(self) -> Recap:
+        """The human's open turn told step by step, for the confirmation."""
+        recaps = Recaps(self.turn.checkpoint)
+        for applied in self.turn.applied:
+            recaps.add(applied.before, self.human, applied.move, applied.events, applied.after)
+        return recaps.last or recaps.current
 
     def confirm_commit(self) -> Verdict:
         """Makes the open turn final, once it has reached a commit point; the bots may then act."""

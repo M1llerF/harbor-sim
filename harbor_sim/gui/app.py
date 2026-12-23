@@ -18,7 +18,8 @@ session's ActionCatalog:
 - drags (drag.py);
 - the keyboard (keys.py): one key table over the same flow steps ("?" lists them).
 Mouse and keyboard share one selection of containers (select.py), so several move together.
-A turn stays undoable until it is confirmed in a dialog at a commit point; the bots wait for that.
+A turn stays undoable until it is confirmed in a panel at a commit point; the bots wait for that.
+Menus, questions and lists are panels over the table (panels.py), which take the keys while open.
 
 The window is put together from parts: `HumanPlay` (human_play.py) for the human's moves, `Pacing`
 (pacing.py) for the rivals' and `Highlights` (highlights.py) for the marks on the table. This file
@@ -29,7 +30,7 @@ from __future__ import annotations
 import sys
 import tkinter as tk
 import traceback
-from tkinter import messagebox, ttk
+from tkinter import ttk
 from typing import Optional
 
 from ..components import PLAYER_COLORS
@@ -42,7 +43,7 @@ from .ambient import Ambience
 from .animate import PAYMENT, plan
 from .artimages import ArtImages, load_table
 from .artscene import ArtScene
-from .dialogs import ConfirmDialog, EndDialog, SetupDialog, show_shortcuts
+from .dialogs import Setup, final_scores, message, question, rules, shortcuts
 from .drag import DragController, Selected
 from .highlights import Highlights
 from .human_play import HumanPlay
@@ -50,13 +51,14 @@ from .keys import KeyboardController
 from .legacy import LegacyChrome
 from .marks import TurnMarks
 from .pacing import Pacing, Thought
+from .panels import Panel, Panels, Words
 from .photo_scene import TableScene
 from .renderer import Renderer
 from .select import Selection
 from .skins import resolve
 from .strip import StripChrome
 from .talk import TalkBubbles
-from .whos_who import WhosWho
+from .whos_who import whos_who
 
 
 class HarborApp(HumanPlay, Pacing, Highlights):
@@ -82,9 +84,10 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.after_id: Optional[str] = None
         self.end_shown = False
         self.log_shown = self.talk_shown = 0                # lines and speeches already in the log panel
-        self.menu: Optional[tk.Menu] = None                 # the last popup menu
+        self.panels = Panels(self)
+        self.menu: Optional[Panel] = None                   # the last popup menu
         self.menu_entries: list = []                        # its (label, command) rows, in order
-        self.confirm_dialog: Optional[ConfirmDialog] = None
+        self.confirm_panel: Optional[Panel] = None
         self.hovered = None
         self.selection = Selection()
         self.keys = KeyboardController(self)
@@ -93,7 +96,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.paused = tk.BooleanVar(value=False)
         self.talking = tk.BooleanVar(value=True)            # whether the rivals' speech bubbles show
         self.bubbles = TalkBubbles(self)
-        self.who: Optional[WhosWho] = None
+        self.who: Optional[Panel] = None
         self.stepping = tk.StringVar(value=stepping)        # rivals wait for Next: after each "move", each "turn", or "off"
         self.holding = False                                # a rival's move or turn stays on show until Next
         self.pace = tk.DoubleVar(value=1.0)                 # reading time when rivals play on by themselves
@@ -118,7 +121,6 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self._build()
         root.bind("<Key>", self._key)
         root.bind("<F11>", lambda _: self.toggle_full_screen())
-        root.bind("<question>", lambda _: self.show_shortcuts())
 
     def px(self, pixels: float) -> int:
         return int(pixels * self.ui_zoom)
@@ -148,15 +150,21 @@ class HarborApp(HumanPlay, Pacing, Highlights):
 
     def _fit_table(self, event) -> None:
         changed = self.renderer.fit(event.width, event.height)
-        overflow = self.renderer.overflows(event.width, event.height)
+        self._show_bars()
+        if changed:
+            self.redraw()
+        self.panels.refresh()
+
+    def _show_bars(self) -> None:
+        """Scroll bars, where the table is larger than the window."""
+        frame = self.canvas.master                # (bars that show take room the table may not need)
+        overflow = self.renderer.overflows(frame.winfo_width(), frame.winfo_height())
         for bar, place in ((self.vertical, dict(row=0, column=1, sticky="ns")),
                            (self.horizontal, dict(row=1, column=0, sticky="ew"))):
             if overflow:
                 bar.grid(**place)
             else:
                 bar.grid_remove()
-        if changed:
-            self.redraw()
 
     def message(self, text: str) -> None:
         if self.chrome is not None:
@@ -167,9 +175,16 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         return self.chrome.message_text if self.chrome is not None else ""
 
     def _key(self, event) -> Optional[str]:
-        """Keys: Esc first closes the strip's log; the rest go to the key table."""
-        if event.keysym == "Escape" and getattr(self.chrome, "log_open", False):
-            self.chrome.toggle_log()
+        """Keys: an open panel first, Esc then closes the log or the Who's who; the rest go to the key table."""
+        if self.panels.key(event.keysym, bool(getattr(event, "state", 0) & 0x1)):
+            return "break"
+        if event.keysym == "question":
+            self.show_shortcuts()
+            return "break"
+        if event.keysym == "Escape" and self.panels.stack:
+            self.panels.stack[-1].close()
+            if self.chrome is not None:
+                self.chrome.refresh()
             return "break"
         return self.keys.key(event)
 
@@ -182,19 +197,24 @@ class HarborApp(HumanPlay, Pacing, Highlights):
     def show_scores(self) -> None:
         """The final scores again (the end-of-game window)."""
         if self.session is not None and self.session.over:
-            EndDialog(self.root, self.session, self.new_game)
+            self.panels.open(final_scores(self.session, self.new_game))
 
     def show_shortcuts(self) -> None:
-        show_shortcuts(self.root)
+        self.panels.open(shortcuts())
+
+    def show_rules(self) -> None:
+        self.panels.open(rules())
+
+    def quit(self) -> None:
+        self.root.destroy()
 
     def toggle_full_screen(self) -> None:
         self.root.attributes("-fullscreen", not self.root.attributes("-fullscreen"))
 
     def show_who(self) -> None:
         """The Who's who panel, once; it follows the game while it is open."""
-        if self.who is None or not self.who.winfo_exists():
-            self.who = WhosWho(self)
-        self.who.lift()
+        if self.session is not None and (self.who is None or not self.who.open):
+            self.who = self.panels.open(whos_who(self))
 
     def toggle_talk(self) -> None:
         self.talking.set(not self.talking.get())
@@ -202,20 +222,25 @@ class HarborApp(HumanPlay, Pacing, Highlights):
             self.bubbles.silence()
 
     def new_game(self) -> None:
-        if self.session and not self.session.over:
-            if not messagebox.askyesno("Harbor Sim", "Abandon the current game?", parent=self.root):
-                return
-        dialog = SetupDialog(self.root, self.evolved is not None, self.evolved_note, self.config)
-        self.root.wait_window(dialog)
-        config = dialog.result
-        if config is not None:
+        if self.session is not None and not self.session.over:
+            self.panels.open(question("Leave the game you are playing?", "New game", self._set_up, "Keep playing"))
+        else:
+            self._set_up()
+
+    def _set_up(self) -> None:
+        def begin(config: GameConfig) -> None:
             if config.human_seat is not None and "house" in config.bots:
                 config.record_dir = GAMES_DIR
             self.start(config)
+        first = self.session is None
+        setup = Setup(self.evolved is not None, self.evolved_note, self.config)
+        self.panels.open(setup.panel(begin, self.quit if first else lambda: None, leaving=first))
 
     def start(self, config: GameConfig) -> None:
         self._cancel_tick()
-        self._close_confirm()
+        for panel in list(self.panels.stack):
+            panel.close()
+        self.confirm_panel = None
         self.config = config
         session = GameSession(config, evolved=self.evolved)
         self.session, self.scene = None, None     # nothing draws until the new game's table is ready
@@ -241,6 +266,8 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.chrome.start(self.scene)
         self.selection = Selection()
         self.renderer.set_table(self.scene.size)
+        self.renderer.fit(self.canvas.winfo_width(), self.canvas.winfo_height())
+        self._show_bars()
         self.root.update_idletasks()
         self.renderer.fit(self.canvas.winfo_width(), self.canvas.winfo_height())
         self.end_shown = self.holding = self.rushing = self.skipping = False
@@ -258,13 +285,10 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         """The seating's pixel table: from the cache, or drawn (a few seconds, once per seating)."""
         colours = config.colors or PLAYER_COLORS[:config.players]
         seats = ArtScene.seating(config.players, {i: c.value for i, c in enumerate(colours)}, focus)
-        width, height = max(1, self.canvas.winfo_width()), max(1, self.canvas.winfo_height())
-        self.canvas.configure(background=self.renderer.skin.sea)
-        self.canvas.create_text(width / 2, height / 2, text="Preparing the table...", fill="#f6f0de",
-                                font=("Segoe UI", 16, "bold"), tags=("preparing",))
+        notice = self.panels.open(Panel("", [Words("Preparing the table...", "white")]))
         self.root.update_idletasks()
         table = load_table(seats)
-        self.canvas.delete("preparing")
+        notice.close()
         return table
 
     def redraw(self, events=(), skip=(), animation_ms: int = 0, ship_ms: int = 0) -> None:
@@ -319,8 +343,8 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.chrome.refresh()
         self._append_log()
         self.bubbles.listen()
-        if self.who is not None and self.who.winfo_exists():
-            self.who.update_rows()
+        if self.who is not None:
+            self.who.refresh()
         self._refresh_confirm()
 
     def _hover(self, event) -> None:
@@ -367,7 +391,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
             return
         self.end_shown = True
         self.refresh()
-        EndDialog(self.root, self.session, self.new_game)
+        self.show_scores()
         if self.postscript:
             _, _, right, bottom = (float(v) for v in self.canvas.cget("scrollregion").split())
             self.canvas.postscript(file=self.postscript, colormode="color", x=0, y=0, width=right, height=bottom)
@@ -392,4 +416,4 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         if self.auto_close:
             self.root.destroy()
         else:
-            messagebox.showerror("Harbor Sim error", str(value), parent=self.root)
+            self.panels.open(message("Something went wrong", str(value) or kind.__name__))

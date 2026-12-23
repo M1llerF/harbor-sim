@@ -380,14 +380,14 @@ def start_and_finish(session: GameSession, flow: str, *ops) -> None:
 
 
 def buy_one(session: GameSession) -> None:
-    """A Factory Purchase of one container, by dragging it from a seller's lot into the bought tray."""
+    """A Factory Purchase of one container, by dragging it from a seller's lot into the harbor tray."""
     me, state = session.human, session.state
     seller, price, color = next((o, p, c) for o in state.opponents(me)
                                 for p, stored in state.players[o].board.factory_district.lots.items()
                                 for c, n in stored.items() if n)
-    assert session.drop(container(color), lot(Side.FACTORY, seller, price), tray(me, "bought"))
+    assert session.drop(container(color), lot(Side.FACTORY, seller, price), tray(me, Side.HARBOR))
     assert session.flow.choices["seller"] == seller
-    assert session.flow_step("done") and session.flow_step("done") and session.flow is None
+    assert session.flow_step("done") and session.flow is None
 
 
 def test_undo_restores_the_exact_checkpoint():
@@ -407,6 +407,34 @@ def test_undo_restores_the_exact_checkpoint():
     assert session.undo() and session.turn is None
     assert session.state == checkpoint and snapshot(session.state) == snapshot(checkpoint)
     assert not session.undo()
+
+
+def test_buying_on_from_one_seller_is_one_purchase_with_every_step_undoable():
+    session = session_seat(4, seed=3)
+    me, state = session.human, session.state.clone()
+    seller, other = state.opponents(me)[:2]
+    state.players[me].board.warehouses = 5
+    for owner in (seller, other):
+        state.players[owner].board.factory_district.lots[2] = Counter({W: 3})
+    session.state = state
+    actions = lambda: session.state.turn_state.actions_used  # noqa: E731
+    start, cash = snapshot(session.state), state.players[me].cash
+
+    def buy(owner, price):
+        return session.drop(container(W), lot(Side.FACTORY, owner, 2), lot(Side.HARBOR, me, price))
+    assert buy(seller, 4) and buy(seller, 5)
+    assert session.flow.preview.players[me].cash == cash - 4 and snapshot(session.state) == start
+    assert session.undo() and session.flow.preview.players[me].cash == cash - 2      # the second container only
+    assert buy(seller, 6) and session.flow_step("done") and actions() == 1
+    assert buy(seller, 3) and actions() == 0                    # the same seller again: the same purchase, open again
+    assert buy(other, 2) and actions() == 1                     # another seller: the first purchase ends, a second begins
+    first = FactoryPurchase(seller, Lots.of({2: Counter({W: 3})}),
+                            session.turn.applied[0].after.players[me].board.harbor_district.layout())
+    assert session.turn_moves() == [first]
+    assert session.request_end_turn() and [type(m) for m in session.turn_moves()][:2] == [FactoryPurchase] * 2
+    while session.undo():
+        pass
+    assert snapshot(session.state) == start and session.turn is None and session.flow is None
 
 
 def test_bots_never_act_on_an_open_turn():
@@ -549,7 +577,7 @@ def test_the_engine_judges_what_a_flow_composes():
                  if n and p > 2]
     if expensive:
         price, color = expensive[0]
-        verdict = session.flow_step("place", container(color), lot(Side.FACTORY, seller, price), tray(me, "bought"))
+        verdict = session.flow_step("place", container(color), lot(Side.FACTORY, seller, price), tray(me, Side.HARBOR))
         assert not verdict and verdict.reason == "not enough cash"
     before = repr(session.state)
     assert not session.flow_step("done")  # nothing picked

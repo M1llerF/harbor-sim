@@ -27,10 +27,12 @@ from ..interact.catalog import ActionCatalog, Availability, Entry
 from ..interact.flow_run import CardAction
 from ..state import GameState, Location, Stage
 from ..zones import Piece
-from .geometry import Rect
+from . import lettering
+from .geometry import Rect, box
 from .photo_assets import AID_DIM_ASSET
 from .photo_layout import TABLE_SCALE, piece_size
-from .renderer import FAMILY, HIGHLIGHT, Renderer
+from .renderer import Renderer
+from .sheet import Sheet
 from .sprites import FONT, Layer, Sprite
 
 A = CardAction
@@ -140,18 +142,18 @@ class AidCard:
                                   style="plate"))
         if human is None:
             return sprites
-        box = Rect(card.x0 - 300, card.y0 + 6, card.x0 - 16, card.y0 + 168)
-        sprites.append(Sprite(*box.center, round(box.w), round(box.h), Layer.FRAME, text="Your scoring card",
+        area = Rect(card.x0 - 300, card.y0 + 6, card.x0 - 16, card.y0 + 168)
+        sprites.append(Sprite(*area.center, round(area.w), round(area.h), Layer.FRAME, text="Your scoring card",
                               frame=True, style="caption"))
         size = piece_size(Piece.CONTAINER, TABLE_SCALE)
-        step = (box.w - 16) / 5
+        step = (area.w - 16) / 5
         for k, (color, value) in enumerate(describe.scoring_card_rows(state.players[human].scoring_card)):
-            x = box.x0 + 8 + step * (k + 0.5)
-            sprites.append(Sprite(x, box.y0 + 46, *size, Layer.PIECE, f"container-{color.value}"))
+            x = area.x0 + 8 + step * (k + 0.5)
+            sprites.append(Sprite(x, area.y0 + 46, *size, Layer.PIECE, f"container-{color.value}"))
             short = f"${C.TWO_VALUE_FULL}/{C.TWO_VALUE_PARTIAL}*" if len(value) > 3 else value
-            sprites.append(Sprite(x, box.y0 + 76, round(step), FONT, Layer.LABEL, text=short, font=FONT * 1.05,
+            sprites.append(Sprite(x, area.y0 + 80, round(step), FONT, Layer.LABEL, text=short, font=FONT * 1.05,
                                   style="plate"))
-        sprites.append(Sprite(box.center[0], box.y0 + 128, round(box.w - 12), FONT, Layer.LABEL, font=FONT * 0.72,
+        sprites.append(Sprite(area.center[0], area.y0 + 132, round(area.w - 12), FONT, Layer.LABEL, font=FONT * 0.72,
                               text=f"* ${C.TWO_VALUE_FULL} with all 5 colours on your island, else "
                                    f"${C.TWO_VALUE_PARTIAL}.\nYour most common island colour scores nothing."))
         return sprites
@@ -159,11 +161,10 @@ class AidCard:
     def draw(self, catalog: Optional[ActionCatalog], stage: Optional[Stage]) -> None:
         """Dims unavailable panels (none when there is no human seat), outlines the current turn
         step and draws the End turn button."""
-        canvas = self.renderer.canvas
-        canvas.delete("aid")
+        self.renderer.clear_highlight("aid")
         self.state = {}
-        if stage is not None:
-            self._outline(TURN_STEPS[stage])
+        r = TURN_STEPS[stage].on(self.rect) if stage is not None else None
+        self.renderer.highlight([box(*r.center, r.w, r.h).grown(6)] if r else [], "aid-step", "step")
         if catalog is None:
             return
         by_action = catalog.by_action()
@@ -180,11 +181,6 @@ class AidCard:
         x0, y0 = self.renderer.to_canvas(r.x0, r.y0)
         x1, y1 = self.renderer.to_canvas(r.x1, r.y1)
         return x0, y0, x1, y1
-
-    def _outline(self, rect01: Rect) -> None:
-        width = max(2, round(4 * self.renderer.scale))
-        self.renderer.canvas.create_rectangle(*self._canvas_rect(rect01), outline=HIGHLIGHT, width=width,
-                                              tags=("aid",))
 
     def _dim(self, hotspot: Hotspot) -> None:
         canvas, images = self.renderer.canvas, self.renderer.images
@@ -208,11 +204,10 @@ class AidCard:
         canvas.create_image(left + box[0], top + box[1], image=self._crops[key], anchor="nw", tags=("aid",))
 
     def _button(self, hotspot: Hotspot, enabled: bool) -> None:
-        canvas = self.renderer.canvas
+        """A flat button: the card leaves it one line of lettering at the scale that fits."""
         x0, y0, x1, y1 = self._canvas_rect(hotspot.rect)
-        pad = max(1, round(3 * self.renderer.scale))
-        canvas.create_rectangle(x0 + pad, y0 + pad, x1 - pad, y1 - pad, fill="#b8432f" if enabled else "#4a5561",
-                                outline="#f4e7c8" if enabled else "#6b7783", width=max(1, pad // 2 + 1),
-                                tags=("aid",))
-        canvas.create_text((x0 + x1) / 2, (y0 + y1) / 2, text="END TURN", fill="#ffffff" if enabled else "#a7b0b9",
-                           font=(FAMILY, -max(7, round((y1 - y0) * 0.55)), "bold"), tags=("aid",))
+        k = max(1, round((y1 - y0) / 10))
+        sheet = Sheet(int((x1 - x0) / k), 11, "ink")
+        sheet.box(1, 1, sheet.w - 1, 10, "yellow" if enabled else "asphalt")
+        sheet.words("END TURN", (sheet.w - lettering.width("END TURN")) // 2, 2, "ink" if enabled else "grey2")
+        self.renderer.stamp(sheet.rgba, x0, (y0 + y1) // 2 - 11 * k // 2, "aid", k)

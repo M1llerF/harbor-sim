@@ -22,7 +22,6 @@ from typing import Any, NamedTuple, Optional, Sequence
 
 from .. import components as C
 from ..components import PlayerColor
-from ..interact.specs import BOUGHT
 from ..state import GameState, Location, Side
 from ..zones import Piece, ZoneId, ZoneKind
 from .geometry import Mount, Placement, Point, Rect, around, direction
@@ -205,8 +204,6 @@ SCENE: dict[tuple[ZoneKind, Any], Region] = {
                              SlotLayout(cols=6, fixed=12), stacked=True, label="Supply"),
     (K.IN_HAND, None): Region(Surface.BOARD, Rect(LEFT_OF_BOARD[0], 0.02, LEFT_OF_BOARD[1], 0.45),
                               SlotLayout(cols=6), label="In hand"),
-    (K.IN_HAND, BOUGHT): Region(Surface.BOARD, Rect(RIGHT_OF_BOARD[0], 0.02, RIGHT_OF_BOARD[1], 0.33), GRID4,
-                                label="Bought"),
     (K.IN_HAND, Side.HARBOR): Region(Surface.BOARD, Rect(RIGHT_OF_BOARD[0], 0.36, RIGHT_OF_BOARD[1], 0.65), GRID4,
                                      label="For your harbor"),
     (K.IN_HAND, Side.FACTORY): Region(Surface.BOARD, Rect(RIGHT_OF_BOARD[0], 0.68, RIGHT_OF_BOARD[1], 0.99), GRID4,
@@ -222,7 +219,7 @@ SCENE: dict[tuple[ZoneKind, Any], Region] = {
 }
 
 # The unused auction tokens rest right beside the Bank's container lots (their zone is the supply).
-TOKEN_REST = Region(Surface.OFFSHORE, Rect(1.03, 0.02, 1.45, 0.2), ROW, label="Auction tokens")
+TOKEN_REST = Region(Surface.OFFSHORE, Rect(1.03, 0.02, 1.45, 0.2), ROW, label="Tokens")
 # A cash lot's leading bid is captioned above the bid trays, clear of the "$" plates on the lots.
 CASH_BID_CAPTION = (1.345, 0.716)
 

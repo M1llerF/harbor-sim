@@ -117,10 +117,9 @@ def test_end_turn_by_keys_asks_for_confirmation(window):
     app = window
     seat(app, stocked())
     press(app, "p", "1", "2", "3", "Return", "e")
-    assert app.session.pending_commit and app.confirm_dialog is not None
-    app.confirm_dialog.buttons["Confirm"].event_generate("<KeyPress-Return>")
-    app.root.update()
-    assert app.session.turn is None and app.confirm_dialog is None
+    assert app.session.pending_commit and app.confirm_panel is not None
+    press(app, "Return")
+    assert app.session.turn is None and app.confirm_panel is None
     assert repr(app.session.committed) == reference(stocked(), Produce(lots((1, W), (2, G), (3, R))), EndTurn())
 
 
@@ -141,7 +140,7 @@ def test_hint_names_the_keys_of_the_current_step(window):
     seat(app, stocked())
     assert "P produce" in app.keys.hint()
     press(app, "p")
-    assert "1–4" in app.keys.hint() or "1-4" in app.keys.hint()
+    assert "1-4" in app.keys.hint()
     press(app, "Escape", "s")
     assert "Enter" in app.keys.hint()
 

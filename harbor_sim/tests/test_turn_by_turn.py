@@ -255,13 +255,12 @@ def test_the_harbor_lives_without_moving_the_game(window):
     assert not app.canvas.find_withtag("ambient")
 
 
-def test_a_new_table_has_one_house_bot(window):
-    from harbor_sim.gui.dialogs import SetupDialog
+def test_a_new_table_has_one_house_bot():
+    from harbor_sim.gui.dialogs import Setup
     for players in (3, 4, 5):
-        dialog = SetupDialog(window.root, True, "", GameConfig(players=players))
-        house = not dialog.house_problem
-        dialog._ok()
-        config = dialog.result
+        setup = Setup(True, "", GameConfig(players=players))
+        house = not setup.house_problem
+        config = setup.config()
         rivals = [kind for seat, kind in enumerate(config.bots) if seat != config.human_seat]
         assert len(rivals) == players - 1 and rivals.count("house") == house and "random" not in rivals
         assert "evolved" in rivals or players == 3

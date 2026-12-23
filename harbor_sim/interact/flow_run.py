@@ -68,6 +68,7 @@ class Choose:
     value: Callable[[Move, FlowRun], Any]                      # the option an offered move carries
     options: Optional[Callable[[FlowRun], Sequence]] = None    # the engine's options, when not read from moves
     text: Callable[[FlowRun, Any], str] = lambda run, value: str(value)
+    short: Optional[Callable[[FlowRun, Any], str]] = None      # the same in a word or two, for a small button
     zones: Callable[[FlowRun, Any], Iterable[ZoneId]] = lambda run, value: ()  # board places of an option
     drag: tuple[Pattern, ...] = ()                             # pieces whose drop picks an option
     picks: Optional[Callable[[FlowRun, Token, ZoneId], Any]] = None
@@ -85,6 +86,7 @@ class Place:
     minimum: Union[int, Callable[[FlowRun], int]] = 0           # pieces that must be moved
     limit: Optional[Callable[[FlowRun], int]] = None           # most pieces that may be moved
     when: Optional[Callable[[FlowRun], bool]] = None
+    goes_on: bool = False                                      # open until something else is started (a purchase)
 
 
 Step = Union[Auto, Choose, Place]
@@ -111,6 +113,7 @@ class FlowRun:
         self.prefill = dict(prefill)
         self._all_offered = offered
         self._history: list[tuple] = []
+        self.dragged = False  # begun by a drag: taking its first piece back ends it
         self._reset()
         missing = [field for field in self.prefill if field not in self.choices]
         if missing and self.error is None:
@@ -124,6 +127,7 @@ class FlowRun:
         self.draft = Draft(self.view, self.choices)
         self.index = 0
         self.moved = 0  # pieces moved in the current Place step
+        self.taken = 0  # of these, the ones that did not come out of a tray: what the step's limits count
         self.error: Optional[str] = None
         self._advance()
 
@@ -163,6 +167,10 @@ class FlowRun:
             return step.options(self)
         return list(dict.fromkeys(v for m in self.moves() if (v := step.value(m, self)) is not None))
 
+    def short(self, value: Any) -> str:
+        """An option of the current choice in a word or two."""
+        return (self.step.short or self.step.text)(self, value)
+
     def patterns(self, step: Optional[Step] = None) -> tuple[Pattern, ...]:
         step = self.step if step is None else step
         if isinstance(step, Place):
@@ -197,7 +205,7 @@ class FlowRun:
 
     def _next(self) -> None:
         self.index += 1
-        self.moved = 0
+        self.moved = self.taken = 0
 
     def _set(self, step: Choose, value: Any) -> None:
         self.choices[step.field] = value
@@ -215,7 +223,7 @@ class FlowRun:
     def group(self, moves: Sequence[tuple[Token, ZoneId, Optional[ZoneId], int]]) -> Verdict:
         """Several pieces moved together as one step (one entry for `back`): each (token, src,
         dst, count) is a gesture of the current Place step, judged as usual; a dst of None is
-        the one place the piece may go now (the bought tray, the ship, the next Bank lot). All
+        the tray, or else the one place the piece may go now (the ship, the next Bank lot). All
         or nothing: if one is refused, the others are taken back and its reason is returned."""
         return self._do(("group", tuple(moves)))
 
@@ -269,11 +277,13 @@ class FlowRun:
             return self._choose(value) if not isinstance(value, Verdict) else value
         if not isinstance(step, Place):
             return Verdict(False, "there is nothing to place now")
-        if step.limit is not None and self.moved + count > step.limit(self) and not self._within_store(src, dst):
+        counted = 0 if self.draft.is_tray(src) or self._within_store(src, dst) else count
+        if step.limit is not None and counted and self.taken + counted > step.limit(self):
             return Verdict(False, "no room for more")
         verdict = self.draft.try_gesture(token, src, dst, count, self.patterns(step))
-        if verdict and not self._within_store(src, dst):
-            self.moved += count
+        if verdict:
+            self.taken += counted
+            self.moved += 0 if self._within_store(src, dst) else count
         return verdict
 
     def _group(self, moves: tuple) -> Verdict:
@@ -286,6 +296,7 @@ class FlowRun:
                     to = dst
                 else:
                     found = self.targets(token, src)
+                    found = [zone for zone in found if zone.kind is K.IN_HAND] or found
                     if len(found) > 1 or not found and to is None:
                         return Verdict(False, "choose where they go" if found else "no room for more")
                     to = found[0] if found else to  # nowhere left: the last place gives the reason
@@ -337,7 +348,7 @@ class FlowRun:
                for zone, pieces in self.draft.trays.items()):
             return Verdict(False, "place the remaining containers first")
         minimum = step.minimum(self) if callable(step.minimum) else step.minimum
-        if self.moved < minimum:
+        if self.taken < minimum:
             return Verdict(False, f"{step.label.lower()}: move at least {minimum}")
         self._next()
         return OK
@@ -352,10 +363,19 @@ class FlowRun:
             zones = dict.fromkeys(z for v in self.options() for z in step.zones(self, v))
             return [z for z in zones if not isinstance(self._picked(step, token, src, z), Verdict)]
         if isinstance(step, Place):
-            if step.limit is not None and self.moved >= step.limit(self):
-                return [z for z in self.draft.targets(token, src, self.patterns(step)) if self._within_store(src, z)]
-            return self.draft.targets(token, src, self.patterns(step))
+            found = self.draft.targets(token, src, self.patterns(step))
+            if step.limit is not None and self.taken >= step.limit(self) and not self.draft.is_tray(src):
+                return [zone for zone in found if self._within_store(src, zone)]
+            return found
         return []
+
+    def ended(self) -> Optional[FlowRun]:
+        """A finished copy of a flow that goes on until something else is started; None if it cannot end here."""
+        if not (isinstance(self.step, Place) and self.step.goes_on):
+            return None
+        copy = FlowRun(self.flow, self.view, self.prefill.items(), self._all_offered)
+        copy._replay(self._history)
+        return copy if copy.done() and copy.complete else None
 
     def compose(self) -> Move:
         if not self.complete:

@@ -183,6 +183,7 @@ def test_bubbles_keep_apart_and_on_the_water():
 def test_the_window_shows_and_hides_the_talk():
     tk = pytest.importorskip("tkinter")
     from harbor_sim.gui.app import HarborApp
+    from harbor_sim.gui.whos_who import readings
     try:
         root = tk.Tk()
     except tk.TclError:
@@ -197,9 +198,9 @@ def test_the_window_shows_and_hides_the_talk():
         for _ in range(30):
             app.session.bot_step()
             app.refresh()
-        log = app.chrome.log.get("1.0", "end")
+        log = app.chrome.log.text()
         assert all(speech.text in log for _, speech in app.session.talk.speeches)
-        assert app.who.rows[0]["now"].get()
+        assert readings(app.session)[0][2]
         app.toggle_talk()
         assert not app.canvas.find_withtag("talk")
         assert not app.errors

@@ -8,7 +8,7 @@ shown in the move panel. The mode comes from the session and the current flow st
 - PRICE: a Place step whose pieces go onto your price lots (a digit is the price);
 - PICK: a Place step whose pieces go to one place each (a digit or Space selects, Enter takes them);
 - WAIT: nothing to choose: a rival's turn (Space goes on to the next move), or yours awaits its
-  confirmation in the dialog.
+  confirmation in the panel, which takes the keys.
 `KeyboardController.key(event)` finds the row and runs its command on the shared `Selection`
 and the app's own entry points (`start_entry`, `flow_op`, `end_turn`, `undo`), the same ones
 the card, board clicks and drags use. There are no per-action handlers."""
@@ -23,6 +23,7 @@ from ..decisions import ChooseAction
 from ..interact.flow_run import CardAction, Choose, Place
 
 A = CardAction
+MORE = {A.SAIL: A.HARBOR_PURCHASE}      # a ship that has just docked buys as part of its trip
 
 
 class Mode(str, Enum):
@@ -37,6 +38,7 @@ class Mode(str, Enum):
 M = Mode
 FLOWING = frozenset({M.CHOOSE, M.AMOUNT, M.PRICE, M.PICK})
 PLACING = frozenset({M.PRICE, M.PICK})
+STARTING = frozenset({M.IDLE, M.CHOOSE}) | PLACING      # an open purchase ends when something else is started
 SHIFT, CONTROL = 0x1, 0x4
 DIGITS = tuple(str(d) for d in range(10)) + tuple(f"KP_{d}" for d in range(10))
 
@@ -53,30 +55,30 @@ class Key:
 
 
 def _letters(action: CardAction, letter: str) -> Key:
-    return Key((letter,), frozenset({M.IDLE, M.CHOOSE}), "action", action)
+    return Key((letter,), STARTING, "action", action)
 
 
 KEYS: tuple[Key, ...] = (
     Key(("space",), frozenset({M.WAIT}), "next", True, shift=True),
     Key(("space",), frozenset({M.WAIT}), "next", False),
-    Key(DIGITS, frozenset({M.CHOOSE}), "digit", hint="1–{options} choose"),
-    Key(("Up", "Left"), frozenset({M.CHOOSE}), "move", -1, hint="↑/↓ highlight"),
+    Key(DIGITS, frozenset({M.CHOOSE}), "digit", hint="1-{options} choose"),
+    Key(("Up", "Left"), frozenset({M.CHOOSE}), "move", -1, hint="Up/Down highlight"),
     Key(("Down", "Right", "Tab"), frozenset({M.CHOOSE}), "move", 1),
     Key(("Tab",), frozenset({M.CHOOSE}), "move", -1, shift=True),
     Key(("Return", "KP_Enter"), frozenset({M.CHOOSE}), "enter", hint="Enter choose"),
     Key(DIGITS, frozenset({M.AMOUNT}), "digit", hint="type the amount"),
-    Key(("Up",), frozenset({M.AMOUNT}), "adjust", 1, hint="↑/↓ ±1"),
+    Key(("Up",), frozenset({M.AMOUNT}), "adjust", 1, hint="Up/Down one more or less"),
     Key(("Down",), frozenset({M.AMOUNT}), "adjust", -1),
     Key(("Return", "KP_Enter"), frozenset({M.AMOUNT}), "enter", hint="Enter set"),
     Key(DIGITS, frozenset({M.PRICE}), "digit", hint="{prices} price"),
-    Key(DIGITS, frozenset({M.PICK}), "digit", hint="1–9 select"),
-    Key(("Left",), PLACING, "move", -1, hint="←/→ container"),
+    Key(DIGITS, frozenset({M.PICK}), "digit", hint="1-9 select"),
+    Key(("Left",), PLACING, "move", -1, hint="Left/Right container"),
     Key(("Right",), PLACING, "move", 1),
-    Key(("Tab", "Down"), PLACING, "jump", 1, hint="Tab/↓ next place"),
+    Key(("Tab", "Down"), PLACING, "jump", 1, hint="Tab next place"),
     Key(("Tab",), PLACING, "jump", -1, shift=True),
     Key(("Up",), PLACING, "jump", -1),
     Key(("space",), PLACING, "toggle", hint="Space select"),
-    Key(("Left",), PLACING, "extend", -1, shift=True, hint="Shift+←/→ more"),
+    Key(("Left",), PLACING, "extend", -1, shift=True, hint="Shift+arrow more"),
     Key(("Right",), PLACING, "extend", 1, shift=True),
     Key(("a",), PLACING, "all", ctrl=True, hint="Ctrl+A all here"),
     Key(("Return", "KP_Enter"), frozenset({M.PICK}), "enter", hint="Enter take them"),
@@ -87,10 +89,10 @@ KEYS: tuple[Key, ...] = (
     _letters(A.HARBOR_PURCHASE, "h"), _letters(A.SAIL, "s"), _letters(A.REPRICE, "r"), _letters(A.CALL_BANK, "c"),
     _letters(A.LOAD, "l"),
     Key(("b", "p", "f", "h", "s", "r", "c", "l"), frozenset({M.IDLE}), "noop",
-        hint="B build · P produce · F factory buy · H harbor buy · S sail · R reprice · C call Bank · L load"),
-    Key(("plus", "equal", "KP_Add"), frozenset({M.IDLE}), "action", A.TAKE_LOAN, hint="+/− loan"),
-    Key(("minus", "KP_Subtract"), frozenset({M.IDLE}), "action", A.REPAY_LOAN),
-    Key(("e",), frozenset({M.IDLE}), "action", A.END_TURN, hint="E end turn"),
+        hint="B build, P produce, F factory buy, H harbor buy, S sail, R reprice, C call Bank, L load"),
+    Key(("plus", "equal", "KP_Add"), STARTING, "action", A.TAKE_LOAN, hint="+/- loan"),
+    Key(("minus", "KP_Subtract"), STARTING, "action", A.REPAY_LOAN),
+    Key(("e",), STARTING, "action", A.END_TURN, hint="E end turn"),
     Key(("BackSpace",), frozenset({M.IDLE}), "undo", hint="Backspace undo"),
 )
 
@@ -134,7 +136,7 @@ class KeyboardController:
             return ""
         fill = {"prices": _span(self.app.selection.prices()), "options": len(self._options())}
         hints = [row.hint.format(**fill) for row in self.rows(mode) if row.hint]
-        return " · ".join(dict.fromkeys(hints))
+        return ", ".join(dict.fromkeys(hints))
 
     def key(self, event) -> Optional[str]:
         """The window's key handler: runs the matching row; "break" when one matched."""
@@ -208,7 +210,7 @@ class KeyboardController:
         """A picking step: the container with this number badge joins the selection, or leaves it
         (Enter then takes them all, as one step)."""
         selection = self.app.selection
-        items = selection.items
+        items = selection.pickable
         count = min(len(items), 10)
         if not 1 <= number <= count:
             span = f"1 to {count}" if count < 10 else "1 to 9, or 0 for the tenth"
@@ -252,6 +254,14 @@ class KeyboardController:
         self.app.undo()
 
     def _action(self, action: CardAction, name) -> None:
+        flow, selection = self.app.session.flow, self.app.selection
+        if (flow is not None and isinstance(flow.step, Place) and flow.step.goes_on
+                and action in (flow.flow.action, MORE.get(flow.flow.action))):
+            if selection.pickable:                    # the same purchase again: on to what is still for sale
+                selection.set_cursor(selection.pickable[0])
+            else:
+                self.app.message("Nothing more to take here. Enter finishes.")
+            return
         self.app.start_action(action)
 
 
@@ -259,5 +269,5 @@ def _span(prices: list[int]) -> str:
     if not prices:
         return "digit"
     if prices == list(range(prices[0], prices[-1] + 1)) and len(prices) > 1:
-        return f"{prices[0]}–{prices[-1]}"
+        return f"{prices[0]}-{prices[-1]}"
     return "/".join(map(str, prices))

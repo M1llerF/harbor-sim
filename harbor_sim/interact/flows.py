@@ -22,7 +22,7 @@ from ..zones import SUPPLY, Piece, ZoneId, ZoneKind, bank_cash, bank_lot, dock, 
 from . import specs as P
 from .flow_run import ActionFlow, Auto, CardAction, Choose, FlowRun, Place
 from .pieces import Token, container
-from .specs import BOUGHT, Pattern, bag_from, dealt, layout, lots_from, seized, tray
+from .specs import Pattern, bag_from, dealt, layout, lots_from, seized, tray
 
 K = ZoneKind
 
@@ -46,6 +46,10 @@ def _build_text(run: FlowRun, value) -> str:
     return f"{value.value} factory (${board.next_factory_cost})"
 
 
+def _build_word(run: FlowRun, value) -> str:
+    return "Warehouse" if value is Piece.WAREHOUSE else value.value.title()
+
+
 def _build_zone(run: FlowRun, value) -> tuple[ZoneId, ...]:
     return (track(Piece.WAREHOUSE if value is Piece.WAREHOUSE else Piece.FACTORY, run.me),)
 
@@ -66,11 +70,6 @@ def _produce(run: FlowRun) -> None:
     """Card steps 1 and 2: pay $1 to the player on the right, then one container per factory."""
     ledger.pay(run.preview, purse(run.me), purse(run.preview.right_of(run.me)), C.UNION_WAGE)
     run.draft.fill_tray(SUPPLY, tray(run.me, Side.FACTORY), run.choices["made"].counter())
-
-
-def _to_harbor_tray(run: FlowRun) -> None:
-    bought = Counter(run.draft.trays.get(tray(run.me, BOUGHT), ()))
-    run.draft.fill_tray(tray(run.me, BOUGHT), tray(run.me, Side.HARBOR), bought)
 
 
 def _take_in_hand(run: FlowRun) -> None:
@@ -159,6 +158,12 @@ def _dock_text(run: FlowRun, zone: ZoneId) -> str:
             Location.CONTAINER_ISLAND: "Container Island"}[zone.key]
 
 
+def _dock_word(run: FlowRun, zone: ZoneId) -> str:
+    if zone.key is Location.HARBOR:
+        return _name(run, zone.owner)
+    return {Location.OCEAN: "Sea", Location.BANK: "Bank", Location.CONTAINER_ISLAND: "Island"}[zone.key]
+
+
 def _sailing_to(location: Location, anchor: type) -> Callable[[FlowRun], bool]:
     """The anchor step is offered when the destination is `location` and an anchor of that kind is offered."""
     def when(run: FlowRun) -> bool:
@@ -189,6 +194,10 @@ def _lot_text(run: FlowRun, zone: ZoneId) -> str:
     auction = run.view.state.bank.auction_on(P.LOT_KIND_OF_ZONE[zone.kind])
     verb = "outbid on" if auction is not None else "open"
     return f"{verb} {'container' if zone.kind is K.BANK_LOT else 'cash'} lot {roman}"
+
+
+def _lot_word(run: FlowRun, zone: ZoneId) -> str:
+    return f"{'Goods' if zone.kind is K.BANK_LOT else 'Cash'} {('I', 'II', 'III')[zone.key]}"
 
 
 def _bidding(kind: ZoneKind) -> Callable[[FlowRun], bool]:
@@ -240,6 +249,13 @@ def _outcome_text(run: FlowRun, move: Move) -> str:
     return f"buy out for ${top_bid(auction)}{loans}"
 
 
+def _outcome_word(run: FlowRun, move: Move) -> str:
+    auction = run.view.state.delivery
+    if isinstance(move, AcceptBid):
+        return f"{_name(run, move.winner)} +${2 * auction.bids[move.winner]}"
+    return f"Keep it -${top_bid(auction)}" + (f", {move.loans} loan{'s' if move.loans > 1 else ''}" if move.loans else "")
+
+
 def _seize(run: FlowRun) -> Seize:
     return Seize(dealt(run.draft, seized))
 
@@ -254,7 +270,7 @@ def _dst(run: FlowRun, token: Token, dst: ZoneId) -> ZoneId:
 
 FLOWS: tuple[ActionFlow, ...] = (
     ActionFlow("Build", CardAction.BUILD, _is(BuildFactory, BuildWarehouse), (
-        Choose("build", "What to build", _built, text=_build_text, zones=_build_zone, drag=P.BUILD,
+        Choose("build", "What to build", _built, text=_build_text, short=_build_word, zones=_build_zone, drag=P.BUILD,
                picks=lambda run, token, dst: token.color if token.piece is Piece.FACTORY else Piece.WAREHOUSE,
                effect=_build_preview),
     ), lambda run: (BuildFactory(run.choices["build"]) if run.choices["build"] is not Piece.WAREHOUSE
@@ -268,33 +284,32 @@ FLOWS: tuple[ActionFlow, ...] = (
     ActionFlow("Factory Purchase", CardAction.FACTORY_PURCHASE, _is(FactoryPurchase), (
         Choose("seller", "Buy from", lambda m, run: m.seller, text=_name,
                zones=lambda run, seller: [lot(Side.FACTORY, seller, p) for p in C.FACTORY_LOT_PRICES]),
-        Place("bought", "Pick containers from their factory", (P.PICK_FROM_FACTORY,), minimum=1,
-              limit=lambda run: _me(run).board.harbor_space),
-        Auto("Move them to your harbor", _to_harbor_tray),
-        Place("prices", "Set harbor prices", (P.TRAY_TO_HARBOR, P.HARBOR_SHUFFLE), fill=_fill_prices(Side.HARBOR)),
+        Place("bought", "Buy onto your harbor lots",
+              (P.TRAY_TO_HARBOR, P.BUY_TO_LOT, P.BUY_TO_TRAY, P.HARBOR_SHUFFLE), fill=_fill_prices(Side.HARBOR),
+              minimum=1, limit=lambda run: run.view.me.board.harbor_space, goes_on=True),
     ), lambda run: FactoryPurchase(run.choices["seller"], lots_from(run.draft, K.FACTORY_LOT),
                                    layout(run.draft, Side.HARBOR))),
     ActionFlow("Harbor Purchase", CardAction.HARBOR_PURCHASE, _is(HarborPurchase), (
-        Place("bought", "Buy containers onto your ship", (P.BUY_FROM_HARBOR,), minimum=1),
+        Place("bought", "Buy onto your ship", (P.BUY_FROM_HARBOR,), minimum=1, goes_on=True),
     ), lambda run: HarborPurchase(lots_from(run.draft, K.HARBOR_LOT))),
     ActionFlow("Load from holding", CardAction.LOAD, _is(LoadFromBank), (
-        Place("loaded", "Load containers from your holding area", (P.LOAD,), minimum=1),
+        Place("loaded", "Load from your holding area", (P.LOAD,), minimum=1, goes_on=True),
     ), lambda run: LoadFromBank(bag_from(run.draft, K.BANK_HOLDING))),
     ActionFlow("Sail", CardAction.SAIL, _is(Sail), (
-        Choose("to", "Sail to", _dock_of, text=_dock_text, zones=lambda run, zone: (zone,), drag=P.SAIL, picks=_dst,
+        Choose("to", "Sail to", _dock_of, text=_dock_text, short=_dock_word, zones=lambda run, zone: (zone,), drag=P.SAIL, picks=_dst,
                effect=lambda run, zone: ledger.move_ship(run.preview, run.me, zone.key, zone.owner)),
-        Place("bought", "Harbor Purchase (free): buy containers onto your ship, or Done",
-              (P.BUY_FROM_HARBOR,), when=_sailing_to(Location.HARBOR, HarborPurchase)),
-        Place("loaded", "Load containers from your holding area, or Done",
-              (P.LOAD,), when=_sailing_to(Location.BANK, LoadFromBank)),
+        Place("bought", "Buy onto your ship (free)",
+              (P.BUY_FROM_HARBOR,), when=_sailing_to(Location.HARBOR, HarborPurchase), goes_on=True),
+        Place("loaded", "Load from your holding area (free)",
+              (P.LOAD,), when=_sailing_to(Location.BANK, LoadFromBank), goes_on=True),
     ), _sail),
     ActionFlow("Reprice", CardAction.REPRICE, _is(Reprice), (
-        Choose("side", "Reprice which store", lambda m, run: m.side, text=lambda run, side: f"{side.value} store",
+        Choose("side", "Reprice which store", lambda m, run: m.side, text=lambda run, side: f"{side.value} store", short=lambda run, side: side.value.title(),
                zones=lambda run, side: [lot(side, run.me, p) for p in _me(run).board.district(side).prices]),
         Place("prices", "Move containers to their new prices", lambda run: (P.SHUFFLE[run.choices["side"]],)),
     ), lambda run: Reprice(run.choices["side"], layout(run.draft, run.choices["side"]))),
     ActionFlow("Call Bank", CardAction.CALL_BANK, _is(StartBankAuction, RaiseBankBid), (
-        Choose("lot", "Place the auction token on a Bank lot", _bank_lot_of, text=_lot_text,
+        Choose("lot", "Place the auction token on a Bank lot", _bank_lot_of, text=_lot_text, short=_lot_word,
                zones=lambda run, zone: (zone,), drag=P.TOKEN_TO_LOT, picks=_dst),
         Choose("amount", "Cash bid", lambda m, run: m.bid.amount, options=_cash_bid_range,
                when=_bidding(K.BANK_LOT)),
@@ -307,7 +322,7 @@ FLOWS: tuple[ActionFlow, ...] = (
                default=lambda run: _bid_loans(run)[0]),
     ), lambda run: Bid(run.choices["amount"], run.choices["loans"])),
     ActionFlow("Accept or buy out", CardAction.OUTCOME, _is(AcceptBid, BuyOut), (
-        Choose("outcome", "Accept a bid or buy the cargo out", lambda m, run: m, text=_outcome_text),
+        Choose("outcome", "Accept a bid, or buy the cargo", lambda m, run: m, text=_outcome_text, short=_outcome_word),
     ), lambda run: run.choices["outcome"]),
     ActionFlow("Reshelve", CardAction.RESHELVE, _is(Reshelve), (
         Auto("Your outbid containers come back", _take_in_hand),

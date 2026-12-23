@@ -40,6 +40,7 @@ class Selection:
         self._targets: dict[tuple[Token, ZoneId], list[ZoneId]] = {}
         self._where: tuple[Optional[ZoneId], int] = (None, 0)  # the cursor's place and position, to follow on
         self._landed: Optional[tuple[ZoneId, Token]] = None    # where the last moved piece went
+        self._took = False                                     # the last move took pieces without naming a place
 
     def refresh(self, sprites: Sequence[Sprite], flow: Optional[FlowRun]) -> None:
         """Rebuilds the movable pieces from a new drawing. The cursor stays on its piece, or
@@ -51,7 +52,9 @@ class Selection:
         if flow is None or not isinstance(flow.step, Place):
             self.cursor, self.chosen = None, []
             return
-        sources = {p.src.kind for p in flow.patterns()}
+        sources: dict[ZoneKind, int] = {}
+        for rank, pattern in enumerate(flow.patterns()):
+            sources.setdefault(pattern.src.kind, rank)
         seen: Counter = Counter()
         found: dict[ZoneId, list[Item]] = {}
         anchor: dict[ZoneId, tuple[float, float]] = {}
@@ -67,15 +70,17 @@ class Selection:
             found.setdefault(sprite.zone, []).append(item)
             anchor.setdefault(sprite.zone, (sprite.y, sprite.x))
             self.sprite_of[item] = index
-        # Trays first (what the step is about), then each player's lots cheapest first, then the
-        # other places in reading order.
-        order = sorted(found, key=lambda z: (z.kind is not K.IN_HAND, z.owner != flow.me, z.kind.value,
+        # Trays first (what the step is about), then in the order of the step's patterns, lots cheapest
+        # first and other places in reading order.
+        order = sorted(found, key=lambda z: (z.kind is not K.IN_HAND, sources[z.kind],
                                              z.key if isinstance(z.key, int) else 0, anchor[z]))
         self.groups = [(zone, found[zone]) for zone in order]
         self.chosen = [item for item in self.chosen if item in self.sprite_of]
-        if self.cursor not in self.sprite_of:
+        if self._took and order and order[0].kind is K.IN_HAND:
+            self.cursor = found[order[0]][0]           # what was taken into the tray is priced next
+        elif self.cursor not in self.sprite_of:
             self.cursor = self._follow()
-        self._landed = None
+        self._landed, self._took = None, False
         self._remember()
 
     def _follow(self) -> Optional[Item]:
@@ -117,10 +122,19 @@ class Selection:
     def all_targets(self) -> list[ZoneId]:
         return list(dict.fromkeys(z for item in self.moving() for z in self.targets(item)))
 
+    def _is_priced(self, item: Item) -> bool:
+        return item.zone.owner == self.flow.me and any(z.kind in PRICED and z.owner == self.flow.me
+                                                       for z in self.targets(item))
+
     def pricing(self) -> bool:
-        """Whether the moving pieces go onto price lots (a digit is a price), rather than to one
-        place each (a pick: the bought tray, the ship, a Bank bid or lot)."""
-        return any(z.kind in PRICED and z.owner == self.flow.me for item in self.moving() for z in self.targets(item))
+        """Whether the moving pieces are mine and go onto price lots (a digit is a price), rather than to
+        be picked (from a seller, for the ship, a Bank bid or lot)."""
+        return any(self._is_priced(item) for item in self.moving())
+
+    @property
+    def pickable(self) -> list[Item]:
+        """The pieces a number picks."""
+        return [item for item in self.items if not self._is_priced(item)]
 
     def set_cursor(self, item: Optional[Item]) -> None:
         self.cursor = item
@@ -182,7 +196,8 @@ class Selection:
     def select_all(self) -> None:
         """Ctrl+A: every piece in the highlighted place; again, every piece the step can move."""
         here = self.items_in(self.cursor.zone) if self.cursor is not None else []
-        self.add(self.items if all(item in self.chosen for item in here) else here)
+        alike = [item for item in self.items if not here or self._is_priced(item) == self._is_priced(here[0])]
+        self.add(alike if all(item in self.chosen for item in here) else here)
 
     def clear(self) -> None:
         self.chosen = []
@@ -196,6 +211,7 @@ class Selection:
         """The pieces as one group of gestures: to `dst`, to the lot of `price` in each piece's
         own store, or (neither) each to the one place it may go."""
         counts: Counter = Counter()
+        self._took = dst is None and price is None
         for item in items:
             to = dst
             if price is not None:

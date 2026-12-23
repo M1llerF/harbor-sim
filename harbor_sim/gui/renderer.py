@@ -4,11 +4,11 @@ Table units become screen pixels at `scale`, one of the prepared asset scales (t
 that fits the canvas), and the table is centred in the canvas (`origin`); the skin's colour
 fills the rest.
 Turned sprites use the image prepared at their angle; text stays upright. Every sprite's canvas
-items are kept, by sprite index, for the drag controller and the animator.
+items are kept, by sprite index, for the drag controller and the animator. Words are pixel lettering,
+and highlights and notes are pictures on the same grid (outlines.py, sheet.note).
 
 The pixel table's images (artimages.ArtImages) come at a whole-number scale and are placed by
-their top-left corner, so every logical pixel lands on the same square of screen pixels; lines and
-text are sized by the image source's `ui` factor."""
+their top-left corner, so every logical pixel lands on the same square of screen pixels."""
 
 from __future__ import annotations
 
@@ -21,17 +21,18 @@ from typing import Iterable, Optional, Sequence
 from ..interact.pieces import PIECE_KINDS
 from .assets_index import ASSETS_DIR, SCALES, asset_file, best_scale
 from .geometry import Quad
+from .outlines import lines, outline
 from .photo_layout import SEATINGS
+from .pixels import photo
+from .sheet import note
 from .sprites import Sprite
 from .skins import PHOTO, Skin
 
-HIGHLIGHT = "#ffd23f"
-FAMILY = "Segoe UI"
-STYLES = {  # text colour, plate fill, frame outline
-    "plate": ("#ffffff", "#1d2a38", ""),
-    "active": ("#1d2a38", HIGHLIGHT, HIGHLIGHT),
-    "caption": ("#d9e8f5", "", "#8fb3d6"),
-    "": ("#ffffff", "", ""),
+WORDS = {  # by a sprite's style: the ink, and the plate under it
+    "plate": ("white", "asphalt_dk"),
+    "active": ("ink", "yellow"),
+    "caption": ("foam", ""),
+    "": ("white", ""),
 }
 
 
@@ -75,15 +76,13 @@ class Renderer:
         self.table_size: tuple[int, int] = SEATINGS[4].size
         self.origin: tuple[float, float] = (0.0, 0.0)  # canvas pixels of the table's top-left corner
         self.extent: tuple[int, int] = (1, 1)         # the scroll region (canvas pixels)
+        self.grid = 1                                 # screen pixels to one pixel of the lettering and the panels
+        self._stamps: dict[str, list] = {}            # the pictures on the table, by tag
         canvas.configure(background=skin.sea)
 
     @property
     def scale(self) -> float:
         return self.images.scale
-
-    def ui(self, size: float) -> float:
-        """A line's or a font's size, given in photo-table units, in screen pixels."""
-        return size * self.scale * getattr(self.images, "ui", 1.0)
 
     def fit(self, width: int, height: int) -> bool:
         """Picks the display scale for a canvas of this size and centres the table in it; True
@@ -93,6 +92,7 @@ class Renderer:
         scale = choose(min(width / table_w, height / table_h))
         origin = (max(0.0, (width - table_w * scale) / 2) // 1, max(0.0, (height - table_h * scale) / 2) // 1)
         changed = scale != self.images.scale or origin != self.origin
+        self.grid = int(scale) if getattr(self.images, "pixel_exact", False) else max(1, min(width // 640, height // 360))
         self.images.set_scale(scale)
         self.origin = origin
         self.extent = (math.ceil(max(width, table_w * scale)), math.ceil(max(height, table_h * scale)))
@@ -118,12 +118,19 @@ class Renderer:
     def to_canvas(self, x: float, y: float) -> tuple[float, float]:
         return x * self.scale + self.origin[0], y * self.scale + self.origin[1]
 
-    def font(self, size: float, bold: bool = True) -> tuple:
-        pixels = -max(8, round(self.ui(size)))
-        return (FAMILY, pixels, "bold") if bold else (FAMILY, pixels)
+    def to_grid(self, x: float, y: float) -> tuple[float, float]:
+        """A table point in the pixels the panels are painted in."""
+        return x * self.scale / self.grid, y * self.scale / self.grid
+
+    def stamp(self, picture, x: float, y: float, tag: str, scale: Optional[int] = None) -> int:
+        """Puts a 1x picture on the table with its top left at a canvas point; it goes with its tag."""
+        image = photo(self.canvas, picture, scale or self.grid)
+        self._stamps.setdefault(tag, []).append(image)      # (Tk forgets a picture nobody keeps)
+        return self.canvas.create_image(x, y, image=image, anchor="nw", tags=(tag,) if tag else ())
 
     def draw(self, sprites: Sequence[Sprite]) -> None:
         self.canvas.delete("all")
+        self._stamps = {}
         self.sprites = list(sprites)
         self.items = [[] for _ in self.sprites]
         for index in sorted(range(len(self.sprites)), key=lambda k: self.sprites[k].layer):
@@ -153,61 +160,53 @@ class Renderer:
         return [v for x, y in quad.points for v in self.to_canvas(x, y)]
 
     def _text(self, sprite: Sprite) -> list[int]:
-        fg, fill, _ = STYLES.get(sprite.style, STYLES[""])
-        x, y = self.to_canvas(sprite.x, sprite.y)
-        text = self.canvas.create_text(x, y, text=sprite.text, fill=fg, font=self.font(sprite.font),
-                                       justify="center")
-        if not fill:
-            return [text]
-        x0, y0, x1, y1 = self.canvas.bbox(text)
-        pad = max(2, round(self.ui(3)))
-        plate = self.canvas.create_rectangle(x0 - pad, y0 - pad, x1 + pad, y1 + pad, fill=fill, outline="")
-        self.canvas.tag_lower(plate, text)
-        return [plate, text]
+        room = sprite.w * self.scale * (1.4 if sprite.style in ("plate", "active") else 1.1)
+        return [self._words(sprite.text, sprite.style, sprite.font, *self.to_canvas(sprite.x, sprite.y), room)]
+
+    def _words(self, text: str, style: str, size: float, x: float, y: float, room: float, corner: bool = False) -> int:
+        """Lines of lettering centred on a canvas point, at the whole scale next to a size in table units that
+        fits in `room` screen pixels."""
+        picture = lines(text.split("\n"), *WORDS.get(style, WORDS[""]))
+        h, w = picture.shape[:2]
+        k = max(1, min(int(size * self.scale / 9 + 0.8), int(room / w)))
+        return self.stamp(picture, *((x, y) if corner else (round(x - w * k / 2), round(y - h * k / 2))), "", k)
 
     def _frame(self, sprite: Sprite) -> list[int]:
-        fg, _, outline = STYLES.get(sprite.style, STYLES["caption"])
-        r = sprite.rect
-        x0, y0 = self.to_canvas(r.x0, r.y0)
-        width = max(2, round(self.ui(4))) if sprite.style == "active" else 1
-        items = [self.canvas.create_polygon(*self._points(sprite.quad), fill="", outline=outline, width=width,
-                                            dash=() if sprite.style == "active" else (4, 3))]
+        x0, y0 = self.to_canvas(sprite.rect.x0, sprite.rect.y0)
+        items = [self._outline(sprite.quad, "active" if sprite.style == "active" else "tray", "")]
         if sprite.text:
-            items.append(self.canvas.create_text(x0 + 4, y0 + 2, text=sprite.text, anchor="nw", fill=fg,
-                                                 font=self.font(sprite.font * 0.85, bold=False)))
+            items.append(self._words(sprite.text, sprite.style, sprite.font, x0 + 4, y0 + 3,
+                                     sprite.w * self.scale - 8, corner=True))
         return items
 
-    def highlight(self, quads: Iterable[Quad], tag: str = "highlight", dash: tuple = ()) -> None:
-        """Outlines places in yellow: a drag's targets ("highlight"), or the running flow's places
-        ("flow", dashed, kept until the next drawing)."""
+    def _outline(self, quad: Quad, style: str, tag: str) -> int:
+        points = [(round(x), round(y)) for x, y in (self.to_grid(*point) for point in quad.points)]
+        x1, y1 = max(x for x, _ in points), max(y for _, y in points)     # (the far edges end inside the shape)
+        x0, y0 = min(x for x, _ in points), min(y for _, y in points)
+        picture, dx, dy = outline(tuple((x - x0 - (x == x1), y - y0 - (y == y1)) for x, y in points), style)
+        return self.stamp(picture, self.origin[0] + (x0 + dx) * self.grid, self.origin[1] + (y0 + dy) * self.grid, tag)
+
+    def highlight(self, quads: Iterable[Quad], tag: str = "highlight", style: str = "target") -> None:
+        """Outlines places or pieces in a style of outlines.STYLES, in place of what had the tag before."""
         self.clear_highlight(tag)
-        width = max(2, round(self.ui(4 if not dash else 3)))
         for quad in quads:
-            self.canvas.create_polygon(*self._points(quad), fill="", outline=HIGHLIGHT, width=width, dash=dash,
-                                       tags=(tag,))
+            self._outline(quad, style, tag)
 
     def clear_highlight(self, tag: str = "highlight") -> None:
         self.canvas.delete(tag)
+        self._stamps.pop(tag, None)
 
     def tooltip(self, x: float, y: float, text: str) -> None:
-        """A small note at a table point (hover help on the card); empty text removes it."""
-        self.canvas.delete("tooltip")
+        """A small note at a table point (hover help on the controls); empty text removes it."""
+        self.clear_highlight("tooltip")
         if not text:
             return
+        picture = note(text, 170, "sand_lt")
+        h, w = (n * self.grid for n in picture.shape[:2])
         cx, cy = self.to_canvas(x, y)
-        item = self.canvas.create_text(cx + 14, cy + 16, text=text, anchor="nw", fill="#1d2a38",
-                                       font=self.font(15, bold=False), width=max(160, self.ui(330)),
-                                       tags=("tooltip",))
-        x0, y0, x1, y1 = self.canvas.bbox(item)
         right, bottom = self.extent
-        if x1 + 6 > right:  # keep it inside the window
-            self.canvas.move(item, right - x1 - 6, 0)
-        if y1 + 4 > bottom:  # near the bottom (the control strip): above the pointer
-            self.canvas.move(item, 0, cy - 10 - y1)
-        x0, y0, x1, y1 = self.canvas.bbox(item)
-        plate = self.canvas.create_rectangle(x0 - 5, y0 - 3, x1 + 5, y1 + 3, fill="#fff8d6", outline="#1d2a38",
-                                             tags=("tooltip",))
-        self.canvas.tag_lower(plate, item)
+        top = cy + 6 * self.grid if cy < bottom / 2 else cy - 4 * self.grid - h
+        self.stamp(picture, min(cx + 5 * self.grid, right - w), top, "tooltip")
 
     def sprite_at(self, x: float, y: float) -> Optional[int]:
         """Index of the topmost piece under the point that a player can pick up."""
