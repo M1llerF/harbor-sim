@@ -1,0 +1,321 @@
+{
+ "hello": [
+  "ROUND ONE! Rosa versus EVERYBODY! FIGHT... politely!",
+  "Rosa's here! You may begin the applause.",
+  "Tremble, sailors! Your FINAL BOSS brought snacks!",
+  "Welcome to my harbor. You're all just visiting."
+ ],
+ "claim": [
+  "SECRET TECHNIQUE! The ${amount} Tidal Envelope!!",
+  "Rosa strikes with ${amount}! The crowd GASPS!",
+  "I wrote ${amount}. In big, beautiful numbers.",
+  "Behold... ${amount}! Mwa ha ha HA!",
+  "POWER LEVEL: ${amount}! And still charging!",
+  "By my hat and my honor, I bid ${amount}!",
+  "You didn't hear it from me, but... ${amount}.",
+  "My envelope is groaning under ${amount}.",
+  "${amount}!! Somebody cue my theme music!",
+  "I used my ULTIMATE bid. The number is... shh.",
+  "Let's just say my pencil EXPLODED."
+ ],
+ "out": [
+  "SPECIAL MOVE: the Mighty Zero! Nobody saw it coming!",
+  "Zero! A big, round, gorgeous zero.",
+  "I bid NOTHING! Feel the power of my nothing!",
+  "Rosa rests... to recharge her FABULOUS meter.",
+  "I'll sit this one out. Or WILL I?!",
+  "Empty envelope! Lovely handwriting, though."
+ ],
+ "bluffed": [
+  "${amount}? FOOLS! That was my decoy form!",
+  "You believed ${amount}? Oh, I'm flattered.",
+  "Ha HA! ${amount} was a smoke bomb! POOF!",
+  "${amount} was for the crowd. The envelope's for me.",
+  "Rosa said ${amount}. Rosa's evil twin wrote it.",
+  "${amount} was only my FIRST form!"
+ ],
+ "honest": [
+  "${amount}! The TRUTH ATTACK! Maximum SINCERITY!",
+  "${amount} on the nose! Bet that confused you.",
+  "I swore ${amount} upon my hat. The hat is SAFE!",
+  "${amount}. Honesty looks fabulous on me.",
+  "PLOT TWIST! It really was ${amount}!!"
+ ],
+ "called": [
+  "J'ACCUSE, {other}! Where is your ${amount} NOW?!",
+  "${amount}, {other}? Now that was pure theatre!",
+  "{other} said ${amount}! FIB DETECTED! WEE-OO!",
+  "Gasp! {other}'s ${amount} was a HOLOGRAM!",
+  "A fib of ${amount}! {other}, I taught you well.",
+  "{other}! ${amount}?! Your pants are on FIRE!"
+ ],
+ "pitch": [
+  "ROSA delivers!! Who dares to offer ${amount}?",
+  "Step right up! Dreaming of ${amount} over here.",
+  "Feast your eyes! ${amount} unlocks the TREASURE!",
+  "Behold my crates! Legends say... ${amount}!",
+  "It's CARGO O'CLOCK! Show me ${amount}, heroes!",
+  "I'd love ${amount}. I'd also love a parade."
+ ],
+ "threat": [
+  "I'll go to ${amount}! My wallet has ONE HIT POINT!",
+  "Anyone past ${amount} is a fool. I'm that fool.",
+  "${amount}!! Cross that line and face my WRATH!",
+  "My limit is ${amount}. My limit is also a rumor.",
+  "I'd fight to ${amount} with my hat on fire.",
+  "${amount}! This isn't even my FINAL offer!"
+ ],
+ "bid_won": [
+  "VICTORY LAP! Rosa takes it for ${amount}! Honk honk!",
+  "K.O.!! That cargo never stood a chance at ${amount}!",
+  "You just got CONTAINED! ${amount}, darlings!",
+  "${amount} and it's coming home to mama.",
+  "Of course I won. ${amount}! Did you MEET me?",
+  "Sold to the gorgeous one, for ${amount}!",
+  "Rosa WINS! ${amount}! Insert confetti here!"
+ ],
+ "bid_lost": [
+  "NOOOO! ...I mean, ${amount}? All part of my plan.",
+  "${amount}? I was only warming up.",
+  "You win this round, ${amount} crate... THIS round!",
+  "${amount}! I drove that price up with my AURA.",
+  "Gone for ${amount}! Rosa will return in part two!",
+  "${amount}?! My revenge shall be FABULOUS!",
+  "I didn't want it at ${amount}. I wanted applause."
+ ],
+ "sold_rich": [
+  "${amount}!!! JACKPOT COMBO! The bells! The BELLS!",
+  "CHAMPIONSHIP SALE! ${amount}! I'd like to thank me!",
+  "Kiss the captain of my ship, I got ${amount}!",
+  "Cha-CHING! ${amount}! My piggy bank leveled up!",
+  "${amount}. I always knew I was worth it.",
+  "SHIPPING AND HANDLING... ME! ${amount}!"
+ ],
+ "sold_poor": [
+  "${amount}?! CRITICAL HIT... to my feelings!",
+  "${amount}. A charity event. I'm the charity.",
+  "Only ${amount}! Avert your eyes, children!",
+  "${amount}?! My crates are weeping.",
+  "${amount}... Tell my dock... I loved her...",
+  "Curse you, cruel market! ${amount}?!"
+ ],
+ "kept": [
+  "Back, villains! This cargo stays with ME!",
+  "Those bids? INSULTING! Back to my island.",
+  "I shall protect these crates with my LIFE!",
+  "Not for sale to people with no imagination.",
+  "Come, my precious boxes. They weren't worthy."
+ ],
+ "outbid": [
+  "Oh, you want to DANCE?!",
+  "Outbid?! Rosa has lost a life! Two hundred left!",
+  "You DARE?! ...I respect it. I HATE that I do.",
+  "Exactly as I planned. Mostly exactly.",
+  "So... a challenger appears. In MY spotlight!",
+  "Enjoy it. I'll be glaring fondly.",
+  "Aargh! My one weakness... a bigger number!",
+  "This isn't over! Cue the dramatic thunder!",
+  "Hah! Now you're STUCK with that price."
+ ],
+ "bank_won": [
+  "BOOM! FINISHING GAVEL! Rosa takes it!",
+  "Bang goes the gavel, and up goes Rosa!",
+  "NEW ITEM GET! It's mine! It's SO mine!",
+  "The auctioneer adores me. Who doesn't?",
+  "Bow before the Auction QUEEN! Mwa ha ha!",
+  "Another trophy! I'm running out of shelf.",
+  "I came, I waved, I OUTBID!"
+ ],
+ "customer": [
+  "{other}! You've unlocked the Rosa Experience!",
+  "A wise buy, {other}. Nearly as wise as my price.",
+  "ROSA delivers, {other}! Feel the QUALITY!",
+  "Guard those boxes, {other}. They're FAMOUS.",
+  "{other} shops at Rosa's! Tell everyone!",
+  "Thank you, {other}! Friendship level UP!",
+  "Sold! {other}, you magnificent creature!"
+ ],
+ "built": [
+  "UPGRADE COMPLETE! Da-da-da-DAAA!",
+  "Flashiest dock in the harbor, now flashier.",
+  "Rise, my beautiful building! RISE!",
+  "A new wing for the Rosa EMPIRE!",
+  "Construction complete! Fear my floor space!"
+ ],
+ "loan": [
+  "A loan! My sworn enemy... we meet again.",
+  "The Bank BEGGED to lend me money. Begged!",
+  "It's not debt. It's a POWER-UP with interest!",
+  "Every hero needs a tragic backstory. SIGNED!",
+  "A tiny loan. HUGE confidence."
+ ],
+ "waiting": [
+  "I'm charging my special move... still charging...",
+  "A dramatic pause. You're welcome.",
+  "Doing nothing, but doing it BEAUTIFULLY.",
+  "Rosa strikes a pose! ...That was the whole turn.",
+  "Tremble! My next move is... later!",
+  "My dock is posing. Don't interrupt it.",
+  "PAUSE SCREEN! Admire me while you wait."
+ ],
+ "suspect": [
+  "AHA, {other}! Your weakness is... {color}!!",
+  "{other}, your eyes go all soft over {color}.",
+  "My Rosa-Vision says {color} for you, {other}!",
+  "Confess, {other}! {color} is your TRUE LOVE!",
+  "The prophecy spoke, {other}... it said {color}!",
+  "Scanning {other}... beep... {color} detected!",
+  "I bet {color} makes your little heart sing, {other}."
+ ],
+ "suspected": [
+  "{color}?! {other}, you'll never take me alive!",
+  "Maybe {color}. Maybe orange. Who can say?",
+  "Mwa ha ha! {color}? Keep guessing, {other}!",
+  "{color}, says {other}. The crowd goes WILD!",
+  "NOOO, my secret! ...Or my DECOY secret, {other}?",
+  "{color}? I look stunning in it, that's all.",
+  "{other}, my heart is a vault! A SPARKLY vault!",
+  "You got me, {other}! Or I got you. DUN DUN DUNNN!"
+ ],
+ "teased": [
+  "{other}, you're obsessed with me. Fair enough.",
+  "OOF! {other}, that did one whole damage!",
+  "Say it again, {other}, the back row missed it!",
+  "{other}! My comeback is loading... STUNNING!",
+  "You dare sass the Great Rosa, {other}?!",
+  "Careful, {other}, I might put that on a banner."
+ ],
+ "to_duchess": [
+  "Duchess! I challenge you to a SMILE-OFF!",
+  "Duchess, that frown is so elegant. Like a fancy plum.",
+  "Your Iciness! My sunshine will DEFEAT you!",
+  "Duchess, admit it, you practise my laugh at home."
+ ],
+ "to_finn": [
+  "Finn! Use two words today. Treat yourself!",
+  "Old Finn, was that a smile or a barnacle?",
+  "Finn, Ancient Master, teach me your SQUINT!",
+  "FINN! Blink once if you adore me! ...Ha! BLINKED!"
+ ],
+ "to_pip": [
+  "Pip, young apprentice! Learn the Way of Dazzle!",
+  "Close your mouth, Pip, your plans are showing.",
+  "Pip, sidekick audition! Say 'Go Rosa'. LOUDER!",
+  "Pip, sweetie, keep a secret. Just ONE!"
+ ],
+ "to_crane": [
+  "Mr. Crane! Did your abacus say something funny?",
+  "Crane! Lord of Ledgers! Face my JAZZ HANDS!",
+  "Cheer up, Crane. File me under 'FABULOUS'.",
+  "Mr. Crane, you dress like an unpaid invoice."
+ ],
+ "sea_open": [
+  "{other}, a gull just saluted me. Did you SEE?",
+  "Feel that wind, {other}? It's my entrance music!",
+  "{other}, the tide and I are having a STAREDOWN."
+ ],
+ "sea_reply": [
+  "The sea and I are SWORN rivals. She started it!",
+  "I ordered this weather specially. You're welcome.",
+  "Those gulls are my loyal minions! Mostly.",
+  "Waves! Wind! Me! The three pillars of DRAMA!"
+ ],
+ "sea_close": [
+  "Well, if it rains, I'll simply shine HARDER.",
+  "Blow, winds! You only improve my hair!",
+  "And THAT is why the ocean fears me."
+ ],
+ "money_open": [
+  "{other}, have you seen prices? I love setting them!",
+  "{other}, I dreamt I swam in coins. It HURT!",
+  "Lend me a coin, {other}! I wish to bite it!"
+ ],
+ "money_reply": [
+  "Rich, broke, I've done both in excellent shoes.",
+  "Gold! Glorious gold! Sorry. I get carried away.",
+  "Prices these days! Villainy! Pure VILLAINY!",
+  "My coin purse and I have been through so much."
+ ],
+ "money_close": [
+  "Anyway, I'm priceless, so it hardly matters.",
+  "One day I'll buy the moon! On credit!",
+  "Money can't buy style. I checked. Twice!"
+ ],
+ "bank_open": [
+  "{other}, the Bank keeps a chair warm for me.",
+  "To the auctions, {other}! DESTINY awaits!",
+  "{other}, I hear the Bank has my portrait up."
+ ],
+ "bank_reply": [
+  "The Offshore Bank? My BOSS ARENA!",
+  "I love an auction. All those eyes on me.",
+  "That gavel and I have unfinished business!",
+  "Raise a paddle near me and see what happens."
+ ],
+ "bank_close": [
+  "Remember, the gavel likes ME best.",
+  "I shall conquer that Bank! After a snack.",
+  "Enough! You'll learn my secret techniques!"
+ ],
+ "food_open": [
+  "{other}, smell that? My galley is SHOWING OFF.",
+  "{other}! Soup duel! Ladles at dawn!",
+  "Coffee, {other}? Mine could wake a SHIPWRECK."
+ ],
+ "food_reply": [
+  "Peppers! MORE peppers! UNLIMITED PEPPERS!",
+  "I take my coffee like my entrances: hot and loud.",
+  "Lunch restores all my health AND my glamour!",
+  "My cook knows the Forbidden Gravy Technique."
+ ],
+ "food_close": [
+  "Now I'm hungry, and hungry Rosa is UNSTOPPABLE.",
+  "Come by my galley. There's soup and applause.",
+  "To the sandwiches! CHAAARGE!"
+ ],
+ "island_open": [
+  "{other}, I'm planning a statue on my island. Of me.",
+  "Behold, {other}... my island! Weep if you must!",
+  "Seen my island lately, {other}? Bring sunglasses."
+ ],
+ "island_reply": [
+  "My island is my secret lair. Very public lair!",
+  "Every crate on my island was placed with FLAIR.",
+  "I stack boxes so high the gulls need permits!",
+  "One island! One queen! Zero humility!"
+ ],
+ "island_close": [
+  "Visit anytime. Admission is one compliment.",
+  "Someday, songs will be sung of my crate piles!",
+  "ROSA ISLAND! Gift shop coming soon!"
+ ],
+ "past_open": [
+  "{other}, did I tell you how I ARM-WRESTLED a typhoon?",
+  "{other}... it was a night like this... I had a HAT...",
+  "{other}, I once outbid {third} with a single WINK."
+ ],
+ "past_reply": [
+  "Ah, the Great Crate War. I still hear the thuds.",
+  "I remember it differently. I was the HERO.",
+  "Grudges? I keep mine polished and on display.",
+  "Flashback time! Wavy lines! I'm younger! LOUDER!"
+ ],
+ "past_close": [
+  "And every word of my version is NEARLY true.",
+  "And I never saw that walrus again... sniff.",
+  "Ask {third}. No, don't, they'll tell it wrong."
+ ],
+ "dock_open": [
+  "{other}! Side by side! This calls for a RIVALRY!",
+  "Park a little closer, {other}. I DARE you."
+ ],
+ "dock_reply": [
+  "You're lucky. This is the best view of my ship.",
+  "Careful, {other}, greatness is contagious.",
+  "Two ships, one dock... only one STAR!"
+ ],
+ "dock_close": [
+  "Wave when I leave. Everybody does.",
+  "Until we moor again, worthy rival! FAREWELL!"
+ ]
+}

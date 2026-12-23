@@ -1,0 +1,316 @@
+{
+ "hello": [
+  "At LAST, my audience! I mean... my opponents. Ah ha ha ha!",
+  "Welcome to my garden party. Nobody leaves until I have WON.",
+  "Shall we begin? I do so enjoy a little garden war.",
+  "Press start, peasants. Politely."
+ ],
+ "claim": [
+  "I have written ${amount}. In PERFUMED ink!",
+  "My envelope says ${amount}... or DOES it?",
+  "Gaze upon me and tremble: ${amount}!",
+  "${amount}! There, I have said a number. Somebody fan me.",
+  "Between ourselves, ${amount}. Do not spread it about.",
+  "I offer ${amount}... and my undying ELEGANCE.",
+  "It is vulgar to say, but very well: ${amount}.",
+  "${amount}, cried the beautiful Duchess, flinging down her glove!",
+  "My bid is a SECRET, wrapped in a mystery, tied with ribbon.",
+  "I have bid something TERRIBLE. Terribly tasteful."
+ ],
+ "out": [
+  "I bid NOTHING! And I do it magnificently.",
+  "Not a penny. The crate knows what it did.",
+  "My envelope is as empty as a polite compliment.",
+  "I abstain! Let history record how gracefully.",
+  "Alas... my purse has the vapours. Nothing from me."
+ ],
+ "bluffed": [
+  "Did I say ${amount}? That was my evil twin, Lady Fibula!",
+  "${amount} was ACTING. Were you moved? I was moved.",
+  "You believed ${amount}? Oh, you poor, sweet THING.",
+  "${amount}? A lady may change her mind.",
+  "I said ${amount}... behind my fan. Fans do not count!",
+  "Yes, it was never ${amount}! The plot, she THICKENS."
+ ],
+ "honest": [
+  "${amount}, as promised. My word is IRON. Lace-trimmed iron.",
+  "I said ${amount}. Some of us were brought up properly.",
+  "${amount}! The truth! Was that not the LAST thing you expected?",
+  "Behold, ${amount}. Honesty, my most DEVIOUS weapon.",
+  "${amount}, to the penny. Apologise to me in verse."
+ ],
+ "called": [
+  "You said ${amount}, {other}! J'ACCUSE... very politely.",
+  "${amount}, {other}? LIES! Somebody fetch my fainting couch.",
+  "The envelope betrays your ${amount}, {other}. DUN dun DUNNN!",
+  "I wrote down your ${amount}, {other}. In ink.",
+  "Your ${amount} was FALSE, {other}! I demand satisfaction. Or cake.",
+  "I am not angry about your ${amount}, {other}. Merely appalled."
+ ],
+ "pitch": [
+  "Feast your eyes! Such cargo! Such poise! Shall we say ${amount}?",
+  "I trust nobody will insult me with less than ${amount}.",
+  "My ship has ARRIVED, and so have I. ${amount}, please!",
+  "Bid ${amount} and you may kiss the crate.",
+  "These boxes come from a very good FAMILY. ${amount} would suit.",
+  "Envelopes, my pretties! I dream of ${amount}!"
+ ],
+ "threat": [
+  "I shall go to ${amount}! I swear it on my grandmother's hat!",
+  "Up to ${amount}! Beyond that lies MADNESS.",
+  "Do not make me spend ${amount}. I will.",
+  "My limit is ${amount}. Cross it and we duel with teaspoons.",
+  "I will climb to ${amount} in these very shoes!",
+  "${amount}! Yes! Look into my eyes and see my RESOLVE."
+ ],
+ "bid_won": [
+  "MINE! For ${amount}! Ah ha ha ha!",
+  "A mere ${amount}. Thank you all for your restraint.",
+  "${amount}, and the crate swoons into my arms!",
+  "Victory at ${amount}! Cue the violins. CUE THEM.",
+  "Come to mama, you gorgeous box. ${amount} well spent!",
+  "Good taste prevails, and at only ${amount}.",
+  "Sold to the lady in PERIL of being fabulous, for ${amount}!"
+ ],
+ "bid_lost": [
+  "${amount}?! My smelling salts! Quickly!",
+  "Stolen from me for ${amount}! This house shall have REVENGE!",
+  "So ${amount} was the price of beating me. Noted.",
+  "Gone for ${amount}... I never even said goodbye.",
+  "${amount}! Somebody paid that. On PURPOSE!",
+  "Farewell, sweet crate. ${amount} has torn us apart.",
+  "At ${amount} it is welcome to live elsewhere."
+ ],
+ "sold_rich": [
+  "${amount}! I am positively CRATE-struck!",
+  "${amount}. Finally, some manners.",
+  "${amount}! The estate is SAVED! Unlock the east wing!",
+  "${amount}! Catch me, somebody, I am swooning UPWARDS.",
+  "${amount} for my humble boxes. I blush, but I keep it.",
+  "Oh, ${amount}! I shall commission a portrait of myself. Another."
+ ],
+ "sold_poor": [
+  "Only ${amount}?! I have been ROBBED, in my own gloves!",
+  "${amount}. Somewhere, my grandmother has fainted.",
+  "${amount}... so this is how the great houses fall.",
+  "${amount}. I shall remember each of you individually.",
+  "${amount}?! Hold my parasol. No, hold ME.",
+  "What a brave little offer ${amount} was."
+ ],
+ "kept": [
+  "Never! This crate and I shall NOT be parted!",
+  "I would sooner keep it than insult it.",
+  "Your offers were an outrage. The box stays with MOTHER.",
+  "Unhand my cargo! It was never truly yours.",
+  "It returns to my island, where it is LOVED."
+ ],
+ "outbid": [
+  "You DARE? Oh, you absolutely dare. How thrilling.",
+  "Outbid! Me! The woman on the box art!",
+  "I challenge you to a duel! Parasols at dawn!",
+  "Pushing past a lady. Charming.",
+  "I saw that. I shall be seeing it for years.",
+  "*GASP!* The nerve! The gall! The dreadful hat!",
+  "Enjoy your triumph... while the music is still cheerful.",
+  "You bid as though you were born in a barn. A rich one.",
+  "This is not over! There is at LEAST one more disc."
+ ],
+ "bank_won": [
+  "Mine! All mine! Ah ha ha ha!",
+  "The Bank and I have an understanding.",
+  "Naturally. I rehearsed this moment in a mirror.",
+  "Bow, everyone. No, LOWER.",
+  "I have conquered the auction! Commence the fanfare!",
+  "DUCHESS WINS! I do not know who said that. I agree.",
+  "Another trifle for the collection."
+ ],
+ "customer": [
+  "You have been CONTAINED, {other}, in the nicest way.",
+  "A pleasure, {other}. Wipe your feet.",
+  "Treasure them, {other}! I raised those boxes from BIRTH.",
+  "Thank you, {other}. I counted your coins twice, out of affection.",
+  "Another satisfied victim... CUSTOMER, {other}. I said customer.",
+  "So nice to see you shopping above your station, {other}.",
+  "You have chosen wisely, {other}. That is, you chose ME."
+ ],
+ "built": [
+  "It RISES! My magnificent... shed!",
+  "A modest new wing. One must house one's ambitions.",
+  "Behold my latest creation! It has WALLS!",
+  "First this building, then the WORLD. And some roses.",
+  "An edifice! I shall name it after myself, like the others."
+ ],
+ "loan": [
+  "A loan?! Nobody must ever know! *stares into camera*",
+  "It is not debt. It is a house guest with interest.",
+  "Alas! I must pawn my DIGNITY. The small one.",
+  "The Bank begged to lend to me. I could hardly refuse.",
+  "We shall not mention this at dinner."
+ ],
+ "waiting": [
+  "I do nothing... MENACINGLY.",
+  "I shall simply sit and look expensive.",
+  "You are wondering what I am plotting. So am I!",
+  "Patience... all part of my EXQUISITE scheme.",
+  "*turns slowly to the window* ...Not yet.",
+  "I pass! But I pass with tremendous FEELING.",
+  "Nothing today. The hydrangeas would not approve."
+ ],
+ "suspect": [
+  "Your secret is {color}, {other}! I found it in the CONSERVATORY!",
+  "I put it to you, {other}... that you PINE for {color}!",
+  "It was {color} all along, was it not, {other}? *thunder*",
+  "You go quite pink over {color}, {other}. Metaphorically.",
+  "{color}, {other}! Do not deny it! The candlestick told me!",
+  "I have been watching you, {other}. It is {color}, is it not?",
+  "One hears that {color} is your weakness, {other}."
+ ],
+ "suspected": [
+  "{color}?! *drops teacup* ...I mean, what teacup?",
+  "You will never prove {color}! NEVER! *cackles daintily*",
+  "{color}? How DARE you. How very possibly dare you.",
+  "You may write down {color}, {other}. Use pencil.",
+  "Perhaps it is {color}. Perhaps I merely like to see you think.",
+  "Curses, {other}! Or bravo? My face shall reveal NOTHING.",
+  "{color}, you say? I shall neither confirm nor sneeze."
+ ],
+ "teased": [
+  "{other}! You wound me! I die! ...I am better now.",
+  "I would be wounded, {other}, had I been listening.",
+  "Such wit, {other}. You must be exhausted.",
+  "You shall RUE that, {other}. Rue it in lavish detail!",
+  "*slaps you with a glove, {other}, in spirit*",
+  "I forgive you, {other}. I do not forget, but I forgive."
+ ],
+ "to_rosa": [
+  "Rosa, I heard your number from the next county.",
+  "Rosa! Your voice could launch a ship. It may have SUNK one.",
+  "Such huge numbers, Rosa. Do you grow them yourself?"
+ ],
+ "to_finn": [
+  "Speak, Finn! What TERRIBLE secret hides beneath that hat?",
+  "Finn, you trust nobody. How restful for your address book.",
+  "Finn, I have seen barnacles with more conversation."
+ ],
+ "to_pip": [
+  "Pip, sweet child, not every thought needs an outing.",
+  "Pip! Stop being honest this INSTANT. It is catching.",
+  "Such big eyes, Pip. All the better to blab with."
+ ],
+ "to_crane": [
+  "Mr. Crane, do you file your smiles under losses?",
+  "Mr. Crane! We meet again. We never stopped. DUN dun DUNNN!",
+  "Your heart, Mr. Crane, has been written off. I checked."
+ ],
+ "sea_open": [
+  "The SEA, {other}! It heaves and sighs, like me in chapter three.",
+  "That gull knows too much, {other}. It has been eyeing {third}.",
+  "This wind is ruinous to hats, {other}.",
+  "A storm is coming, {other}. Or luncheon. I feel SOMETHING."
+ ],
+ "sea_reply": [
+  "Ah, the briny deep! I once wept into it on purpose.",
+  "The tide and I are not speaking. It KNOWS why.",
+  "I find the sea delightful from a proper distance.",
+  "*gazes at the horizon for far too long*"
+ ],
+ "sea_close": [
+  "Quite so. I shall have a parasol sent down.",
+  "And now I shall stare moodily at the waves. Do not stop me.",
+  "Water under the bridge. SO much water. Ghastly."
+ ],
+ "money_open": [
+  "Tell me, {other}... are you RICH? I ask for a sinister reason.",
+  "Have you seen the prices lately, {other}? Positively brazen.",
+  "I hear {third} sleeps atop a pile of coins, {other}. Lumpy!"
+ ],
+ "money_reply": [
+  "Money! That filthy, gorgeous, DELICIOUS stuff.",
+  "I never think about money. I have someone who weeps over it.",
+  "My fortune was lost twice. Both times in a very good dress.",
+  "Gold cannot buy happiness! I have tried several shops."
+ ],
+ "money_close": [
+  "Well. Do let me know if you require a small, costly loan.",
+  "Enough! All this talk of coin has given me the vapours.",
+  "One day I shall own EVERYTHING. But politely."
+ ],
+ "bank_open": [
+  "The Offshore Bank, {other}... where DREAMS go to be auctioned.",
+  "I saw {third} eyeing the Bank's lots, {other}. So hungrily.",
+  "Do you hear the gavel in your sleep, {other}? I hear it NOW."
+ ],
+ "bank_reply": [
+  "That Bank! Every visit, another cliffhanger.",
+  "I bid there as one gardens: patiently, with shears.",
+  "The clerk there is my long-lost cousin. Probably!",
+  "I swore never to return. I swear it most weeks."
+ ],
+ "bank_close": [
+  "I shall see you at the auction. Wear something DRAMATIC.",
+  "Until the gavel falls... adieu! *does not leave*",
+  "Then we understand each other. How alarming."
+ ],
+ "food_open": [
+  "Will you take tea, {other}? It is probably NOT poisoned.",
+  "Something in the galley smells ambitious, {other}.",
+  "{third} has been near my scones, {other}. I smell TREACHERY."
+ ],
+ "food_reply": [
+  "A cucumber sandwich! Crusts removed, or I remove the COOK.",
+  "My cook calls it stew. We let him, for morale.",
+  "Lunch?! At a time like this? ...Yes. Yes, please.",
+  "I could murder a trifle. Forgive me, poor innocent trifle."
+ ],
+ "food_close": [
+  "Then tea at four. Bring your own manners.",
+  "Splendid. I shall set a place, well away from the silver.",
+  "The mystery of the missing biscuit is NOT closed."
+ ],
+ "island_open": [
+  "Your island is so... full, {other}. How BRAVE.",
+  "Have you seen the heap on {third}'s island, {other}? Ghastly!",
+  "My island has a secret passage, {other}. Forget I said that!"
+ ],
+ "island_reply": [
+  "My island! My jewel! My slightly damp empire!",
+  "On my island, containers are arranged, never piled.",
+  "At midnight I walk among my boxes and name them.",
+  "Islands keep secrets. Mine keeps them alphabetically."
+ ],
+ "island_close": [
+  "Yes, well. A few hedges would hide a great deal.",
+  "Visit mine sometime. Bring a map. And an ALIBI.",
+  "How nice. Mine still has the better view."
+ ],
+ "past_open": [
+  "It was a dark and soggy night, {other}... are you listening?",
+  "Has {third} told you about the old days, {other}? Sit down first.",
+  "We have met before, {other}... in my MEMOIRS."
+ ],
+ "past_reply": [
+  "*harp music* I remember it as though it were a flashback...",
+  "My late uncle said the same, shortly before the duel.",
+  "I had amnesia that year. I remember it VIVIDLY.",
+  "Those days! We wore bigger hats and held bigger grudges."
+ ],
+ "past_close": [
+  "But that is a tale for disc two... *winks*",
+  "Happy days. I kept the receipts.",
+  "I have said too much! Burn this conversation."
+ ],
+ "dock_open": [
+  "YOU! Moored beside ME! Of all the docks in all the harbors!",
+  "Touch my paintwork, {other}, and it is WAR."
+ ],
+ "dock_reply": [
+  "So, we share a dock. Fate is a cruel and soggy mistress.",
+  "Your ropes are touching my ropes, {other}. Scandalous!",
+  "Keep to your side, or I draw a line in LIPSTICK."
+ ],
+ "dock_close": [
+  "I shall have the whole hull fumigated. Ta-ta!",
+  "Let us never speak of this proximity. *swoons*",
+  "Cast off my heart, for it cannot bear the NEIGHBOURS."
+ ]
+}

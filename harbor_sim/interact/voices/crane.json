@@ -1,0 +1,316 @@
+{
+ "hello": [
+  "I have reviewed your finances. Shall we?",
+  "*swivels slowly* Ahh. My competitors. I have been EXPECTING you.",
+  "Welcome to my master plan! Page one is a modest budget.",
+  "Let us begin. Friendship is not deductible."
+ ],
+ "claim": [
+  "My offer is ${amount}. Plan accordingly.",
+  "BEHOLD! My bid of ${amount}! ...Itemised.",
+  "${amount}! Mwa ha ha! ...Ahem. Plus stationery.",
+  "I commit ${amount} to my DIABOLICAL scheme of fair purchase.",
+  "${amount}. Tremble at the roundness of the figure!",
+  "Forward guidance: ${amount}. FORWAAARD!",
+  "You force my hand! ${amount}! My filing hand!",
+  "Anything under ${amount} is wasted paper.",
+  "My number is sealed... like your FATE. And the envelope.",
+  "I would worry, in your place."
+ ],
+ "out": [
+  "Nothing from me. Proceed... into my TRAP.",
+  "Zero! The most SINISTER of numbers!",
+  "I abstain. It was the cheapest option.",
+  "My slip is blank... or IS it? It is. Probably.",
+  "I bid nothing, and I do it MENACINGLY."
+ ],
+ "bluffed": [
+  "${amount} was a projection, not a promise.",
+  "You BELIEVED ${amount}?! Mwa ha ha! Oh, my sides. Insured.",
+  "${amount} was merely... PHASE ONE!",
+  "The ${amount} was a DECOY! I have a binder of them!",
+  "Fool! ${amount} was last quarter's villainy!",
+  "Did you budget around ${amount}? EXCELLENT."
+ ],
+ "honest": [
+  "${amount}, as disclosed.",
+  "${amount}! The ultimate deception... the TRUTH!",
+  "I said ${amount} and I MEANT ${amount}. Chilling, is it not?",
+  "Exactly ${amount}. Even I did not see that coming.",
+  "${amount}! Audit me! AUDIT ME! You will find NOTHING!"
+ ],
+ "called": [
+  "AH-HA! {other} said ${amount}! I have a SPREADSHEET!",
+  "${amount}, {other}? I have filed that under FICTION!",
+  "Your mask slips, {other}! There never was a ${amount}!",
+  "{other}, your ${amount} has been TERMINATED. By audit.",
+  "I see no ${amount}, {other}! And I wore my GOOD glasses!",
+  "{other} promised ${amount}. I kept the receipt."
+ ],
+ "pitch": [
+  "BEHOLD my cargo! I seek a mere... ${amount}! *thunderclap*",
+  "Bidding below ${amount} will be remembered.",
+  "Pay ${amount}, or face my EXTREMELY disappointed memo!",
+  "My demands are simple: ${amount} and no sticky fingers.",
+  "The containers have landed! Kneel... at about ${amount}!",
+  "${amount}, please. The please is complimentary."
+ ],
+ "threat": [
+  "I will go to ${amount}! You cannot COMPREHEND my budget!",
+  "My ceiling is ${amount}. Do mind your head.",
+  "${amount}! And my power grows with every paper clip!",
+  "Behold my FINAL FORM: a bidder with ${amount} of resolve!",
+  "${amount} is my limit... or so my LAWYERS believe.",
+  "Challenge me past ${amount}, mortal shareholders!"
+ ],
+ "bid_won": [
+  "MINE! For ${amount}! Mwa ha ha! ...Deductible.",
+  "${amount}, and the cargo bows to its NEW MASTER!",
+  "Mine for ${amount}. Your disappointment is free.",
+  "Acquired for ${amount}. Phase two: LABELLING!",
+  "You've been CONTAINED! Total damages: ${amount}.",
+  "${amount}! My spreadsheet GLOWS with power!"
+ ],
+ "bid_lost": [
+  "${amount}?! CURSES! Foiled by simple arithmetic!",
+  "Gone for ${amount}... This goes on a VERY angry chart.",
+  "${amount}?! I shall have my revenge... at month end!",
+  "At ${amount}? I decline to match folly.",
+  "Take it for ${amount}! It was never in the PLAN! (It was.)",
+  "You have not seen the last of my quarterly report! ${amount}!"
+ ],
+ "sold_rich": [
+  "${amount}! The machine works! It makes... PROFIT!",
+  "${amount}. I felt something. It passed.",
+  "${amount}!! Release the BONUS BISCUIT!",
+  "Hee... heh... HA HA HA! ${amount}! Excuse me. ${amount}!",
+  "${amount}! Soon the whole HARBOR will be itemised!"
+ ],
+ "sold_poor": [
+  "${amount}?! NOOOOO! My beautiful pie chart!",
+  "${amount}. This will be remembered at audit.",
+  "${amount}... Even my swivel chair has stopped swivelling.",
+  "A mere ${amount}! I am RUINED! Slightly!",
+  "For ${amount}, I could have simply wept."
+ ],
+ "kept": [
+  "Then the cargo stays in my LAIR! My tidy, tidy lair!",
+  "No sale! These boxes now serve ME alone!",
+  "I will store it until your manners improve.",
+  "Such insulting offers! To the SECRET STOCKPILE!",
+  "Fools! You have only made my inventory STRONGER!"
+ ],
+ "outbid": [
+  "You DARE outbid me?! ...Noted, with a ruler.",
+  "Curses! My one weakness... a bigger number!",
+  "Do enjoy it. The invoice certainly will.",
+  "You have made a powerful enemy! He is mostly paperwork.",
+  "Impossible! I calculated EVERYTHING but you!",
+  "This changes NOTHING! *changes several things*",
+  "Outbid. I have written down your name. Neatly.",
+  "Grrr! Minions! Bring me the OTHER calculator!",
+  "A temporary setback for a very PERMANENT villain."
+ ],
+ "bank_won": [
+  "The Bank is MINE! Well. That lot of it.",
+  "Victory! Cue the thunder. I have budgeted one rumble.",
+  "Mine. I had it pencilled in since Tuesday.",
+  "As foretold in sub-section four, paragraph two!",
+  "I have WON! Stand back while I staple something!",
+  "Transaction complete. COMPLEEETE!"
+ ],
+ "customer": [
+  "Yesss, {other}... buy. BUY! It is good for my chart.",
+  "A pawn in my game, {other}! A valued, paying pawn!",
+  "Thank you, {other}. I framed the receipt.",
+  "You have walked right into my... REASONABLE PRICING, {other}!",
+  "{other}, your purchase fuels my empire of modest margins!",
+  "All sales are final, {other}. FINAAAL!",
+  "Pleasure doing business, {other}. Mine, mostly."
+ ],
+ "built": [
+  "RISE, my creation! In full accordance with local codes!",
+  "My doomsday facility is complete! It holds boxes!",
+  "I built it to code. I wrote the code.",
+  "Another wing of the lair! Depreciation begins at DAWN!",
+  "BEHOLD! Infrastructure! Try not to be overcome."
+ ],
+ "loan": [
+  "A loan?! No! A tactical INFUSION of destiny!",
+  "I have made a pact... with a very reasonable lender.",
+  "This is liquidity, not a cry for help.",
+  "Borrowing is merely villainy in instalments!",
+  "Look away! No villain should be seen filling in forms!"
+ ],
+ "waiting": [
+  "I did nothing. Flawlessly.",
+  "All part of my plan... the part with a nap.",
+  "*strokes stapler* Patience, my pet. Patience...",
+  "You think I am idle? I am SCHEMING! Very quietly!",
+  "My turn ends. Your DOOM is merely rescheduled!",
+  "I am letting my capital rest.",
+  "Nothing happened... EXACTLY as I foresaw!"
+ ],
+ "suspect": [
+  "BEHOLD my spreadsheet, {other}! It screams... {color}!",
+  "I have a file on you, {other}. It is {color}.",
+  "Your secret is OUT, {other}! You crave {color}! CRAVE it!",
+  "We are not so different, {other}. Except you love {color}.",
+  "My hidden cameras say {color}, {other}. My camera is me.",
+  "Confess, {other}! The pie chart is mostly {color}!",
+  "{color}, {other}. I ran the numbers at lunch."
+ ],
+ "suspected": [
+  "{color}?! Who TALKED?! ...I mean, what an odd theory.",
+  "You know TOO MUCH, {other}! Or too little. About {color}.",
+  "Perhaps {color}. Perhaps that is what I planted.",
+  "{color}! Ha! You fell for my decoy folder, {other}! Or DID you?",
+  "Silence, {other}! My views on {color} are CLASSIFIED!",
+  "{other}, speak of {color} again and face my legal team. Gary.",
+  "{color} is under review, {other}. Indefinitely."
+ ],
+ "teased": [
+  "You mock me, {other}?! They mocked my first pie chart too!",
+  "Very droll, {other}. I filed a chuckle.",
+  "{other}, you will RUE this! I have scheduled the rueing.",
+  "Laugh while you can, {other}! Office hours end at five!",
+  "That stings, {other}. My revenge will be fully costed!",
+  "Careful, {other}. I keep minutes."
+ ],
+ "to_rosa": [
+  "Rosa! Your big numbers cannot stand against my SMALL ones!",
+  "Rosa, indoor voices reduce operating risk.",
+  "Shout all you like, Rosa. My cabin is soundproofed.",
+  "We are not so different, Rosa. You are merely LOUDER."
+ ],
+ "to_duchess": [
+  "Duchess, your manners are your finest asset.",
+  "Duchess! My arch-nemesis of the teacup! We meet AGAIN.",
+  "Curtsy while you can, Duchess. I have FOOTNOTES.",
+  "Duchess, shall we be polite at each other again?"
+ ],
+ "to_finn": [
+  "Finn! Your silence cannot protect you from my FORMS!",
+  "Finn, your entire file is one page. It is damp.",
+  "Join me, Finn! Together we could rule... a filing system!",
+  "Grunt once if you fear me, Finn. ...I heard that."
+ ],
+ "to_pip": [
+  "Pip, do tell me everything. Slowly.",
+  "Pip! Join the SHADY side of the ledger! We have biscuits!",
+  "Young Pip, one day all these staplers could be yours.",
+  "Pip, a villain never blurts. Watch and LEARN."
+ ],
+ "sea_open": [
+  "{other}, behold the tide! It obeys me. Twice a day!",
+  "A storm brews, {other}... much like my NEXT MEMO!",
+  "That gull is eyeing your inventory, {other}."
+ ],
+ "sea_reply": [
+  "Those gulls work for me. Unpaid. Do not tell them.",
+  "I have insured against weather. Not gulls.",
+  "One day I shall own a machine to TAX THE TIDE!",
+  "The sea! Vast! Deep! Poorly documented!"
+ ],
+ "sea_close": [
+  "I shall invoice the tide for the delay.",
+  "Soon, even the clouds will file in triplicate!",
+  "The sea and I have an understanding. It is DAMP."
+ ],
+ "money_open": [
+  "{other}, have you seen the price of rope? MONSTROUS!",
+  "Money, {other}! Sweet, crisp, ALPHABETISED money!",
+  "How are your finances, {other}? I have a guess."
+ ],
+ "money_reply": [
+  "I bathe in coins. Well. A basin. Of pennies.",
+  "Prices! These days even DOOM costs extra!",
+  "I count mine nightly. It appreciates the visit.",
+  "Broke is just a word villains say before act two!"
+ ],
+ "money_close": [
+  "One day, ALL the small change will be mine!",
+  "I will be sending you a bill for this advice.",
+  "Remember: who controls the receipts controls ALL!"
+ ],
+ "bank_open": [
+  "{other}, the Bank sends its regards. To me.",
+  "Soon, {other}, the Bank will know my name. In BOLD.",
+  "The Bank is quiet today, {other}... TOO quiet."
+ ],
+ "bank_reply": [
+  "The Bank! My second favourite lair!",
+  "A sealed bid... the deadliest envelope known to man!",
+  "I find the Bank warm. Most people do not.",
+  "Auctions! Where heroes fall and accountants FEAST!"
+ ],
+ "bank_close": [
+  "Say nothing to the tellers. They report to me.",
+  "Speak of this to no one. Except in writing.",
+  "Bring exact change to your RUIN!"
+ ],
+ "food_open": [
+  "{other}, I have budgeted one biscuit. Do NOT ask.",
+  "Join me for lunch, {other}. I insist... separate bills.",
+  "Your coffee smells EXPENSIVE, {other}."
+ ],
+ "food_reply": [
+  "My sandwich has a self-destruct. It is called Tuesday.",
+  "Soup! The henchman of the lunch world!",
+  "I take my coffee black... like my INK!",
+  "A villain never snacks. *crunch* That was strategy."
+ ],
+ "food_close": [
+  "Enjoy your meal... WHILE YOU CAN! It is getting cold.",
+  "Crumbs are shrinkage. Sweep accordingly.",
+  "Keep the receipt. One never knows with fish."
+ ],
+ "island_open": [
+  "{other}, have you seen my island? It has a SKULL-shaped desk.",
+  "I surveyed your island, {other}. With a VERY long telescope.",
+  "Room left on your island, {other}? Asking sinisterly."
+ ],
+ "island_reply": [
+  "My island is a secret base. Please stop waving at it.",
+  "My island is stacked alphabetically.",
+  "I wanted a volcano. I got a filing cabinet. STILL MENACING.",
+  "Pile high! Pile PROUD! Pile with proper labels!"
+ ],
+ "island_close": [
+  "Visit me! The trapdoor is mostly decorative.",
+  "Label everything. Even the sand.",
+  "One day it will ALL be islands! All of it! Numbered!"
+ ],
+ "past_open": [
+  "{other}... we meet again. We met before. I kept copies.",
+  "Do you recall, {other}, the day they laughed at my binder?",
+  "I was not always this way, {other}. I had ONE folder."
+ ],
+ "past_reply": [
+  "The past! Where my villain origin is filed under O!",
+  "I forgive. I do not delete records.",
+  "They took my stapler once. ONCE.",
+  "Ahh, old grudges... I polish them on Sundays."
+ ],
+ "past_close": [
+  "And THAT is why I wear the gloves. ...Paper cuts.",
+  "Happy times. There were two, both in March.",
+  "Enough! This flashback has gone over BUDGET!"
+ ],
+ "dock_open": [
+  "So, {other}... moored beside me. How CONVENIENT!",
+  "You are eleven inches over the line, {other}. EN GARDE!",
+  "Side by side, {other}! Do not peek through my porthole!"
+ ],
+ "dock_reply": [
+  "This dock ain't big enough for two filing systems!",
+  "Silence! I am monologuing across the gunwale!",
+  "I have measured the gap between our boats. I have CONCERNS.",
+  "Proximity is not a partnership... YET."
+ ],
+ "dock_close": [
+  "A mooring invoice will follow. DUN DUN DUNNN!",
+  "I will be watching your fenders. VERY closely.",
+  "Farewell, neighbour! I shall be two yards away!"
+ ]
+}

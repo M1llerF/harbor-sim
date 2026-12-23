@@ -1,0 +1,277 @@
+{
+ "hello": [
+  "So. The crates have chosen you.",
+  "Three days till I retire. Then THIS.",
+  "Sit down. Touch wood. Begin."
+ ],
+ "claim": [
+  "${amount}. So it is written. In pencil.",
+  "Put down ${amount}. Or didn't.",
+  "${amount}. The old crate whispered it.",
+  "${amount}. Don't tell the others.",
+  "Behold... ${amount}. Behold quietly.",
+  "Wrote ${amount}. Or a drawing of a fish.",
+  "${amount}. My FINAL offer. Probably.",
+  "What I wrote... no mortal should know.",
+  "${amount}. Forged in the fires of lunch."
+ ],
+ "out": [
+  "Nothing from me.",
+  "I bid... NOTHING. Feel its power.",
+  "Blank paper. Lovely paper.",
+  "Zero. My old nemesis. We meet again.",
+  "I walk away. In slow motion. Knees."
+ ],
+ "bluffed": [
+  "You fell for the oldest wave in the book!",
+  "Said ${amount}. Changed my mind.",
+  "${amount} was but a SHADOW, kid.",
+  "${amount}? That man is gone now.",
+  "Wasn't ${amount}. Shocking, I know.",
+  "${amount}! Heh. Heh heh. *cough*"
+ ],
+ "honest": [
+  "${amount}. The prophecy is FULFILLED.",
+  "Truth. ${amount}. Felt awful.",
+  "Said ${amount}. A sailor's vow. A rare one.",
+  "${amount}. My word is my anchor. Today."
+ ],
+ "called": [
+  "${amount}, {other}? LIES! I smelled them!",
+  "{other}. That was never ${amount}.",
+  "You swore ${amount}, {other}. The sea HEARD.",
+  "${amount}, {other}? Fell for that in my youth.",
+  "Your ${amount} has been... DEBUNKED, {other}."
+ ],
+ "pitch": [
+  "${amount}. These crates have SEEN things.",
+  "Good boxes. ${amount}.",
+  "They said it couldn't be shipped. ${amount}.",
+  "${amount}, and the legend is yours.",
+  "Bid. ${amount} would cheer an old man.",
+  "${amount}. No curses on any. Most."
+ ],
+ "threat": [
+  "I'll go to ${amount}. To the BITTER end.",
+  "${amount}, if it comes to that.",
+  "Past ${amount} lies only DARKNESS.",
+  "Up to ${amount}. Don't make me.",
+  "${amount}. I swore it on my last biscuit."
+ ],
+ "bid_won": [
+  "${amount}. The crates return to me!",
+  "Mine. ${amount}. Suspicious.",
+  "${amount}! Destiny, you old dog.",
+  "${amount}. YOU just got... crated.",
+  "Got it for ${amount}. Check for rats.",
+  "${amount}. Don't congratulate me. Jinx."
+ ],
+ "bid_lost": [
+  "Curse you... and your deeper pockets!",
+  "${amount}? Keep it.",
+  "${amount}. So the darkness wins today.",
+  "${amount}. Saw a magpie. Knew it.",
+  "${amount}. That cargo will BETRAY them.",
+  "Lost to ${amount}. Tell my crates... bye."
+ ],
+ "sold_rich": [
+  "${amount}! I've still GOT IT!",
+  "${amount}. Nobody look happy.",
+  "${amount}. The legend of Finn sails on.",
+  "${amount}. Something bad is coming now.",
+  "${amount}. Almost smiled."
+ ],
+ "sold_poor": [
+  "${amount}. NOOOOO. Anyway.",
+  "Seen worse. Not often.",
+  "${amount}. The crates weep. I don't.",
+  "${amount}. Whistled on deck. My fault.",
+  "${amount}. I have crossed seas for LINT."
+ ],
+ "kept": [
+  "Then they stay with ME. Forever!",
+  "No crate of mine goes cheap. Not one.",
+  "Come, boxes. They weren't worthy.",
+  "Rather stack them than give them away."
+ ],
+ "outbid": [
+  "This... isn't... OVER!",
+  "Banks. Never liked them.",
+  "We meet again, bank. Well played.",
+  "Outbid. Indoors, too.",
+  "Money talks. Mine mumbles.",
+  "Argh! My one weakness! Higher numbers!",
+  "Fine. Probably haunted.",
+  "Enjoy it. While you STILL CAN."
+ ],
+ "bank_won": [
+  "VICTORY! ...Don't make me say it again.",
+  "Reeled it in.",
+  "The bank has been BANKRUPTED. Spiritually.",
+  "Mine. Counting the fingers I shook with.",
+  "Won. Don't like it in here.",
+  "Forty years I trained for that paddle."
+ ],
+ "customer": [
+  "Take them, {other}. Guard them with your LIFE.",
+  "Good boxes, {other}. No refunds.",
+  "Beware the third crate, {other}. Beware.",
+  "Ta, {other}. Don't open them at night.",
+  "The crates choose you, {other}. Odd choice.",
+  "Look after them, {other}. I didn't."
+ ],
+ "built": [
+  "RISE, my beautiful shed!",
+  "Built it. Nailed a horseshoe on.",
+  "New building. Same old damp.",
+  "Behold! My fortress of... mostly planks."
+ ],
+ "loan": [
+  "I have made a pact... with INTEREST.",
+  "Borrowed. From a bank. Me.",
+  "Signed something. Small letters.",
+  "Don't tell my mother."
+ ],
+ "waiting": [
+  "I do nothing. PROFOUNDLY.",
+  "The stars say wait. Loud stars.",
+  "Bad day for it. Red sky.",
+  "Had a sit.",
+  "Saving my strength for the final level.",
+  "Some call it idle. I call it alive."
+ ],
+ "suspect": [
+  "I have seen it, {other}. You crave {color}!",
+  "{color}, {other}. You blinked at it.",
+  "The bones say {color}, {other}. Chicken bones.",
+  "{other}. {color}. Don't answer. Twitch.",
+  "Your destiny, {other}... is {color}.",
+  "My bunion says {color}, {other}."
+ ],
+ "suspected": [
+  "{color}? Who TOLD you?! Or didn't.",
+  "Say {color} louder, {other}. Gulls missed it.",
+  "{color}... a word I swore never to hear.",
+  "Ask my card, {other}. It won't talk.",
+  "Seek not the {color}, {other}. Or do.",
+  "Maybe {color}. Maybe I'm your father's mate."
+ ],
+ "teased": [
+  "You DARE, {other}? At my age?!",
+  "Been called worse, {other}. By my mother.",
+  "{other}... you've awakened something. Gas.",
+  "Laugh now, {other}. I did, once.",
+  "I've buried better insults than that, {other}."
+ ],
+ "to_rosa": [
+  "Big number, Rosa. Small pockets.",
+  "Rosa. Your voice woke an ancient evil.",
+  "Beware, Rosa. The loud crate sinks first."
+ ],
+ "to_duchess": [
+  "Duchess. You've got harbor on your shoe.",
+  "Duchess. Even ice melts. Foretold.",
+  "Smile, Duchess. Save us all."
+ ],
+ "to_pip": [
+  "Pip! Heed me! Never lick the anchor.",
+  "You have much to learn, Pip. MUCH.",
+  "Pip, you remind me of me. Stop it."
+ ],
+ "to_crane": [
+  "Crane. Ever seen actual water?",
+  "Your ledger can't save you, Crane!",
+  "Mr. Crane. We meet. Again. Since Tuesday."
+ ],
+ "sea_open": [
+  "Red sky, {other}. Someone's DOOMED.",
+  "Gull's been staring at me, {other}."
+ ],
+ "sea_reply": [
+  "The sea remembers. The sea is petty.",
+  "I blame the gulls.",
+  "Aye. Water you gonna do."
+ ],
+ "sea_close": [
+  "My knee has spoken. Heed it.",
+  "Still. Wouldn't swim in it."
+ ],
+ "money_open": [
+  "Got any money, {other}? Asking idly.",
+  "Heed me, {other}: gold can't float."
+ ],
+ "money_reply": [
+  "Had money once. It changed me. To broke.",
+  "Mine's in a sock. Don't ask which.",
+  "In MY day a penny had two heads."
+ ],
+ "money_close": [
+  "Bury it. Draw a map. Eat the map.",
+  "Remember that... when the sock comes."
+ ],
+ "bank_open": [
+  "Beware the bank, {other}. It has a BASEMENT.",
+  "Never shake a banker's hand, {other}."
+ ],
+ "bank_reply": [
+  "That place has a boss level. I've seen it.",
+  "Went in once. Came out without boots.",
+  "Speak not its name. Or its interest rate."
+ ],
+ "bank_close": [
+  "Dry carpets. Unnatural.",
+  "You have been WARNED."
+ ],
+ "food_open": [
+  "Coffee's on, {other}. It's mostly coffee.",
+  "Hungry, {other}? Behold. Stew. Allegedly."
+ ],
+ "food_reply": [
+  "Had a biscuit in the spring. Still going.",
+  "That soup and I have unfinished business.",
+  "I only fear two things. Both are chowder."
+ ],
+ "food_close": [
+  "Eat. You'll need your strength. For crates.",
+  "Still. Beats boiled boot."
+ ],
+ "island_open": [
+  "How's your island, {other}? Still dry?",
+  "An island calls to you, {other}. Answer?"
+ ],
+ "island_reply": [
+  "Mine's got a goat. I don't own a goat.",
+  "An island's a boat that gave up.",
+  "Under my boxes sleeps... MORE BOXES."
+ ],
+ "island_close": [
+  "Count them at night. Trust me.",
+  "And that's why the crabs can never know."
+ ],
+ "past_open": [
+  "Ever hear of the Mary Ann, {other}? Good.",
+  "Sit, {other}. It began with ONE crate..."
+ ],
+ "past_reply": [
+  "I was there. Wish I weren't.",
+  "Fella sold me a lighthouse once.",
+  "We do NOT speak of that winter."
+ ],
+ "past_close": [
+  "Anyway. He still owes me.",
+  "Some scars never heal. This one itches."
+ ],
+ "dock_open": [
+  "So, {other}. We dock... side by side.",
+  "This dock ain't big enough, {other}. It is."
+ ],
+ "dock_reply": [
+  "Tie a better knot, then.",
+  "Moored together. The bones foretold it.",
+  "Quiet spot. Was."
+ ],
+ "dock_close": [
+  "When I sail... don't look back. Or do.",
+  "Seen worse neighbours. One sank."
+ ]
+}
