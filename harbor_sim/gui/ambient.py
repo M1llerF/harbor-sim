@@ -41,7 +41,8 @@ PUFF_LIFE = 33                     # how many ticks a puff of smoke lasts
 PUFF_EVERY, BUSY_PUFF_EVERY = 33, 11     # ticks between a chimney's puffs
 RISE, DRIFT = 11, 6                # how far a puff climbs and is carried east
 GLINTS, GLINT_LIFE, GLINT_REST = 6, 14, 60
-SHINES = {name: looks.LAMP for name in ("furnace_red", "loom_yellow", "weld_white", "lamp_black", "bank_door")}     # not dark at night
+SHINES = {name: looks.LAMP for name in ("flare_red", "embers_red", "loom_yellow", "weld_white", "lamp_black", "bank_door")}     # not dark at night
+SLOW = {"flare_red": 2, "embers_red": 4}     # how many times slower than other machines these flicker
 CLEAR = ("person", "guard", "robot", "fisher", "angler", "crab", "suit", "porter", "mouse", "gull", "duck_walk", "drone")
 OPEN_WATER = ("deep", "crest", "deep_dk")
 
@@ -264,7 +265,7 @@ class Ambience:
                 key = "machine", seat, name
                 if name != "smoke" and not self._rests(key, corner[1]):
                     frames, colours = PICTURES[name]
-                    frame = (self.clock // (BUSY_PACE if busy else PACE) + seat) % len(frames)
+                    frame = (self.clock // ((BUSY_PACE if busy else PACE) * SLOW.get(name, 1)) + seat) % len(frames)
                     self._draw(key, self._picture((name, frame), frames[frame], colours, SHINES.get(name, looks.SCENE)), corner[0] + dx, corner[1] + dy)
         for slot, born, x, y, look in self.puffs:
             key = "puff", slot

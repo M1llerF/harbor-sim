@@ -51,7 +51,7 @@ TONES = {"day": M, "dusk": DUSK, "night": NIGHT, "dawn": DAWN}
 
 # What shines: windows in one tone, lamps by their own colour. By dawn both are out.
 WINDOW_LIT = {"dusk": (250, 190, 92), "night": (255, 214, 116)}
-LAMP_LIT = {"red": (255, 78, 66), "red_dk": (255, 138, 52), "yellow": (255, 230, 138), "yellow_dk": (236, 170, 70),
+LAMP_LIT = {"red": (255, 78, 66), "red_dk": (255, 138, 52), "yellow": (255, 230, 138), "yellow_dk": (236, 170, 70), "orange": (255, 168, 70),
             "white": (255, 246, 214)}
 # The eight tones lamp light gives the ground: road, stone, sand, wood, grass and water.
 GLOW = {"dusk": ((74, 56, 50), (124, 96, 76), (176, 134, 92), (222, 174, 112), (252, 214, 150), (150, 88, 44), (112, 112, 52),

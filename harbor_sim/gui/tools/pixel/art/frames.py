@@ -57,6 +57,8 @@ DOORS = {"red": (12, 15, 10, 5), "blue": (23, 15, 8, 5), "yellow": (12, 15, 10, 
 CONVEYOR = [(x, 4) for x in range(8, 21)] + [(21, 5), (22, 6), (23, 7), (24, 8), (25, 8)]    # silos to shed roof
 PIPE = (5, 13, 17)                  # x, y, length: tank to tank to filling shed
 WINDOWS = (4, 8, 24, 28)            # the mill's windows, 2 wide
+VENT = (6, 7)                       # the foundry's barred furnace vent, 11 x 2
+FLARE = (26, 1)                     # and the flame on its tall stack, 5 x 5
 SKYLIGHTS = ((5, 4), (12, 4))       # the assembly plant's, 5 x 7
 
 
@@ -111,8 +113,10 @@ def welding():
     return tuple(frames)
 
 
-FURNACE = (("ror", "oyo", "yyy", "oyo", "...", "..."), ("oro", "yoy", "oyy", "yyo", "y..", "..."),
-           ("rro", "oyy", "yyo", "oyy", "..o", ".y."), ("oor", "yoo", "yyy", "yoy", "...", "o.."))
+FLAME = (("..o..", ".oy..", ".oyo.", ".yyo.", "..y.."), ("...o.", "..oo.", ".oyo.", ".oyy.", "..y.."),
+         (".....", ".o...", ".oyo.", ".yyo.", "..y.."), (".....", "..o..", "..yo.", ".oyy.", "..y.."))
+EMBERS = (("o.o.o.o.o.o", "o.y.o.o.y.o"), ("o.o.o.o.o.o", "o.y.y.o.o.o"), ("o.o.o.o.o.o", "o.o.y.o.o.y"),
+          ("o.o.o.o.o.o", "y.o.o.o.y.o"))
 
 
 # --- building sites ------------------------------------------------------------------------------
@@ -215,7 +219,7 @@ FRAMES = {
     "garage": ((GARAGE,), {"g": "grey3", "a": "asphalt_dk", "k": "ink", "y": "yellow"}),
     "garage_top": ((mirrored(GARAGE),), {"g": "grey3", "a": "asphalt_dk", "k": "ink", "y": "yellow"}),
     # factories at work
-    "furnace_red": (FURNACE, {"r": "red", "o": "orange", "y": "yellow"}),
+    "flare_red": (FLAME, {"o": "orange", "y": "yellow"}), "embers_red": (EMBERS, {"o": "orange", "y": "yellow"}),
     "flow_blue": (along([(x, 0) for x in range(PIPE[2])], 6, "s", 3), {"s": "foam"}),
     "loom_yellow": (shuttles(), {"y": "yellow", "w": "white"}),
     "grain_green": (along(CONVEYOR, 5, "g", 2), {"g": "yellow"}),

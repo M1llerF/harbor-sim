@@ -6,6 +6,7 @@ from .tools.pixel.art import frames as fr
 
 # At each factory while it makes goods, from its cell's top left corner: (what, x, y). Smoke rises from the
 # chimney tops.
-WORKINGS = {"red": (("smoke", 7, 2), ("smoke", 28, 3), ("furnace_red", 5, 16)), "yellow": (("smoke", 5, 2), ("loom_yellow", 4, 15)),
+WORKINGS = {"red": (("smoke", 7, 2), ("smoke", 29, 1), ("flare_red", *fr.FLARE),
+                    ("embers_red", *fr.VENT)), "yellow": (("smoke", 5, 2), ("loom_yellow", 4, 15)),
             "blue": (("flow_blue", *fr.PIPE[:2]),), "green": (("grain_green", 0, 0),), "white": (("weld_white", 5, 4), ("fan", 22, 5))}
 LIGHTHOUSES = ((411, 9), (413, 213))         # their lamps, on the table

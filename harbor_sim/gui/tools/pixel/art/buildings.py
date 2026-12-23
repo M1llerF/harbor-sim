@@ -75,16 +75,21 @@ def factory(cv, x0, y0, color, th):
     wall = th["wall"]
     foot = y0 + DRIVE - 1
     canopy = d if color != "white" else "grey3"
-    if color == "red":            # foundry: furnace mouth, a small stack behind, a tall one joined by its flue
+    if color == "red":            # foundry: a barred furnace vent on the roof, a small stack, a tall one with a flare
         cylinder(cv, x0 + 7.5, y0 + 1, 2, 6, "ink", "ink", "steel_dk", "steel")
-        cylinder(cv, x0 + 28.5, y0 + 2, 2, 14, "ink", "ink", "steel_dk", "steel")
-        band(cv, x0 + 28.5, y0 + 6, 2, 2, o, d)
+        cylinder(cv, x0 + 28.5, y0 + 5, 2, 11, "ink", "ink", "steel_dk", "steel")
+        band(cv, x0 + 28.5, y0 + 8, 2, 2, o, d)
         cv.paint(rect(cv, x0 + 24, y0 + 12, x0 + 27, y0 + 16), "ink")            # flue
         cv.paint(rect(cv, x0 + 24, y0 + 13, x0 + 27, y0 + 15), "steel")
         gable(cv, x0 + 2, x0 + 24, y0 + 6, y0 + 9, y0 + 12, foot, o, d, wall, lt)
-        cv.paint(rect(cv, x0 + 4, y0 + 15, x0 + 9, foot), "ink")
-        with cv.tagged(looks.LAMP):
-            cv.paint(rect(cv, x0 + 5, y0 + 16, x0 + 8, foot), "red_dk")
+        vx, vy = fr.VENT
+        cv.paint(rect(cv, x0 + vx - 1, y0 + vy - 1, x0 + vx + 12, y0 + vy + 3), "ink")
+        with cv.tagged(looks.LAMP):                              # embers, when it rests
+            for x in range(x0 + vx, x0 + vx + 11, 2):
+                cv.paint(rect(cv, x, y0 + vy, x + 1, y0 + vy + 2), "red_dk")
+        cv.paint(rect(cv, x0 + 4, y0 + 15, x0 + 9, foot), "ink")               # the door for people
+        cv.paint(rect(cv, x0 + 5, y0 + 16, x0 + 8, foot), "wood_dk")
+        cv.paint(rect(cv, x0 + 7, y0 + 18, x0 + 8, y0 + 19), "yellow_dk")
         cv.paint(rect(cv, x0 + 4, y0 + 14, x0 + 9, y0 + 15), canopy)            # its lintel
     elif color == "blue":         # chemical works: tanks piped into the filling shed
         cylinder(cv, x0 + 7, y0 + 1, 5, 11, o, lt, d, o)
