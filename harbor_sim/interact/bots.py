@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 from typing import Optional
 
@@ -12,6 +13,7 @@ from ..arena.observation import GameInfo
 EVOLVED_DIR = Path(__file__).resolve().parents[1] / "agents" / "evolved"   # what the strategy search found, unrounded
 BOT_KINDS = {"house": "House bot (strongest)", "heuristic": "Heuristic", "evolved": "Evolved", "random": "Random"}
 HOUSE_SECONDS = 0.5  # the house bot's thinking time per decision
+QUICK_CHECK = 0.4    # long enough to load an engine that is already compiled, too short to be felt
 
 
 def load_evolved_params(folder: Path = EVOLVED_DIR) -> tuple[Optional[HeuristicParams], str]:
@@ -34,6 +36,35 @@ def house_bot_problem() -> str:
     except Exception as error:  # no compiler, a blocked library, no numpy: any of them only hides this bot
         return str(error) or type(error).__name__
     return ""
+
+
+class HouseBotCheck:
+    """Whether the house bot can play here, without making anyone wait: its engine is compiled in the background."""
+
+    def __init__(self) -> None:
+        self.problem = ""
+        self._work: Optional[threading.Thread] = None
+
+    def start(self) -> None:
+        """Begins once. Later calls change nothing."""
+        if self._work is None:
+            self._work = threading.Thread(target=self._check, daemon=True)
+            self._work.start()
+            self._work.join(QUICK_CHECK)
+
+    def _check(self) -> None:
+        self.problem = house_bot_problem()
+
+    @property
+    def preparing(self) -> bool:
+        return self._work is not None and self._work.is_alive()
+
+    @property
+    def ready(self) -> bool:
+        return self._work is not None and not self.preparing and not self.problem
+
+
+HOUSE_BOT = HouseBotCheck()   # one for the whole program, as the engine is
 
 
 def make_bot(kind: str, seed: int, evolved: Optional[HeuristicParams], seat: int = 0, players: int = 4,

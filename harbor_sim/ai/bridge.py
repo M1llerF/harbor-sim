@@ -7,6 +7,9 @@ import hashlib
 import os
 import shutil
 import subprocess
+import sys
+import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -274,40 +277,56 @@ def move_from_native(m: NMove) -> Move:
 FLAGS = ["-std=c++17", "-O3", "-march=haswell", "-fno-math-errno", "-Wa,-muse-unaligned-vector-move", "-shared", "-static", "-s"]
 
 
-def build() -> Path:
-    """The library for the current sources, compiled if it isn't there yet. Its name carries a digest of
-    the sources, since Windows cannot replace a library that some process has loaded."""
+def library() -> Path:
+    """Where the library for the current sources belongs, whether it is there or not. Its name carries a
+    digest of the sources, since Windows cannot replace a library that some process has loaded."""
     sources = sorted([*NATIVE.glob("*.hpp"), *NATIVE.glob("*.cpp")])
     text = b"".join(p.read_bytes().replace(b"\r\n", b"\n") for p in sources)
-    library = NATIVE / f"house-{hashlib.sha256(text + ' '.join(FLAGS).encode()).hexdigest()[:12]}.dll"
-    if not library.exists():
+    return NATIVE / f"house-{hashlib.sha256(text + ' '.join(FLAGS).encode()).hexdigest()[:12]}.dll"
+
+
+def build() -> Path:
+    """The library for the current sources, compiled if it isn't there yet."""
+    target = library()
+    if not target.exists():
         if shutil.which("g++") is None:
             raise FileNotFoundError("it needs the C++ compiler g++")
         fresh = NATIVE / f"building-{os.getpid()}.tmp"
-        subprocess.run(["g++", *FLAGS, "-o", str(fresh), str(NATIVE / "api.cpp")], check=True)
-        os.replace(fresh, library)
-        for old in NATIVE.glob("house-*.dll"):
-            if old != library:
-                try:
-                    old.unlink()
-                except OSError:  # still in use
-                    pass
-    return library
+        compiled = subprocess.run(["g++", *FLAGS, "-o", str(fresh), str(NATIVE / "api.cpp")],
+                                  capture_output=True, text=True, errors="replace")
+        if compiled.returncode:
+            fresh.unlink(missing_ok=True)
+            print(compiled.stderr, file=sys.stderr)
+            raise RuntimeError("g++ could not compile it")
+        os.replace(fresh, target)
+        _remove_leftovers(target)
+    return target
+
+
+def _remove_leftovers(current: Path) -> None:
+    """Older libraries, and halves left behind when a window closed while compiling."""
+    abandoned = [p for p in NATIVE.glob("building-*.tmp") if time.time() - p.stat().st_mtime > 600]
+    for old in [p for p in NATIVE.glob("house-*.dll") if p != current] + abandoned:
+        try:
+            old.unlink()
+        except OSError:  # still in use
+            pass
 
 
 _library = None
+_loading = threading.Lock()
 
 
 def load():
     """The native library, built first if need be (the arena's sandbox cannot build, so build beforehand)."""
     global _library
-    if _library is None:
-        path = build()
-        lib = ct.CDLL(str(path))
-        assert lib.house_state_size() == ct.sizeof(NState) and lib.house_move_size() == ct.sizeof(NMove)
-        table = (u8 * 25)(*(INDEX[c] for card in C.SCORING_CARDS for c in card))
-        lib.house_init(table)
-        _library = lib
+    with _loading:
+        if _library is None:
+            lib = ct.CDLL(str(build()))
+            assert lib.house_state_size() == ct.sizeof(NState) and lib.house_move_size() == ct.sizeof(NMove)
+            table = (u8 * 25)(*(INDEX[c] for card in C.SCORING_CARDS for c in card))
+            lib.house_init(table)
+            _library = lib
     return _library
 
 
