@@ -145,6 +145,8 @@ class HumanPlay:
 
     def end_turn(self) -> Verdict:
         """End turn: always confirmed in the panel that follows."""
+        if self.must_answer:
+            return self._answer_first()
         played = self.session.moves_played
         verdict = self.session.request_end_turn()
         self._after_human(verdict, played)

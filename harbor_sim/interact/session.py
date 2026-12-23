@@ -192,9 +192,12 @@ class GameSession:
         return self.catalog() if after is None else ActionCatalog(observe(after, self.human))
 
     def settle(self) -> Verdict:
-        """Makes room for something else: an open purchase ends, and an action with nothing done is dropped."""
+        """Makes room for something else: an open purchase ends, and an action with nothing done is dropped.
+        New goods in a tray are never dropped without a word."""
         if self.ahead() is not None:
             return self.flow_step("done")
+        if self.flow is not None and self.flow.staged:
+            return Verdict(False, "price your new containers first, or cancel with Esc")
         if self.flow is not None and self.flow._history:
             return Verdict(False, "finish or cancel the current action first")
         self.flow = None
@@ -319,7 +322,8 @@ class GameSession:
         return verdict
 
     def request_end_turn(self) -> Verdict:
-        settled = self.settle()
+        settled = self.settle() if self.flow is None or self.flow.staged or self.ahead() is not None else Verdict(
+            False, "finish or cancel the current action first")
         return self._play_human(EndTurn()) if settled and not self.pending_commit else settled
 
     def undo(self) -> Verdict:
