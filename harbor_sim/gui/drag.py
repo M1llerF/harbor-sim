@@ -1,10 +1,10 @@
 """The one pointer controller: every piece, every move, by drag or by click.
 
 Press picks up the piece under the pointer and lights up the zones it may go to: the current
-flow step's targets, or those of the flows the drag could start (`session.drag_targets`); the
-piece follows the pointer; release drops it on the zone under the pointer, or the nearest one it may
-go to if that is close, through `session.drop`. An accepted drop redraws the table from the flow's preview, so the piece snaps
-into its slot; a refused one slides back and the reason is shown.
+flow step's targets, or those of the flows the drag could start (`session.drag_targets`). The
+piece follows the pointer. Release drops it on the zone under the pointer, or the nearest one it
+may go to if that is close, through `session.drop`. An accepted drop redraws the table from the
+flow's preview, so the piece snaps into its slot. A refused one slides back and the reason is shown.
 
 A press and release without moving is a click, handed to the window (`host.click`, with the
 Shift/Ctrl state): a click on the card or a board place, or click-to-place: click a piece

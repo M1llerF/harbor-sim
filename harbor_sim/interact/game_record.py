@@ -15,7 +15,7 @@ GAMES_DIR = Path(__file__).resolve().parents[1] / "runs" / "ai" / "human_games" 
 
 
 class GameRecord:
-    """One JSON line per move in `path`; nothing is written when the game's config names no folder."""
+    """One JSON line per move in `path`. Nothing is written when the game's config names no folder."""
 
     def __init__(self, config):
         self.path: Optional[Path] = None

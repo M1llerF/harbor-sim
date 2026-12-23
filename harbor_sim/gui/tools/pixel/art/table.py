@@ -1,15 +1,15 @@
 """The full table at 640x360 for a seating, with table-level water depth and an overlap check.
 
-The strait layout (user, 2026-12-21): two rows of 148-row cells with a 36-row strait between them, every quay
-facing it -- top-row boards and the Bank have their quay at the bottom, bottom-row boards and the Island on
-top. The strait's upper row is the anchorage (13 places; ships at sea), its lower row the passage (the one
+The strait layout: two rows of 148-row cells with a 36-row strait between them, every quay
+facing it. Top-row boards and the Bank have their quay at the bottom, bottom-row boards and the Island on
+top. The strait's upper row is the anchorage (13 places, ships at sea), its lower row the passage (the one
 ship under way). The 28-row control strip is below.
-Water: one calm base with sparse crests; it darkens only with distance from land (deep channels between
+Water: one calm base with sparse crests. It darkens only with distance from land (deep channels between
 cells, lighter near every coast and quay), so the dark areas have a reason to be where they are."""
 import numpy as np
 from PIL import Image
 
-from . import board as b3
+from . import board as bd
 from . import container_island as ci
 from . import offshore_bank as ob
 from .ground import DEEP, RNG, fbm, water
@@ -36,8 +36,8 @@ def calm_water(seed=1):
 
 
 def coast_variety(cv, land, seed, keep_clear):
-    """Natural variation along a shore: rocky stretches and wet sand where low-frequency noise says so;
-    a rock goes only where every pixel under it is natural shore or water, never on built ground."""
+    """Natural variation along a shore: rocky stretches and wet sand where low-frequency noise says so.
+    A rock goes only where every pixel under it is natural shore or water, never on built ground."""
     h, w = land.shape
     ring = land & ~ci.erode(land, 3)
     n = fbm(w, h, 34, seed)
@@ -103,7 +103,7 @@ SEA_SHIP = (3, 3)                                         # where a ship at sea 
 class Table:
     """The table for one seating: its backdrop, drawn once (water, every cell's static steps, depth, the
     strip's ground), and the pieces any game state puts on it, lifted from the same steps and cached.
-    seats: {'P1': player colour or None (open sea), ...}; every piece is at table coordinates."""
+    seats: {'P1': player colour or None (open sea), ...}. Every piece is at table coordinates."""
 
     def __init__(self, seats, seed=1, a=None, backs=None, tag=None):
         self.seats = {k: seats.get(k) for k in QUAY}
@@ -119,7 +119,7 @@ class Table:
             return bank_steps(EMPTY_BANK, (), self.seated)
         if key == "island":
             return island_steps({}, (), self.seated)
-        return b3.steps(self.seats[key], EMPTY, (), QUAY[key])
+        return bd.steps(self.seats[key], EMPTY, (), QUAY[key])
 
     def _draw(self):
         table = calm_water(self.seed)
@@ -168,7 +168,7 @@ class Table:
         return [k for k in ("P1", "bank", "P3", "P2", "island", "P4") if k in ("bank", "island") or self.seats[k]]
 
     def lift(self, cell, steps):
-        """(identity, piece) for every live step of a cell, in drawing order; identity names what the
+        """(identity, piece) for every live step of a cell, in drawing order. Identity names what the
         piece's pixels depend on, so equal identities are the same piece."""
         back = self.backs[cell]
         x, y = CELLS[cell]
@@ -185,7 +185,7 @@ class Table:
         return out
 
     def board(self, seat, state, ships=()):
-        return self.lift(seat, b3.steps(self.seats[seat], state, ships, QUAY[seat]))
+        return self.lift(seat, bd.steps(self.seats[seat], state, ships, QUAY[seat]))
 
     def bank(self, bank_state, ships=()):
         return self.lift("bank", bank_steps(bank_state, ships, self.seated))
@@ -210,7 +210,7 @@ class Table:
         patch = self.a[y0:y0 + 22, x0:x0 + 49].copy()
         steps = [layers.Step("ship", lambda cv: draw_ship(cv, *SEA_SHIP, player),
                              live=("ship", player), group="ship")]
-        steps += b3.hold_steps(*SEA_SHIP, cargo, ("hold",), "ship")
+        steps += bd.hold_steps(*SEA_SHIP, cargo, ("hold",), "ship")
         back = layers.Backdrop(patch, [], [])
         out = []
         for i, s in enumerate(steps):
@@ -269,8 +269,8 @@ def _snapped_piece(p):
 
 
 def compose(seats, bank_state, island_cargo, island_ships, bank_ships, at_anchor=(), under_way=None, seed=1):
-    """seats: {'P1': (player, state, ships), ...}; empty seats are open sea. at_anchor: (place, player, cargo)
-    for ships at sea; under_way: (x, player, cargo) for the one ship moving along the passage, bow east."""
+    """seats: {'P1': (player, state, ships), ...}. Empty seats are open sea. at_anchor: (place, player, cargo)
+    for ships at sea, under_way: (x, player, cargo) for the one ship moving along the passage, bow east."""
     t = Table({k: v[0] for k, v in seats.items()}, seed)
     return Image.fromarray(t.picture(seats, bank_state, island_cargo, island_ships, bank_ships, at_anchor, under_way), "RGB")
 
@@ -297,7 +297,7 @@ def _built(a):
 FOUR = dict(
     seats={"P1": ("purple", dict(factories=("blue", "white"), warehouses=2, factory={3: ("blue",), 1: ("white", "white")},
                                  harbor={5: ("red",)}, cash=11, loans=0), (("orange", ()),)),
-           "P2": ("orange", b3.MIDGAME, (("black", ((0, "red"), (1, "white"))),)),
+           "P2": ("orange", bd.MIDGAME, (("black", ((0, "red"), (1, "white"))),)),
            "P3": ("pink", dict(factories=("green",), warehouses=2, factory={2: ("green", "green")},
                                harbor={6: ("yellow",)}, cash=23, loans=0), ()),
            "P4": ("black", dict(factories=("yellow", "red"), warehouses=1, factory={4: ("yellow",), 2: ("red",)},

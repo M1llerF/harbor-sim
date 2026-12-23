@@ -13,7 +13,7 @@ from .select import Item
 
 class Highlights:
     def show_places(self, zones) -> None:
-        """The places the running action can use now; a tray has a frame of its own."""
+        """The places the running action can use now. A tray has a frame of its own."""
         self.renderer.highlight(self._shapes(zone for zone in zones if zone.kind is not ZoneKind.IN_HAND), "flow", now=False)
 
     def _shapes(self, zones) -> list:
@@ -51,7 +51,7 @@ class Highlights:
 
     def show_keys(self, panel: bool = True) -> None:
         """Draws the keyboard's and the selection's marks: the highlighted container, the selected ones,
-        where they may go, or the highlighted option's places; then the
+        where they may go, or the highlighted option's places, then the
         controls' prompt, options and key hint."""
         renderer, selection, mode = self.renderer, self.selection, self.keys.mode()
         for tag in ("keys", "keys-chosen", "keys-cursor"):

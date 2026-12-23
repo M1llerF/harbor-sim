@@ -1,6 +1,6 @@
 """A small 5x7 pixel font for paint on the boards (prices, track costs, lot numerals, signs).
 
-Glyphs are rows of "#" and "."; `draw_text` stamps them at a whole-pixel scale, optionally with a
+Glyphs are rows of "#" and ".". `draw_text` stamps them at a whole-pixel scale, optionally with a
 1-pixel shadow, so painted text matches the pack's pixel grid."""
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ def text_size(text: str, scale: int = 1, narrow: bool = False) -> tuple[int, int
 
 def draw_text(image: Image.Image, text: str, at: tuple[float, float], color, anchor: str = "lt", scale: int = 1,
               shadow: Optional[tuple] = None, narrow: bool = False) -> tuple[int, int, int, int]:
-    """Stamps `text` at `at` (anchor "lt" top-left, "mm" centre); returns its box."""
+    """Stamps `text` at `at` (anchor "lt" top-left, "mm" centre). Returns its box."""
     w, h = text_size(text, scale, narrow)
     x, y = at
     if anchor[0] == "m":

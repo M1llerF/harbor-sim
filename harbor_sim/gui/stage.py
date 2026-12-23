@@ -9,13 +9,13 @@ import math
 from typing import Iterable, NamedTuple, Optional, Sequence, Union
 
 from .geometry import Point
-from .tools.pixel.art import board_layout as b3
+from .tools.pixel.art import board_layout as bl
 from .tools.pixel.art import landmarks as lm
 from .tools.pixel.art import table as at
 from .tools.pixel.art.cast import CAST
 from .tools.pixel.art.frames import FRAMES
 
-PICTURES = {**FRAMES, **CAST}                # name -> (frames, colours)
+PICTURES = {**FRAMES, **CAST}                # by name: (frames, colours)
 PICTURES["bottle_up"] = (tuple(rows[:5] for rows in CAST["bottle"][0][:1]), CAST["bottle"][1])       # out of the water
 PICTURES["parcel_shut"] = (tuple(tuple(row.replace("e", "l") for row in rows[:5]) for rows in CAST["parcel_walk"][0][:1]),
                            CAST["parcel_walk"][1])                             # still asleep
@@ -110,7 +110,7 @@ class Board:
     """Spots on one player's board, at table coordinates."""
 
     def __init__(self, cell: str, factories: int = 1, warehouses: int = 1):
-        self.cell, self.g = cell, b3.GEO[at.QUAY[cell]]
+        self.cell, self.g = cell, bl.GEO[at.QUAY[cell]]
         self.ox, self.oy = at.CELLS[cell]
         self.factories, self.warehouses = factories, warehouses
 

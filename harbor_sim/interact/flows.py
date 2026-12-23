@@ -245,7 +245,7 @@ def _bid_loans(run: FlowRun) -> list[int]:
 
 def _outcome_text(run: FlowRun, move: Move) -> str:
     """An outcome with its money: an accepted bid pays the deliverer twice over (the Bank matches
-    it); a buy-out costs the top bid, paid to the Bank."""
+    it), and a buy-out costs the top bid, paid to the Bank."""
     auction = run.view.state.delivery
     if isinstance(move, AcceptBid):
         bid = auction.bids[move.winner]

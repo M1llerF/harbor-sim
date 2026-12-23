@@ -14,7 +14,7 @@ from .animate import MAX_ANIMATION_MS, SHIP_ANIMATION_MS
 THINK_POLL_MS = 15
 MIN_DELAY = 300                        # below this bot delay the game is being skimmed: turns do not wait to be read
 # How long a move stays on show when rivals play on by themselves: a moment to find it on the board, more for
-# every letter to read, and as long as a speech bubble needs, up to a limit; times the menu's pace.
+# every letter to read, and as long as a speech bubble needs, up to a limit. All of it times the menu's pace.
 READ_MS, READ_LETTER_MS, READ_MAX_MS = 1500, 50, 9000
 
 
@@ -83,7 +83,7 @@ class Pacing:
 
     def _hold(self) -> None:
         """What a rival has just done stays on show until Next: every move, or the whole turn once it is over.
-        If rivals play on by themselves every move stays too, long enough to read (`_reading_ms`); only at a
+        If rivals play on by themselves every move stays too, long enough to read (`_reading_ms`). Only at a
         very short bot delay is the game being skimmed, and nothing waits."""
         session, last, now = self.session, self.session.recaps.last, self.session.recaps.current
         skimming = self.stepping.get() == "off" and self.delay.get() < MIN_DELAY
@@ -126,7 +126,7 @@ class Pacing:
         return int(self.pace.get() * min(READ_MAX_MS, max(READ_MS + READ_LETTER_MS * words, self.bubbles.time_left())))
 
     def next(self, whole_turn: bool = False) -> None:
-        """The Next key or button: on from what is on show; while a rival is playing, straight to the next stop.
+        """The Next key or button: on from what is on show, or, while a rival is playing, straight to the next stop.
         `whole_turn`: no stop before the turn is over."""
         session = self.session
         if session is None or not self.watching:

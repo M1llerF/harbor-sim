@@ -6,7 +6,7 @@ from .panels import Button, Panel, Row, Words
 
 
 def whos_who(app) -> Panel:
-    """Each rival's character and what they seem to be up to; it follows the game while it is open."""
+    """Each rival's character and what they seem to be up to. It follows the game while it is open."""
     def rows() -> list[Row]:
         found: list[Row] = []
         for name, manner, now, habits in readings(app.session):

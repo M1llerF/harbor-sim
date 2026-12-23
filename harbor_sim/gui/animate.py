@@ -104,7 +104,7 @@ def route_times(route: Sequence[Pose]) -> list[float]:
 
 
 def pose_at(route: Sequence[Pose], t: float, times: Sequence[float] = ()) -> Pose:
-    """The pose `t` (0..1) of the way along the route, by distance and turning; or, with `times`,
+    """The pose `t` (0..1) of the way along the route, by distance and turning, or, with `times`,
     reaching keyframe k at times[k]."""
     if times:
         if t <= times[0]:
@@ -138,7 +138,7 @@ class Tween:
     offset: Point = (0.0, 0.0)      # where a rider sits on the ship, in the ship's frame
     spin: int = 0                   # a rider's angle relative to the ship's heading
     times: tuple[float, ...] = ()   # when the route reaches each pose (else by distance)
-    window: tuple[float, float] = (0.0, 1.0)    # the part of the animation it moves in; it waits before and after
+    window: tuple[float, float] = (0.0, 1.0)    # the part of the animation it moves in, and it waits before and after
     shows: tuple[float, float] = (0.0, 1.0)     # the part it is seen in (a piece of the drawing stays from then on)
     waits: Optional[Sprite] = None              # how it looked before it set off, if not as it looks now
 
@@ -166,8 +166,8 @@ STAGGER = 0.3         # goods moved together set off one after another, over thi
 
 def plan(events: Sequence[Event], before: Sequence[Sprite], after: Sequence[Sprite],
          skip: Collection[tuple[ZoneId, ZoneId]] = (), payment: tuple[str, int, int] = PAYMENT, places=None) -> list[Tween]:
-    """Tweens for the events. Moves in `skip` (src, dst) were already made by hand on screen;
-    `payment` is the scene's picture of money in flight; `places` knows the pixel table's doors and sites."""
+    """Tweens for the events. Moves in `skip` (src, dst) were already made by hand on screen.
+    `payment` is the scene's picture of money in flight, and `places` knows the pixel table's doors and sites."""
     claimed: set[int] = set()
     sails = [e for e in events if isinstance(e, ShipMoved) and (e.src, e.dst) not in skip]
     business = any(isinstance(e, ContainersMoved) or isinstance(e, CashPaid) and e.amount > 0 for e in events)
@@ -311,7 +311,7 @@ def _fittings(owner: int, before: Sequence[Sprite], after: Sequence[Sprite], cla
 
 
 def _sail(owner: int, before: Sequence[Sprite], after: Sequence[Sprite], claimed: set[int]) -> list[Tween]:
-    """The ship's route from its old berth to its new one; the cargo rides along in its sections."""
+    """The ship's route from its old berth to its new one. The cargo rides along in its sections."""
     ship = ship_token(owner)
     old = next((s for s in before if s.token == ship), None)
     new = next((k for k, s in enumerate(after) if s.token == ship), None)
@@ -410,7 +410,7 @@ class _Motion:
 
 
 class Animator:
-    """Plays tweens on the canvas a renderer drew; a new drawing or a new play cancels the last."""
+    """Plays tweens on the canvas a renderer drew. A new drawing or a new play cancels the last."""
 
     def __init__(self, renderer):
         self.renderer = renderer

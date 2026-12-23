@@ -17,7 +17,7 @@ from ..zones import Piece, ZoneId, ZoneKind
 from .art_layout import ArtLayout
 from .outlines import CLEAR, FAINT, Points, rect_points
 from .sprites import Sprite
-from .tools.pixel.art import board_layout as b3
+from .tools.pixel.art import board_layout as bl
 from .tools.pixel.art import container_island as ci
 from .tools.pixel.art import offshore_bank as ob
 from .tools.pixel.art import table as at
@@ -41,7 +41,7 @@ class Shapes:
 
     # --- places --------------------------------------------------------------------------------------
     def places(self, zones: Iterable[ZoneId], state) -> list[Points]:
-        """The shapes of places; one that is not on the table has none."""
+        """The shapes of places. One that is not on the table has none."""
         zones = list(zones)
         if self.art:
             shapes = {zone: shape for zone in zones if (shape := self._place(zone, state)) is not None}
@@ -92,7 +92,7 @@ class Shapes:
         if kind in (K.FACTORY_TRACK, K.WAREHOUSE_TRACK):
             (_, y0), (_, y1) = (shape := self._place(zone, state))[0], shape[2]
             board = state.players[zone.owner].board
-            costs, built = (b3.F_COSTS, len(board.factories)) if kind is K.FACTORY_TRACK else (b3.W_COSTS, board.warehouses)
+            costs, built = (bl.F_COSTS, len(board.factories)) if kind is K.FACTORY_TRACK else (bl.W_COSTS, board.warehouses)
             if built < len(costs):
                 wide = 6 * len(f"${costs[built]}") - 1
                 left, top = (x0 + x1) // 2 - wide // 2 - 3, (y0 + y1 + 1) // 2 - 7
@@ -129,7 +129,7 @@ class Shapes:
 
     # --- pieces --------------------------------------------------------------------------------------
     def piece(self, sprite: Sprite, grow: int = 0) -> Points:
-        """A piece without its shadow; `grow` pixels farther out for the mark round it."""
+        """A piece without its shadow. `grow` pixels farther out for the mark round it."""
         if not self.art:
             return self.quad(sprite.quad, grow)
         x, y, w, h = round(sprite.x - sprite.w / 2), round(sprite.y - sprite.h / 2), sprite.w, sprite.h
@@ -163,8 +163,8 @@ class Shapes:
             draw.rectangle(box, fill=CLEAR)
         if self.art:
             for seat, cell in self.scene.cell_of.items():
-                geo, (left, top) = b3.GEO[at.QUAY[cell]], at.CELLS[cell]
-                for lots, wide, head in ((b3.F_LOTS, 30, geo.F_HEAD), (b3.H_LOTS, 24, geo.H_HEAD)):
+                geo, (left, top) = bl.GEO[at.QUAY[cell]], at.CELLS[cell]
+                for lots, wide, head in ((bl.F_LOTS, 30, geo.F_HEAD), (bl.H_LOTS, 24, geo.H_HEAD)):
                     for x in lots:
                         x0 = left + x + (wide - SIGN_W - 1) // 2 + 1
                         draw.rectangle((x0, top + head[0], x0 + SIGN_W - 1, top + head[1] - 1), fill=CLEAR)

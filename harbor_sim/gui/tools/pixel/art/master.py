@@ -30,7 +30,7 @@ _W = np.array([3, 4, 2], dtype=np.int32)   # perceptual-ish weights for R, G, B
 
 
 def snap(img: Image.Image) -> Image.Image:
-    """Every visible pixel moved to its nearest master colour (weighted RGB); alpha kept, halftones cut."""
+    """Every visible pixel moved to its nearest master colour (weighted RGB). Alpha kept, halftones cut."""
     a = np.array(img.convert("RGBA"))
     rgb = a[..., :3].reshape(-1, 1, 3).astype(np.int32)
     d = (((rgb - _P[None]) ** 2) * _W).sum(-1)

@@ -199,7 +199,7 @@ class TableTalk:
         self.speakers = frozenset(speakers)
         self.rng = random.Random(f"table talk {seed}")
         self.speeches: list[tuple[int, Speech]] = []
-        self.suspicion = suspicion          # (seat, about) -> (colour, how sure), for bots that keep a belief
+        self.suspicion = suspicion          # from (seat, about) to (colour, how sure), for bots that keep a belief
         self.offers: dict[int, dict[Color, list]] = {}   # what each seat has bid per container, by colour on offer
         self.accused: set[tuple] = set()
         self.moves = self.last_word = 0

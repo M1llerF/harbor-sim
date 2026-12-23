@@ -31,7 +31,7 @@ class Geo:
         ly0, ly1 = band(19, 145)
         self.LAND = (4, ly0, 209, ly1)
         self.APRON = band(19, 26)
-        self.EDGE, self.BACK = self.row(19), self.row(25)       # quay edge; the apron's landward edge
+        self.EDGE, self.BACK = self.row(19), self.row(25)       # quay edge, the apron's landward edge
         self.SHIP_Y = 131 if f else 1
         self.FENDER_Y = 129 if f else 17
         self.BOLLARD_Y = self.row(23)
@@ -46,7 +46,7 @@ class Geo:
         p = band(125, 144)
         self.PANEL = (6, p[0], 207, p[1])
         self.FACE = (129, 131) if f else (145, 148)       # the visible wall: harbour wall, or the board's south face
-        self.PIER = (4, 129, 23, 145) if f else None       # its top surface; its face is the 2 rows below
+        self.PIER = (4, 129, 23, 145) if f else None       # its top surface, its face is the 2 rows below
         self.AL, self.AR = (138, 120) if f else (19, 19)   # landmark anchors: left corner, right corner
 
     def water(self, y):

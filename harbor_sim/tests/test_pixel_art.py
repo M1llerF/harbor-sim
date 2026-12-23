@@ -59,7 +59,7 @@ def test_every_company_board_fits_its_cell_and_the_palette(company):
 @pytest.mark.parametrize("state,ships", [(board.START, ()), (board.MIDGAME, board.SHIPS), (FULL, FOUR_SHIPS)])
 def test_board_has_no_overlaps(company, quay, state, ships):
     """Scenery never touches game pieces, roads, berths, quay fittings or other scenery, and every
-    building, plot and yard stays inside its own cell -- for both orientations of the board."""
+    building, plot and yard stays inside its own cell, for both orientations of the board."""
     bg = np.zeros((board.H, board.W, 3), np.uint8)
     bg[:] = master.MASTER["deep"]
     cv = board.build(bg, company, state, ships, quay)
@@ -170,7 +170,7 @@ def _layered(bg, steps):
 @pytest.mark.parametrize("cell", [*[("board", c, q, s) for c in COMPANIES for q in ("top", "bottom") for s in (0, 1, 2)],
                                   ("bank", 0), ("bank", 1), ("island",)])
 def test_the_backdrop_and_its_pieces_redraw_the_cell_exactly(cell):
-    """The game draws a cell as its cached backdrop with the live pieces on top; that must be the very
+    """The game draws a cell as its cached backdrop with the live pieces on top. That must be the very
     picture drawn step by step, which is what the overlap checks see."""
     if cell[0] == "board":
         _, company, quay, k = cell

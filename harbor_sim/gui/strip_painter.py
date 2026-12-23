@@ -1,16 +1,16 @@
-"""Paints the control strip, 640 x 28 logical pixels (approved by the user 2026-12-21, sheets 06h-06j).
+"""Paints the control strip, 640 x 28 logical pixels.
 
 Pixel art like the table, words and all. Blocks, left to right:
 
-  turn      whose turn (their badge), TURN n, the three turn steps, the actions left; while a rival
+  turn      whose turn (their badge), TURN n, the three turn steps, the actions left. While a rival
             plays, their colour's name and the turn's number
-  toolbar   the seven actions; dimmed when not possible now (the reason shows on hover); while an
+  toolbar   the seven actions, dimmed when not possible now (the reason shows on hover). While an
             action runs, the flow bar takes the toolbar and context: its badge, the prompt, the
-            step's options, Done, Back, Cancel; while a rival plays, the turn's recap, step by step
+            step's options, Done, Back, Cancel. While a rival plays, the turn's recap, step by step
   context   LOAN / REPAY / LOAD, when possible
   supply    containers and factories left per colour, warehouses and loan cards left
   score     your scoring card
-  end       UNDO and END TURN; while a rival plays, NEXT (Space)
+  end       UNDO and END TURN, or NEXT (Space) while a rival plays
   menu      LOG and the menu
 
 `StripPainter` paints what it is told and records its hotspots (data: what each button starts).
@@ -48,7 +48,7 @@ FLOW_TITLE = {A.BUILD: ("BUILD", "build"), A.PRODUCE: ("MAKE", "make"), A.FACTOR
               A.CALL_BANK: ("BANK", "bank"), A.LOAD: ("LOAD", "sail"), A.BID: ("BID", "price"),
               A.OUTCOME: ("BID", "price"), A.RESHELVE: ("PRICE", "price"), A.PLACE_IN_BANK: ("BANK", "bank"),
               A.SEIZE: ("BANK", "bank"), A.TAKE_LOAN: ("LOAN", "price"), A.REPAY_LOAN: ("LOAN", "price")}
-ICONS = {   # 12 x 11; k main stroke, y accent, w light, r rim, c a container's colour
+ICONS = {   # 12 x 11: k main stroke, y accent, w light, r rim, c a container's colour
     "build": ["............", "..kkkkkkkk..", "..k......k..", "..k..kk..k..", ".....kk.....", "...kkkkkk...",
               "...kkkkkk...", ".....kk.....", "k....kk....k", "kk...kk...kk", "kkkkkkkkkkkk"],
     "make": ["k...........", "kk..k.......", "kkk.kk......", "kkkkkkk.....", "kkkkkkk.....", "........yy..",
@@ -135,7 +135,7 @@ class StripPainter(Sheet):
         lettering.stamp(self.a, f"turn {number}", x0 + 17, 15, M["white"])
 
     def recap(self, steps, players, note: str = "", fresh: int = 0):
-        """The turn told step by step, numbered as on the board; `note` when there is nothing to tell yet.
+        """The turn told step by step, numbered as on the board, or `note` when there is nothing to tell yet.
         The first `fresh` steps were seen before and stand back. Where a long turn has no room, a button
         counts the earlier steps and opens the log at that turn."""
         x0, x1 = FLOW_X
@@ -182,7 +182,7 @@ class StripPainter(Sheet):
             self.cv.paint(rect(self.cv, x0 + 38 + k, 5 + k, x0 + 40 + k, 12 - k), ink)
         lettering.stamp(self.a, "Space", x0 + 5, 14, M[ink])
         self.spot(x0, 2, x1, 26, "Next", command="next",
-                  tip="On to the next move (Space); Shift+Space: to the end of this turn" if ready else "Skip ahead (Space)")
+                  tip="On to the next move (Space). Shift+Space: to the end of this turn" if ready else "Skip ahead (Space)")
 
     def toolbar(self, states: dict, reasons: dict, going_on: Optional[CardAction] = None):
         """The actions. `going_on`: the purchase under way, lit, with everything else ready to follow it."""
@@ -205,7 +205,7 @@ class StripPainter(Sheet):
             self.spot(x0, 3 + i * 12, x1, 14 + i * 12, action.value, action=action, value=extra, tip=action.value)
 
     def supply(self, containers: dict, factories: dict, warehouses: int, loans: int):
-        """Containers and factories left per colour; the pieces are their own sprites, so they drag."""
+        """Containers and factories left per colour. The pieces are their own sprites, so they drag."""
         x0, _ = BLOCKS["supply"]
         for i, c in enumerate(C.COLORS):
             cx = x0 + 2 + i * 26

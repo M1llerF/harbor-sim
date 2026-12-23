@@ -21,7 +21,7 @@ DEMO_DELAY_MS = 15
 
 def parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m harbor_sim.gui", description="Play Harbor Sim against bots.")
-    parser.add_argument("--demo", action="store_true", help="all seats are bots; play to the end automatically")
+    parser.add_argument("--demo", action="store_true", help="all seats are bots, and the game plays to its end")
     parser.add_argument("--auto-close", action="store_true", help="close the window when the game ends")
     parser.add_argument("--players", type=int, default=4, choices=(3, 4, 5), help="players in a --demo game")
     parser.add_argument("--seed", type=int, default=None, help="seed for a --demo game")
@@ -29,7 +29,7 @@ def parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     parser.add_argument("--delay", type=int, default=None, help="bot delay in ms (default 450, or 15 with --demo)")
     parser.add_argument("--postscript", help="save the table as PostScript at the end of the game")
     parser.add_argument("--skin", choices=tuple(SKINS), default=DEFAULT_SKIN,
-                        help=f"the table's look (default {DEFAULT_SKIN}; photo if its images are not built)")
+                        help=f"the table's look (default {DEFAULT_SKIN}, photo if its images are not built)")
     parser.add_argument("--scene", choices=tuple(SCENES), help="show one of the harbor's small scenes again and again")
     parser.add_argument("--time", choices=[choice for choice, _ in CHOICES], default="cycle", help="the time of day")
     return parser.parse_args(argv)

@@ -1,11 +1,12 @@
-"""Rebuilds a skin's prepared images (build time only; needs Pillow).
+"""Rebuilds a skin's prepared images (build time only, needs Pillow).
 
     python -m harbor_sim.gui.tools.prepare_assets [--zip "Container Game Photos.zip"] [--aid instruction_graphic.png]
 
-For the photo skin (the pixel table is drawn in memory and needs nothing prepared). The zip holds one zip per kind of piece. Each photo is trimmed to its visible pixels and
-written at every size and angle the scene draws it (photo_assets.asset_requests()), once per display
-scale in SCALES, because tkinter's PhotoImage can neither scale by fractions nor rotate at
-runtime. Boards and the pieces on them are turned by quarter turns; ships and their cargo by
+For the photo skin (the pixel table is drawn in memory and needs nothing prepared).
+The zip holds one zip per kind of piece. Each photo is trimmed to its visible pixels and
+written at every size and angle the scene draws it (photo_assets.asset_requests()), once per
+display scale in SCALES, because tkinter's PhotoImage can neither scale by fractions nor rotate
+at runtime. Boards and the pieces on them are turned by quarter turns, ships and their cargo by
 the 24 headings. The player-aid card comes from instruction_graphic.png, plus a darkened,
 greyed copy that the window cuts into the panels of unavailable actions (Tk has no alpha
 blending). Output:
@@ -35,7 +36,7 @@ DEFAULT_AID = HOME / "instruction_graphic.png"
 
 
 def sources() -> dict[str, str]:
-    """Asset name -> photo file name in the zip."""
+    """The photo's file name in the zip, by asset name."""
     names = {
         "offshore-island": "offshore_island_photo.png",
         "container-island": "container_island_photo.png",

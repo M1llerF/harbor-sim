@@ -66,7 +66,7 @@ def test_talk_never_reads_a_scoring_card():
 
 
 def test_characters_bluff_as_often_as_their_nature():
-    """Everybody both lies and tells the truth, the honest ones more truthfully; and nobody always names a bid."""
+    """Everybody both lies and tells the truth, the honest ones more truthfully, and nobody always names a bid."""
     state = setup_game(5, seed=1)
     state.delivery = SimpleNamespace(deliverer=0, runoff=False)
     state.players[0].ship.cargo[C.Color.RED] = 2

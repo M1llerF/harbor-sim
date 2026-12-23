@@ -1,8 +1,8 @@
 """The photo table for one game: a state laid out as sprites, and the inverse, a point's zones.
 
 One transform per surface (`Mount`) turns the regions of photo_layout.py into table units for
-sprites, snaps, hit-tests and outlines; rotated rectangles become `Quad`s. `layout(state)` turns
-a state (a PlayerView's state, or a flow's preview) into Sprites; `zones_at(x, y, state)` is the
+sprites, snaps, hit-tests and outlines, and rotated rectangles become `Quad`s. `layout(state)` turns
+a state (a PlayerView's state, or a flow's preview) into Sprites. `zones_at(x, y, state)` is the
 inverse, for drops."""
 
 from __future__ import annotations
@@ -78,8 +78,8 @@ class TableScene:
         return self.ocean if zone.key is Location.OCEAN else region.berths
 
     def berth_index(self, zone: ZoneId, seat: int, docked: Sequence[int]) -> int:
-        """Which berth a ship takes: in the ocean its own seat's spot; at a harbor the notch
-        that matches where the visitor sits (spread over the four); at an island the next free
+        """Which berth a ship takes: in the ocean its own seat's spot, at a harbor the notch
+        that matches where the visitor sits (spread over the four), at an island the next free
         slot of the bay, in seat order."""
         if zone.key is Location.OCEAN:
             return self.positions[seat]
@@ -101,7 +101,7 @@ class TableScene:
 
     def _opponent_hand(self, zone: ZoneId) -> Optional[Region]:
         """An opponent's "In hand" tray (containers to reshelve or place in the Bank) has its own
-        place by their board, from the seating; the focus seat's lies left of its board."""
+        place by their board, from the seating. The focus seat's lies left of its board."""
         if zone.kind is not K.IN_HAND or zone.key is not None or zone.owner in (None, self.focus):
             return None
         rect = self.seating.hands[self.positions[zone.owner]]
@@ -131,7 +131,7 @@ class TableScene:
         return self._frame(state).ships
 
     def zone_rects(self, state: GameState, extra: Iterable[ZoneId] = ()) -> list[tuple[ZoneId, Quad, int]]:
-        """(zone, outline on the table, layer) for every zone with a place on the table; `extra`
+        """(zone, outline on the table, layer) for every zone with a place on the table. `extra`
         adds zones that are not in the state (a flow's trays)."""
         frame = self._frame(state)
         found = []
@@ -171,7 +171,7 @@ class TableScene:
 
     def layout(self, state: GameState, draft=None, sealed_bidders: Iterable[int] = ()) -> list[Sprite]:
         """Everything to draw for this state. `draft` (a running flow) adds the pieces in its trays
-        (new, bought or returned containers, a container Bank bid not yet played); `sealed_bidders`
+        (new, bought or returned containers, a container Bank bid not yet played). `sealed_bidders`
         get a bid marker."""
         frame = self._frame(state)
         staged = draft.staged if draft is not None else {}
@@ -238,7 +238,7 @@ class TableScene:
         for (zone, token), (x, y) in zip(items, region.slots.place(len(items), size, inner)):
             w, h = size_in(token.piece, scale, region, inner)
             if region.rotate:
-                w, h = h, w  # the sprite's own (unturned) size; `angle` carries the quarter turn
+                w, h = h, w  # the sprite's own (unturned) size (`angle` carries the quarter turn)
             sprites.append(Sprite(*mount.point(x, y), w, h, layer, asset_name(token, state), angle, token, zone,
                                   carrier=ship_token(zone.owner) if on_ship else None))
         return sprites
@@ -373,11 +373,11 @@ def _auction_marker(state: GameState, auction, rect: Rect, caption_at: Point) ->
         offer = f"${auction.cash_bid}"
     else:
         offer = f"{auction.bid_size} container{'s' if auction.bid_size != 1 else ''}"
-    # On a container lot the token sits in the lot's corner; a cash lot's circle carries its
+    # On a container lot the token sits in the lot's corner. A cash lot's circle carries its
     # amount, so the token sits just beside it.
     x, y = (rect.x1 - w / 2, rect.y0 + h / 2) if auction.kind is LotKind.CONTAINER else (rect.x1 + w / 3, rect.center[1])
     label = (rect.center[0], rect.y1 + FONT * 0.7) if auction.kind is LotKind.CONTAINER else caption_at
-    # A cash bid is money in the bidder's BANK_BID zone; a container bid is drawn in the bid trays.
+    # A cash bid is money in the bidder's BANK_BID zone. A container bid is drawn in the bid trays.
     zone = bank_bid(auction.bidder) if auction.kind is LotKind.CONTAINER else None
     return [Sprite(x, y, w, h, Layer.OVERLAY, "auction-token", zone=zone),
             Sprite(*label, round(rect.w * 1.4), FONT, Layer.LABEL,

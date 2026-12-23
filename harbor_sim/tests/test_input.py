@@ -1,6 +1,6 @@
 """The three ways to act (the player-aid card, board clicks, drags) and the turn's confirmations.
 
-The card's hotspot table is checked headless; the rest drives the real window with synthetic
+The card's hotspot table is checked headless. The rest drives the real window with synthetic
 pointer events (see test_gui.Pointer), on a real Tk root."""
 
 import random
@@ -228,7 +228,7 @@ def test_the_same_turn_three_ways(window):
         assert app.confirm_panel is None and app.session.turn is None
         results[way] = app.session.committed.clone()
 
-    # (a) The strip: BUILD gives a menu of what can be built; MAKE starts Produce, Done sets the default prices.
+    # (a) The strip: BUILD gives a menu of what can be built. MAKE starts Produce, Done sets the default prices.
     way = "strip"
     seat_session(app, start.clone(), human=0)
     pointer.click(button(CardAction.BUILD))
@@ -271,7 +271,7 @@ def test_the_same_turn_three_ways(window):
     confirm()
 
     # (c) Drags: the factory from the supply onto the track, then the new containers from the supply onto
-    # their lots; the first of them starts Produce.
+    # their lots. The first of them starts Produce.
     way = "drag"
     seat_session(app, start.clone(), human=0)
     verdict, _ = pointer.drag(pointer.sprite(SUPPLY, factory(color)), pointer.region(track(Piece.FACTORY, 0)))
@@ -337,7 +337,7 @@ def test_back_reopens_the_last_action_at_its_last_step(window):
     me = 0
     entry = next(e for e in app.session.catalog().entries() if e.flow == "Produce")
     assert app.start_entry(entry) and app.flow_op("done")
-    # The second action: sail to the Bank. The turn ends; the dialog offers Back for a flow with steps.
+    # The second action: sail to the Bank. The turn ends. The dialog offers Back for a flow with steps.
     verdict, _ = pointer.drag(pointer.sprite(dock(Location.OCEAN), ship_token(me)), pointer.region(dock(Location.BANK)))
     assert verdict, app.message_text
     if app.session.flow is not None:

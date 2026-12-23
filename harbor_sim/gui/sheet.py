@@ -26,8 +26,8 @@ BUTTON_H = 13
 
 @dataclass(frozen=True)
 class Hot:
-    """A place that answers a click. `action` starts a card action (through the catalog); `command` is a
-    window command by name, or a function to call; `value` goes with it."""
+    """A place that answers a click. `action` starts a card action (through the catalog). `command` is a
+    window command by name, or a function to call, and `value` goes with it."""
     name: str
     rect: Rect
     action: Optional[CardAction] = None
@@ -50,7 +50,7 @@ class Sheet:
         self.a[max(0, y0):max(0, y1), max(0, x0):max(0, x1)] = M[colour]
 
     def words(self, label: str, x: int, y: int, colour: str = "white") -> int:
-        """Writes a line with its top left at (x, y); returns where it ends."""
+        """Writes a line with its top left at (x, y) and returns where it ends."""
         return lettering.stamp(self.a, label, x, y, M[colour])
 
     def caps(self, label: str, cx: int, y: int, colour: str) -> None:
@@ -63,7 +63,7 @@ class Sheet:
         self.hot.append(Hot(name, Rect(x0, y0, x1, y1), **kw))
 
     def plate(self, x0: int, y0: int, x1: int, y1: int, state: str = "on") -> str:
-        """A button's body: "on", "off", "hot" (chosen) or "go" (the one to press); returns its ink."""
+        """A button's body: "on", "off", "hot" (chosen) or "go" (the one to press). Returns its ink."""
         top, face = {"go": ("yellow", "yellow_dk"), "off": ("asphalt_dk", "ink")}.get(state, ("asphalt", "ink"))
         self.raised(x0, y0, x1, y1, top, face)
         if state in ("on", "hot"):
@@ -75,7 +75,7 @@ class Sheet:
         return lettering.width(label) + 9 + (lettering.width(key) + 5 if key else 0)
 
     def button(self, x: int, y: int, label: str, state: str = "on", key: str = "", focused: bool = False, **kw) -> int:
-        """A button in words, with the key that presses it; returns where it ends."""
+        """A button in words, with the key that presses it. Returns where it ends."""
         x1 = x + self.button_width(label, key)
         ink = self.plate(x, y, x1, y + BUTTON_H, state)
         if focused:
@@ -102,7 +102,7 @@ class Sheet:
 
     def part(self, part: Part, x: int, y: int, colour_of: Callable[[int], str], ink: str = "white",
              coin: str = "yellow") -> int:
-        """Draws one part on a line whose words start at y; returns where it ends."""
+        """Draws one part on a line whose words start at y, and returns where it ends."""
         if isinstance(part, Goods):
             count = len(part.colours)
             for i, colour in enumerate(part.colours if count <= GOODS_SHOWN else part.colours[:1]):

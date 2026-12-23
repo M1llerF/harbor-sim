@@ -1,13 +1,13 @@
 """What the player can do now: the single source behind the card, board clicks and drags.
 
 `ActionCatalog(view, decision, turn)` is built from `legal_moves` and the flows table:
-- `by_action()`: every card action, available or with the reason it is not;
-- `entries()`: the flows that can start now, plus the free moves (loans, End turn);
+- `by_action()`: every card action, available or with the reason it is not,
+- `entries()`: the flows that can start now, plus the free moves (loans, End turn),
 - `at_zone(zone)`: the entries that involve a board place, with the choice it implies filled
-  in (the factory track gives one entry per colour you can build);
-- `for_drag(piece, src)`: the entries a drag of that piece could start or advance;
+  in (the factory track gives one entry per colour you can build),
+- `for_drag(piece, src)`: the entries a drag of that piece could start or advance,
 - `choices(entry)`: an entry split by its flow's first choice (the card's "Build A: a factory"
-  lists one entry per colour);
+  lists one entry per colour),
 - `flow_zones()`: the board places the running flow's current step involves, to highlight.
 An entry starts a FlowRun (`run(entry)`), or is a free move played at once."""
 
@@ -47,7 +47,7 @@ class Availability(NamedTuple):
 class Entry:
     action: CardAction
     label: str
-    flow: Optional[str] = None                  # the flow to start; None for a free move
+    flow: Optional[str] = None                  # the flow to start, None for a free move
     prefill: tuple[tuple[str, Any], ...] = ()   # choices already made (a board place, a dropped piece)
     move: Optional[Move] = None                 # a free move, played at once
     current: bool = False                       # the flow already running

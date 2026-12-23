@@ -3,14 +3,14 @@
 `AID_HOTSPOTS` is data: rectangles in the card image's own 0..1 coordinates (read off
 instruction_graphic.png, 1774 x 887 pixels), each naming the `CardAction` it starts. A hotspot
 may narrow its action to some options of the flow's first choice (`pick`): the Build panel's
-line A is a factory and line B a warehouse; the Container Island and Opponent's Harbor anchor
+line A is a factory and line B a warehouse. The Container Island and Opponent's Harbor anchor
 boxes are Sails to those places.
 
 `AidCard` draws what the card shows about now, on top of the card image:
 - the panels of unavailable actions dimmed (a darkened copy of the card, prepared by
-  prepare_assets.py, cut to the panel: Tk has no alpha), with the reason on hover;
-- the TURN STEPS banner's current stage outlined;
-- the actions used this turn ("1 of 2") beside the card, and the human's scoring card left of it;
+  prepare_assets.py, cut to the panel: Tk has no alpha), with the reason on hover,
+- the TURN STEPS banner's current stage outlined,
+- the actions used this turn ("1 of 2") beside the card, and the human's scoring card left of it,
 - an End turn button in the card's empty strip.
 What a click does comes from the ActionCatalog (`hotspot_entries`), the same as board clicks
 and drags."""
@@ -96,7 +96,7 @@ def hotspot_entries(catalog: ActionCatalog, hotspot: Hotspot) -> list[Entry]:
 
 
 def availability(catalog: ActionCatalog, by_action: dict[CardAction, Availability], hotspot: Hotspot) -> Availability:
-    """The hotspot's action availability; a narrowed hotspot is also unavailable when nothing fits it."""
+    """The hotspot's action availability. A narrowed hotspot is also unavailable when nothing fits it."""
     found = by_action[hotspot.action]
     if found.available and hotspot.pick is not None and not hotspot_entries(catalog, hotspot):
         return Availability(False, hotspot.none)
@@ -115,7 +115,7 @@ class AidCard:
     def __init__(self, renderer: Renderer, rect: Rect):
         self.renderer = renderer
         self.rect = rect
-        self.state: dict[str, Availability] = {}   # hotspot name -> availability, as last drawn
+        self.state: dict[str, Availability] = {}   # by hotspot name, as last drawn
         self._crops: dict[tuple, tk.PhotoImage] = {}
 
     def hotspot_rect(self, hotspot: Hotspot) -> Rect:

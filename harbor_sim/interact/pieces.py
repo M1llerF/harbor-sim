@@ -75,7 +75,7 @@ class PieceKind:
     sprite: str
     by_color: bool       # one sprite per colour
     fungible: bool       # any piece of the kind (and colour) will do
-    draggable: bool      # players move it by hand; the rest move by controls or by the engine
+    draggable: bool      # players move it by hand, the rest move by controls or by the engine
     count: Callable[[GameState, ZoneId, Token], int] = _not_counted
 
 

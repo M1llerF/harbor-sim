@@ -120,7 +120,7 @@ def test_movable_pieces_name_their_zone(scenes, states):
 
 def test_a_sideways_sail_keeps_its_heading_and_a_ship_in_its_way_makes_room():
     """Out of a berth at the bottom, along the passage, up into a berth at the top: an anchored
-    ship under that berth slides aside while the hull passes and back after; they never overlap."""
+    ship under that berth slides aside while the hull passes and back after. They never overlap."""
     from harbor_sim.events import ShipMoved
     from harbor_sim.gui.animate import plan
     from harbor_sim.gui.sprites import Sprite

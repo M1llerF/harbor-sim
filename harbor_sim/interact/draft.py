@@ -1,7 +1,7 @@
 """The step validator: the preview of one flow, and the one check every gesture goes through.
 
 `Draft(view)` belongs to the player whose PlayerView it is. `preview` is a clone of the view's
-state; `trays` hold the containers the flow keeps beside a board (new, bought, returned or
+state, and `trays` hold the containers the flow keeps beside a board (new, bought, returned or
 bid containers). A gesture is judged against the patterns the current flow step allows
 (`check`): it is my decision, the piece can be moved by hand and is mine if it has an owner,
 the destination accepts it and exists, the source holds it, a pattern fits (kinds, keys,

@@ -1,6 +1,6 @@
 """Plain-English text for moves, decisions and game events. Pure functions, no display.
 
-A move is phrased from the move and the state before it (`describe_move`); what the move set
+A move is phrased from the move and the state before it (`describe_move`). What the move set
 off (a new turn, interest, seizures, revealed bids, won auctions, the end) is phrased from
 its events (`event_lines`). Both read only public information, and the caller passes only
 events the reader may see, so sealed delivery bids of other players stay without amounts
@@ -97,10 +97,10 @@ def _verb_phrase(move: Move, state: GameState, actor: int, names: Sequence[str],
         case Produce(layout):
             produced = layout.counter() - board.factory_district.contents()
             payee = names[state.right_of(actor)]
-            return (f"produces {count_text(produced)} (pays $1 wage to {payee}); "
+            return (f"produces {count_text(produced)} (pays $1 wage to {payee}), "
                     f"factory stock now {lots_text(layout)}")
         case FactoryPurchase(seller, bought, harbor):
-            return (f"buys {lots_text(bought)} from {names[seller]}'s factory for {cost_text(bought)}; "
+            return (f"buys {lots_text(bought)} from {names[seller]}'s factory for {cost_text(bought)}, "
                     f"harbor stock now {lots_text(harbor)}")
         case HarborPurchase(bought):
             owner = player.ship.harbor_owner
@@ -138,7 +138,7 @@ def _verb_phrase(move: Move, state: GameState, actor: int, names: Sequence[str],
             borrowed = f", taking {loans} loan{'s' if loans > 1 else ''}" if loans else ""
             return f"buys out the cargo for ${price} paid to the Bank{borrowed} and keeps it on their own island"
         case Reshelve(factory, harbor):
-            return f"reshelves returned containers: factory {lots_text(factory)}; harbor {lots_text(harbor)}"
+            return f"reshelves returned containers: factory {lots_text(factory)}, harbor {lots_text(harbor)}"
         case PlaceInBank(order):
             return f"places {_placement_text(state, order)} in the Bank's container lots"
         case Seize(taken):
@@ -240,7 +240,7 @@ def event_lines(events: Sequence[Event], names: Sequence[str], after: GameState)
     The move's own pieces are phrased by describe_move and not repeated here.
     `after` is the state after the move (for whether a runoff follows a reveal)."""
     lines: list[str] = []
-    interest: dict[int, tuple[int, int]] = {}  # payer -> (line index, dollars so far)
+    interest: dict[int, tuple[int, int]] = {}  # by payer: (line index, dollars so far)
     turn_began = False
     for event in events:
         match event:

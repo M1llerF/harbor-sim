@@ -44,7 +44,7 @@ def around(cx: float, cy: float, half_w: float, half_h: float) -> Rect:
 
 
 def turn(rotation: float) -> tuple[float, float]:
-    """(cos, sin) of a clockwise screen rotation in degrees; exact for quarter turns."""
+    """(cos, sin) of a clockwise screen rotation in degrees, exact for quarter turns."""
     quarter = {0: (1.0, 0.0), 90: (0.0, 1.0), 180: (-1.0, 0.0), 270: (0.0, -1.0)}
     if rotation % 90 == 0:
         return quarter[int(rotation) % 360]
@@ -142,11 +142,11 @@ class Mount:
         return self.placement.rotation
 
     def point(self, x: float, y: float) -> Point:
-        """Surface units -> table units."""
+        """From surface units to table units."""
         return transform(self.placement, self.size, (x / self.w, y / self.h))
 
     def local(self, x: float, y: float) -> Point:
-        """Table units -> surface units (the inverse of `point`)."""
+        """From table units to surface units (the inverse of `point`)."""
         u, v = inverse(self.placement, self.size, (x, y))
         return u * self.w, v * self.h
 

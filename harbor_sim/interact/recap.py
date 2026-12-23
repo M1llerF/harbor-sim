@@ -1,6 +1,6 @@
 """Each turn told in a few short steps, for whoever is watching: who did what, with what, for how much.
 
-`Recaps.add` hears every committed move and writes the running turn's `Recap`; `last` is the turn that has
+`Recaps.add` hears every committed move and writes the running turn's `Recap`, and `last` is the turn that has
 just ended. A step is data, not text: its `parts` are words, containers, money and players, which the strip
 draws as small pictures, and its `trails` are the zones pieces moved between, which the board draws.
 It holds public facts only: a sealed bid adds nothing until the bids are revealed."""
@@ -44,7 +44,7 @@ class Step:
     sailed: bool
     before: GameState = field(repr=False)          # where the pieces stood, for drawing the trails
     after: GameState = field(repr=False)
-    money: dict[int, int] = field(default_factory=dict)      # seat -> change with this step (a delivery's when it closes)
+    money: dict[int, int] = field(default_factory=dict)      # each seat's change with this step (a delivery's when it closes)
 
     def text(self, names: Sequence[str]) -> str:
         def word(part: Part) -> str:
@@ -63,7 +63,7 @@ class Recap:
     seat: int
     cash: tuple[int, ...]                          # everyone's money as the turn began
     steps: list[Step] = field(default_factory=list)
-    money: dict[int, int] = field(default_factory=dict)      # seat -> change over the turn, once it has ended
+    money: dict[int, int] = field(default_factory=dict)      # each seat's change over the turn, once it has ended
 
 
 class Recaps:
@@ -78,7 +78,7 @@ class Recaps:
         return Recap(state.turn, state.current, tuple(p.cash for p in state.players))
 
     def add(self, before: GameState, actor: int, move: Move, events: Iterable[Event], after: GameState) -> bool:
-        """Hears a move that is final; True if it ended the turn."""
+        """Hears a move that is final. True if it ended the turn."""
         events = [event for event in events if event.visible_to is None]
         split = next((k for k, event in enumerate(events) if isinstance(event, TurnStarted)), len(events))
         during, opening = events[:split], events[split:]
@@ -142,7 +142,7 @@ class Recaps:
         self.current.steps[-1] = replace(step, trails=((SUPPLY, zone),))
 
     def _bids(self, revealed: BidsRevealed, before: GameState, after: GameState) -> None:
-        """The opened bids, highest first; a runoff's are added to the first ones ("$6+1")."""
+        """The opened bids, highest first. A runoff's are added to the first ones ("$6+1")."""
         first = {}
         if revealed.runoff:
             opened = next((k for k in range(len(self.current.steps) - 1, -1, -1) if self.current.steps[k].parts[0] == "bids:"), None)
@@ -187,7 +187,7 @@ def _goods(lots) -> Goods:
 
 
 def _parts(state: GameState, actor: int, move: Move) -> tuple[Part, ...]:
-    """The move in words and pictures; () for one that needs no telling (`state` is the one before it)."""
+    """The move in words and pictures, or () for one that needs no telling (`state` is the one before it)."""
     player = state.players[actor]
     board = player.board
     match move:

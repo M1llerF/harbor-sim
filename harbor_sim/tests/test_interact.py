@@ -61,7 +61,7 @@ def drag_of(run: FlowRun, step: Choose, value):
 
 
 def wanted(run: FlowRun, target: GameState, zone) -> Counter | None:
-    """How many containers the zone should hold once the move is made; None for a tray (a pass-through)."""
+    """How many containers the zone should hold once the move is made, or None for a tray (a pass-through)."""
     if run.draft.is_tray(zone):
         return None
     try:
@@ -116,7 +116,7 @@ def drive(get_run, act, move: Move, target: GameState, stats: Counter) -> None:
 
 
 def round_trip(state: GameState, move: Move, stats: Counter) -> None:
-    """Makes the move through the catalog and its flow from the mover's view; it must play exactly like the original."""
+    """Makes the move through the catalog and its flow from the mover's view. It must play exactly like the original."""
     view = observe(state, state.pending.actor)
     catalog = ActionCatalog(view)
     entry = entry_for(catalog, move)
@@ -458,7 +458,7 @@ def test_bots_never_act_on_an_open_turn():
 
 
 def test_commit_points():
-    # End turn; undo takes it back.
+    # End turn. Undo takes it back.
     session = session_seat(3, seed=1)
     me = session.human
     assert session.request_end_turn() and session.pending_commit == "you end your turn"
@@ -519,7 +519,7 @@ def test_flow_previews_never_show_hidden_information():
     for bid in (Bid(3), Bid(25, loans=1)):
         s = delivering_game()
         s.journal = []
-        apply(s, bid)  # player 1 seals a bid; player 2 bids next
+        apply(s, bid)  # player 1 seals a bid, player 2 bids next
         view = observe(s, 2)
         catalog = ActionCatalog(view)
         run = catalog.run(catalog.entries()[0])
@@ -533,8 +533,8 @@ def test_flow_previews_never_show_hidden_information():
 
 
 def test_a_human_plays_whole_games_through_flows():
-    """Every human move is made with session.start_flow / flow_step and confirmed at commit points;
-    bots' sealed bids stay out of the log until revealed, and the human only ever sees their view."""
+    """Every human move is made with session.start_flow / flow_step and confirmed at commit points.
+    Bots' sealed bids stay out of the log until revealed, and the human only ever sees their view."""
     stats = Counter()
     for players, seed in ((4, 7), (3, 2), (5, 5)):
         session = human_session(players, seed=seed)

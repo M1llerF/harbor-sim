@@ -32,7 +32,7 @@ LEANS = {"make": ("Making goods", "produced lately"), "build": ("Expanding", "ha
 
 
 def read_rival(state: GameState, entries: Sequence, seat: int) -> Reading:
-    """`entries` is the public log's; `state` any view of the position."""
+    """`entries` is the public log's, `state` any view of the position."""
     player = state.players[seat]
     turns: dict[int, list] = {}
     bids, won, paid, sold = [], 0, 0, 0
@@ -63,8 +63,8 @@ def read_rival(state: GameState, entries: Sequence, seat: int) -> Reading:
         now, why = "Saving up", f"sitting on ${player.cash}"
     else:
         now, why = "Waiting", f"only ${player.cash} in hand"
-    habits = f"Average bid ${sum(bids) / len(bids):.0f}, highest ${max(bids)}; " if bids else "No delivery bids yet; "
-    habits += f"won {won} deliver{'y' if won == 1 else 'ies'}, sold {sold}"
+    habits = f"Average bid ${sum(bids) / len(bids):.0f}, highest ${max(bids)}. " if bids else "No delivery bids yet. "
+    habits += f"Won {won} deliver{'y' if won == 1 else 'ies'}, sold {sold}"
     if player.loans:
-        habits += f"; {player.loans} loan{'s' if player.loans > 1 else ''}"
+        habits += f", {player.loans} loan{'s' if player.loans > 1 else ''}"
     return Reading(now, why, habits + ".")

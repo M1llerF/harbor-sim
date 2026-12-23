@@ -124,7 +124,7 @@ def sheet(rows: list[tuple[str, list[Image.Image]]], columns: int, zoom: int = 1
 
 
 def busy(pictures: list[Image.Image], margin: int = 12) -> list[Image.Image]:
-    """The pictures cut to the part of the table where something changes; the strip below it does not count."""
+    """The pictures cut to the part of the table where something changes. The strip below it does not count."""
     w, h = pictures[0].width, pictures[0].height * 330 // SIZE[1]
     boxes = [ImageChops.difference(a, b).crop((0, 0, w, h)).getbbox() for a, b in zip(pictures, pictures[1:])]
     boxes = [b for b in boxes if b] or [(0, 0, w, h)]

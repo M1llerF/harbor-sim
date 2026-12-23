@@ -1,4 +1,4 @@
-"""8x8 company emblems (approved by the user 2026-12-21; crab, octopus and shrimp redrawn 2026-12-22), hand-drawn from the 16x16 logos, for small places (island pads, bid tags).
+"""8x8 company emblems, hand-drawn from the 16x16 logos, for small places (island pads, bid tags).
 Keys: . clear, k ink, o company colour, d its shade, w white, l light grey, r red, y yellow."""
 EMBLEMS = {     # white silhouettes on the company-colour chip
     "orange": ["ww....ww",      # crab, claws up

@@ -53,7 +53,7 @@ def load_table(seats: Mapping[str, Optional[str]], seed: int = 1, folder: Path =
 
 class ArtImages:
     """PhotoImages of in-memory sprites at a whole-number scale. `sources` are asset tables
-    (name -> RGBA at 1x) looked up in order: the scene's, then the strip's."""
+    (from a name to RGBA at 1x) looked up in order: the scene's, then the strip's."""
 
     pixel_exact = True      # sprites are placed by their top-left corner on the scale's grid
     ui = 0.3                # lines and native text relative to the photo table's sizes

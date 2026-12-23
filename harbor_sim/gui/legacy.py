@@ -74,7 +74,7 @@ class LegacyChrome(StripChrome):
         return hotspot.tip if isinstance(hotspot, Hot) else self.aid.tooltip(hotspot)
 
     def click(self, hotspot, at) -> None:
-        """A button of the sheets does what the strip's does; a panel of the card starts its action
+        """A button of the sheets does what the strip's does, and a panel of the card starts its action
         (a menu when it stands for several entries)."""
         app = self.app
         session = app.session

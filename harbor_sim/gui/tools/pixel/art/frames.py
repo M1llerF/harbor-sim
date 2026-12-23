@@ -72,7 +72,7 @@ def shutter(w, h, shut):
 
 
 def along(path, every, letter, size=1):
-    """Things `size` long and a few pixels apart moving along a path, one step a frame; the picture starts at (0, 0)."""
+    """Things `size` long and a few pixels apart moving along a path, one step a frame. The picture starts at (0, 0)."""
     w, h = max(x for x, _ in path) + 1, max(y for _, y in path) + 1
     frames = []
     for k in range(every):

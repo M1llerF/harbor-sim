@@ -32,7 +32,7 @@ class Applied:
     note: Any = None  # what the session needs to roll back (log length, counters)
 
 
-# (applied move, player) -> does it need a commit; the first match gives the reason.
+# Whether an applied move of a player needs a commit. The first match gives the reason.
 COMMIT_POINTS: tuple[tuple[Callable[[Applied, int], bool], str], ...] = (
     (lambda a, me: a.after.game_over, "the game ends"),
     (lambda a, me: isinstance(a.move, EndTurn), "you end your turn"),
@@ -76,7 +76,7 @@ class TurnTransaction:
         return [a.move for a in self.applied]
 
     def apply(self, move: Move, note: Any = None) -> Applied:
-        """Plays the move on a copy of the latest state; raises IllegalMove and changes nothing if refused."""
+        """Plays the move on a copy of the latest state. Raises IllegalMove and changes nothing if refused."""
         if self.pending_commit:
             raise RuntimeError(f"confirm or undo first: {self.pending_commit}")
         before = self.state
@@ -87,5 +87,5 @@ class TurnTransaction:
         return applied
 
     def undo(self) -> Optional[Applied]:
-        """Takes back the latest move; the state is again exactly what it was before it."""
+        """Takes back the latest move. The state is again exactly what it was before it."""
         return self.applied.pop() if self.applied else None

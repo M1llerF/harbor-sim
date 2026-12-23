@@ -73,7 +73,7 @@ class TalkBubbles:
         self.app = app
         self.heard = 0
         self.waiting: list = []                  # the running conversation's lines still to come
-        self.showing: dict[int, tuple] = {}      # seat -> (speech, after id, its plate)
+        self.showing: dict[int, tuple] = {}      # by seat: (speech, after id, its plate)
         self.next_line: Optional[str] = None
         self.images: list = []
 

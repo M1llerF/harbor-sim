@@ -186,7 +186,7 @@ def forecourt(cv, th, x0, y0, x1, y1):
 def warehouse(cv, x0, y0, th):
     lit, dark, ridge = th["roof"]
     style = th["warehouse"]
-    if style == "gable":          # terracotta gables over stucco; striped awnings over the doors
+    if style == "gable":          # terracotta gables over stucco, striped awnings over the doors
         gable(cv, x0 + 2, x0 + 30, y0 + 2, y0 + 6, y0 + 10, y0 + 17, lit, dark, th["wall"], ridge)
         for rx in range(x0 + 5, x0 + 30, 7):                    # ridge tiles
             cv.a[y0 + 6, rx] = M["orange_dk"]

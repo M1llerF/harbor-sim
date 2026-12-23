@@ -49,7 +49,7 @@ def deal_companies(rng: random.Random, kept: Mapping[int, C.PlayerColor] = {}) -
 
 class Setup:
     """A new game's settings: each choice, and the `GameConfig` they make. `before`: the settings of the
-    game before; the bots and companies chosen by hand there stay, the other companies are dealt again."""
+    game before. The bots and companies chosen by hand there stay. The other companies are dealt again."""
 
     def __init__(self, evolved_available: bool, evolved_note: str, previous: Optional[GameConfig] = None,
                  before: Optional["Setup"] = None):
@@ -68,12 +68,12 @@ class Setup:
 
     @property
     def kinds(self) -> list[str]:
-        """The bots that can play now; the house bot joins them once it is ready."""
+        """The bots that can play now. The house bot joins them once it is ready."""
         missing = {"house": not HOUSE_BOT.ready, "evolved": self.evolved_problem}
         return [kind for kind in BOT_KINDS if not missing.get(kind)]
 
     def set_company(self, seat: int, colour: C.PlayerColor) -> None:
-        """A company chosen by hand; the seat that had it gets this one's."""
+        """A company chosen by hand. The seat that had it gets this one's."""
         other = self.companies.index(colour)
         if other != seat:
             self.kept.pop(other, None)
@@ -133,7 +133,7 @@ class Setup:
         return rows
 
     def panel(self, start: Callable[[GameConfig], object], cancel: Callable[[], object], leaving: bool = False) -> Panel:
-        """The settings' panel; it closes when a game starts. `leaving`: there is no game to go back to."""
+        """The settings' panel. It closes when a game starts. `leaving`: there is no game to go back to."""
         def begin() -> None:
             panel.close()
             start(self.config())
@@ -209,7 +209,7 @@ def rules() -> Panel:
     text = RULES.read_text(encoding="utf-8") if RULES.is_file() else "HOW_TO_PLAY.md is missing."
     _, _, told = text.partition("## The rules as implemented")
     for line in (told or text).strip().splitlines():
-        words = line.replace("**", "").replace("`", "").replace("\u2013", "-").strip()
+        words = line.replace("**", "").replace("`", "").strip()
         if not words:
             continue
         indent = 8 * ((len(line) - len(line.lstrip())) // 2)

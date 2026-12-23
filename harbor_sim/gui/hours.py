@@ -14,7 +14,7 @@ HOURS = (("day", 330), ("dusk", 80), ("night", 110), ("dawn", 80))      # second
 CHOICES = (("cycle", "Cycle"), ("day", "Always day"), ("night", "Always night"))
 CHECK_MS = 500
 UNTOUCHED = 1.5                    # seconds without input that count as quiet
-PATIENCE = 20                      # seconds to wait for a quiet moment; then the next turn change will do
+PATIENCE = 20                      # seconds to wait for a quiet moment, then the next turn change will do
 
 
 class Hours:

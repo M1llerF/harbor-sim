@@ -19,7 +19,7 @@ class Layer:
 @dataclass(frozen=True)
 class Sprite:
     """One thing to draw. An image when `asset` is set, else a text label or a frame (with
-    `frame`). x, y is the centre in table units; w, h the unturned size in table units; `angle`
+    `frame`). x, y is the centre in table units, w and h the unturned size, `angle`
     the clockwise turn in degrees (images are prepared per angle). Text is always upright."""
     x: float
     y: float

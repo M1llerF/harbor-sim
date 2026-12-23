@@ -3,7 +3,7 @@
 A `Panel` is data: a title, rows and buttons. Its rows may be a function, called again at every `refresh`,
 so a panel follows what it shows. The rows below are the whole kit: words, tables, a turn's steps, choices,
 an entry field and menu lines. `Panels` keeps the open ones, gives them the keys and the pointer, and puts
-them on the window. A modal panel holds the game until it is answered; a menu closes at a click elsewhere."""
+them on the window. A modal panel holds the game until it is answered, and a menu closes at a click elsewhere."""
 
 from __future__ import annotations
 
@@ -33,10 +33,10 @@ class Row:
         return LINE
 
     def paint(self, sheet: Sheet, x: int, y: int, width: int, focus: Optional[int], first: int) -> None:
-        """Paints the row; `focus` is its stop that has the keyboard, `first` the panel's number of its first stop."""
+        """Paints the row. `focus` is its stop that has the keyboard, `first` the panel's number of its first stop."""
 
     def turn(self, delta: int) -> bool:
-        """Left or right on the row; False if that means nothing here."""
+        """Left or right on the row. False if that means nothing here."""
         return False
 
     def press(self) -> Optional[Callable[[], object]]:
@@ -260,7 +260,7 @@ class Entry(Row):
 
 @dataclass
 class Item(Row):
-    """A menu line; `number` is the digit that chooses it."""
+    """A menu line. `number` is the digit that chooses it."""
     label: str
     command: Callable[[], object]
     number: str = ""
@@ -307,7 +307,7 @@ class Panel:
     popup: bool = False                           # a menu: a click elsewhere closes it
     keep: bool = False                            # it does not take the keys, except on what is in it
     room: int = 250                               # the widest its words may run
-    escape: Optional[Callable[[], object]] = None # Esc; closing it, if nothing else
+    escape: Optional[Callable[[], object]] = None # Esc (None: it closes the panel)
     place: Optional[Callable[[tuple, tuple], tuple]] = None   # (its size, the window's edges) to its corner
     tall: Optional[int] = None                    # the most rows of pixels its contents may take
     end: bool = False                             # opens scrolled to the end (a log)
@@ -412,7 +412,7 @@ class Panel:
 
     # --- keys and pointer ----------------------------------------------------------------------------
     def key(self, name: str, shift: bool = False) -> bool:
-        """Handles a key; False if the panel has no use for it."""
+        """Handles a key. False if the panel has no use for it."""
         standing = self.standing()
         if isinstance(standing, Row) and standing.type(name):
             self.refresh()
@@ -538,7 +538,7 @@ class Panels:
             panel.host = panel.widget = None
 
     def dismiss(self) -> bool:
-        """A click beside the panels: closes a menu; True if the click ends there."""
+        """A click beside the panels: closes a menu. True if the click ends there."""
         popup = next((p for p in self.stack if p.popup), None)
         if popup is not None:
             self.close(popup)
@@ -546,7 +546,7 @@ class Panels:
         return self.modal
 
     def key(self, name: str, shift: bool = False) -> bool:
-        """Gives a key to the panel on top; True if it ends there (always, while the game is held)."""
+        """Gives a key to the panel on top. True if it ends there (always, while the game is held)."""
         panel = self.top
         if panel is None and name in ("Prior", "Next") and self.stack:      # the log, or the Who's who
             return self.stack[-1].key(name)

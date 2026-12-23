@@ -6,19 +6,19 @@ The table is drawn in a skin (skins.py), centred in the window at the largest sc
   actions, the running action's step, the supply, the scoring card, Undo, End turn, the log and
   the menu. It seats three or four players.
 - `photo`: the component photos (photo_scene.py), with the player-aid card under the human's board,
-  the move panel beside it and the log at the bottom left (legacy.py); also any five-player game.
+  the move panel beside it and the log at the bottom left (legacy.py). Every five-player game uses it.
 The window talks to either set of controls (its "chrome") through one face: sprites to draw,
 what to place after drawing, hotspots, messages and the log.
 
 The human acts in equivalent ways, which all select and fill in one guided flow through the
 session's ActionCatalog:
-- the controls: the strip's buttons, or the card's panels;
+- the controls: the strip's buttons, or the card's panels
 - the board: click a place for a menu of what can be done there (`at_zone`), or, inside an
-  action, click a piece and then where it goes;
-- drags (drag.py);
+  action, click a piece and then where it goes
+- drags (drag.py)
 - the keyboard (keys.py): one key table over the same flow steps ("?" lists them).
 Mouse and keyboard share one selection of containers (select.py), so several move together.
-A turn stays undoable until it is confirmed in a panel at a commit point; the bots wait for that.
+A turn stays undoable until it is confirmed in a panel at a commit point. The bots wait for that.
 Menus, questions and lists are panels over the table (panels.py), which take the keys while open.
 
 The window is put together from parts: `HumanPlay` (human_play.py) for the human's moves, `Pacing`
@@ -116,7 +116,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.lively = tk.BooleanVar(value=lively)           # whether chimneys smoke, trucks drive and so on
         self.ambience = Ambience(self)
         self.hours = tk.StringVar(value="cycle")            # the time of day: "cycle", or always "day" or "night"
-        # Tk scales fonts with the screen DPI but not pixel sizes; `ui_zoom` scales the rest to match.
+        # Tk scales fonts with the screen DPI but not pixel sizes. `ui_zoom` scales the rest to match.
         self.ui_zoom = max(1.0, root.winfo_fpixels("1i") / 96)
         root.title("Harbor Sim")
         width = root.winfo_screenwidth() - 20
@@ -182,7 +182,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         return self.chrome.message_text if self.chrome is not None else ""
 
     def _key(self, event) -> Optional[str]:
-        """Keys: an open panel first, Esc then closes the log or the Who's who; the rest go to the key table."""
+        """Keys: an open panel first, Esc then closes the log or the Who's who. The rest go to the key table."""
         if self.panels.key(event.keysym, bool(getattr(event, "state", 0) & 0x1)):
             return "break"
         if event.keysym == "question":
@@ -196,7 +196,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         return self.keys.key(event)
 
     def _use_chrome(self, kind: str) -> None:
-        """The controls for this game's look, made once each; the other's widgets leave the table."""
+        """The controls for this game's look, made once each. The other's widgets leave the table."""
         if kind not in self.chromes:
             self.chromes[kind] = StripChrome(self) if kind == "strip" else LegacyChrome(self)
         self.chrome = self.chromes[kind]
@@ -219,7 +219,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.root.attributes("-fullscreen", not self.root.attributes("-fullscreen"))
 
     def show_who(self) -> None:
-        """The Who's who panel, once; it follows the game while it is open."""
+        """The Who's who panel, once. It follows the game while it is open."""
         if self.session is not None and (self.who is None or not self.who.open):
             self.who = self.panels.open(whos_who(self))
 
@@ -311,7 +311,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
 
     def redraw(self, events=(), skip=(), animation_ms: int = 0, ship_ms: int = 0) -> None:
         """Draws the table: the running flow's preview, else what the human may see, then the
-        card's live parts and the running flow's places. Pieces move in `animation_ms`; a sailing
+        card's live parts and the running flow's places. Pieces move in `animation_ms`, and a sailing
         ship (and everything with it) in `ship_ms`."""
         session = self.session
         if session is None or self.scene is None:
@@ -421,7 +421,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         session = self.session
         rows = describe.score_rows(session.scores(), session.names)
         lines = [f"game {'finished' if session.finished else 'stalled'} after {session.state.turn} turns, "
-                 f"{session.moves_played} moves; winners: {[session.names[w] for w in session.winners()]}"]
+                 f"{session.moves_played} moves, winners: {[session.names[w] for w in session.winners()]}"]
         lines += ["  " + "  ".join(row) for row in rows]
         if self.renderer.images.missing:
             lines.append(f"missing images: {sorted(self.renderer.images.missing)}")

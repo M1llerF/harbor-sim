@@ -1,5 +1,4 @@
-"""Hand-drawn 16x16 pixel logos of the five companies, traced by eye from the user's board art
-(crab, octopus and shrimp redrawn and approved by the user 2026-12-22).
+"""Hand-drawn 16x16 pixel logos of the five companies, traced by eye from the art of the company boards.
 Keys: . clear, k outline, o main, d main shade, w white, l light, g grey, r red."""
 from PIL import Image
 

@@ -25,7 +25,7 @@ MODIFIERS = {"Shift": 0x1, "Control": CTRL}
 
 def stocked():
     """Player 0 to act with white, green and red factories, $40 and five warehouses, blue at $3 and
-    yellow at $4 in harbor; player 1 sells blue at $2 and two yellow at $3; player 2's harbor
+    yellow at $4 in harbor, player 1 sells blue at $2 and two yellow at $3, player 2's harbor
     holds green at $3, red at $4 and white at $5."""
     state = game(4, first=0)
     me = state.players[0]

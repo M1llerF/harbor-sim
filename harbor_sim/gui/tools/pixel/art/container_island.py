@@ -1,6 +1,6 @@
 """Container Island on the 640x360 grid: one 214x148 cell, bottom row of the table, its quay along the north
-shore facing the strait (art approved by the user 2026-12-21; quay moved from the west for the strait the same day).
-Perspective: top-down oblique -- tops seen from above, south faces visible, light from the top-left,
+shore facing the strait.
+Perspective: top-down oblique, with tops seen from above, south faces visible, light from the top-left,
 one shadow cast down-right (made by darkening the ground through the palette, so no new colours)."""
 import numpy as np
 from contextlib import contextmanager
@@ -83,7 +83,7 @@ class Canvas:
                 self.a[ys[hit], xs[hit]] = dst
 
     def blit(self, x, y, rows, cmap, shadow=((1, 1),)):
-        """Stamp a sprite given as text rows; '.' is clear. Casts its shadow first."""
+        """Stamp a sprite given as text rows. '.' is clear. Casts its shadow first."""
         pix = [(x + i, y + j, cmap[c]) for j, row in enumerate(rows) for i, c in enumerate(row) if c != "."]
         self.blit_pixels(pix, shadow)
 
@@ -108,7 +108,7 @@ class Canvas:
 
 
 def ring_distance(mask, n):
-    """Distance in px (approx.) from `mask`, out to n; 0 inside."""
+    """Distance in px (approx.) from `mask`, out to n (0 inside)."""
     d = np.full(mask.shape, n + 1)
     d[mask] = 0
     cur = mask
@@ -203,7 +203,7 @@ CX, CY = 136, 84
 DX, DY = 1.5 * RS, SQ3 * RS / 2
 HEXES = {"orange": (CX - DX, CY - DY), "pink": (CX - DX, CY + DY), "purple": (CX, CY),
          "teal": (CX + DX, CY - DY), "black": (CX + DX, CY + DY)}
-QUAY = (4, 19, 210, 26)                     # apron x0, y0, x1, y1 (edge row 19); fenders hang above it
+QUAY = (4, 19, 210, 26)                     # apron x0, y0, x1, y1 (edge row 19), fenders hang above it
 SHIP_X, SHIP_Y = (24, 70, 116, 162), 1      # the berths, in line with every board's
 BOLLARDS = [sx - 3 for sx in SHIP_X] + [SHIP_X[-1] + 43]
 BILLBOARD = (6, 34, 61, 20)                 # x, y, w, h
@@ -214,7 +214,7 @@ PAD_BADGE = (-12, -17)                       # the emblem chip, 10 x 10, at the 
 
 def _pad_slots():
     """Every 10x6 container place (11 x 7 pitch) wholly inside the pad's border, clear of the emblem
-    chip and its shadow; rows centred, filled top to bottom."""
+    chip and its shadow. Rows centred, filled top to bottom."""
     bx, by = PAD_BADGE
     def inside(x, y):
         return max(abs(y) / (SQ3 / 2), abs(x) + abs(y) / SQ3) <= R - 1.5
@@ -310,7 +310,7 @@ def base(cv):
 
 
 def pad(cv, k, open_=True):
-    """A hex pad: raised, outlined, the owner's border and badge; a company not in this game gets a closed,
+    """A hex pad: raised, outlined, the owner's border and badge. A company not in this game gets a closed,
     neutral pad."""
     cx, cy = HEXES[k]
     top = cv.hexd(cx, cy - RAISE) <= R
@@ -416,7 +416,7 @@ def scenery(cv, land, grass, paved, quay):
 
 
 def steps(cargo, seated=tuple(HEXES), ctx=None):
-    """The island in drawing order; the containers on the pads are its live steps."""
+    """The island in drawing order. The containers on the pads are its live steps."""
     ctx = {} if ctx is None else ctx
     out = [Step("ground", lambda cv: ctx.update(base(cv)))]
     for k in sorted(HEXES, key=lambda k: HEXES[k][1]):
@@ -451,7 +451,7 @@ DEMO_CARGO = {"orange": ("red", "white", "yellow"), "purple": ("green", "green")
 
 
 def dock_steps(ships):
-    """Ships moored at the berths, west to east: (player, cargo) each; the ship and each hold are pieces."""
+    """Ships moored at the berths, west to east: (player, cargo) each. The ship and each hold are pieces."""
     from .board import berths, hold_steps
     from .ship import draw as draw_ship
     out = []
@@ -469,7 +469,7 @@ def dock_ships(cv, ships):
 
 
 def render(cargo=DEMO_CARGO, ships=(("orange", ()), ("teal", ((0, "blue"), (1, "red"))), ("black", ())), seed=1):
-    """The island cell at 1x on its own water, with sample cargo and docked ships; snapped to the palette."""
+    """The island cell at 1x on its own water, with sample cargo and docked ships, snapped to the palette."""
     w, h = CELL
     bg = np.array(snap(Image.fromarray(water(w, h, seed=seed, pal=DEEP, density=22)[..., :3].copy(), "RGB")).convert("RGB"))
     cv, _ = build(bg, dict(cargo))

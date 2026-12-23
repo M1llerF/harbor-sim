@@ -133,7 +133,7 @@ def wrap(text: str, room: int) -> list[str]:
 
 
 def stamp(pixels: np.ndarray, text: str, x: int, y: int, colour) -> int:
-    """Writes a line into an RGB or RGBA picture with its top left at (x, y); returns where it ends."""
+    """Writes a line into an RGB or RGBA picture with its top left at (x, y) and returns where it ends."""
     mask = line(text)
     h, w = min(ROWS, pixels.shape[0] - y), min(mask.shape[1], pixels.shape[1] - x)
     if h > 0 and w > 0:

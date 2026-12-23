@@ -2,11 +2,11 @@
 
 `KEYS` is the binding table. Each row names keys, the modes it works in, a command and the hint
 shown in the move panel. The mode comes from the session and the current flow step alone:
-- IDLE: your decision, no action running: the card's letters start actions;
-- CHOOSE: a Choose step with options (arrows or digits pick, Enter chooses);
-- AMOUNT: a Choose step over a range of amounts (type it, Enter sets it);
-- PRICE: a Place step whose pieces go onto your price lots (a digit is the price);
-- PICK: a Place step whose pieces go to one place each (a digit or Space selects, Enter takes them);
+- IDLE: your decision, no action running: the card's letters start actions,
+- CHOOSE: a Choose step with options (arrows or digits pick, Enter chooses),
+- AMOUNT: a Choose step over a range of amounts (type it, Enter sets it),
+- PRICE: a Place step whose pieces go onto your price lots (a digit is the price),
+- PICK: a Place step whose pieces go to one place each (a digit or Space selects, Enter takes them),
 - WAIT: nothing to choose: a rival's turn (Space goes on to the next move), or yours awaits its
   confirmation in the panel, which takes the keys.
 `KeyboardController.key(event)` finds the row and runs its command on the shared `Selection`
@@ -51,7 +51,7 @@ class Key:
     arg: Any = None
     shift: bool = False
     ctrl: bool = False
-    hint: str = ""      # shown in the move panel while the row applies; {prices} and {options} are filled in
+    hint: str = ""      # shown in the move panel while the row applies ({prices} and {options} are filled in)
 
 
 def _letters(action: CardAction, letter: str) -> Key:
@@ -150,7 +150,7 @@ class KeyboardController:
         return ""
 
     def key(self, event) -> Optional[str]:
-        """The window's key handler: runs the matching row; "break" when one matched."""
+        """The window's key handler: runs the matching row, and returns "break" when one matched."""
         mode = self.mode()
         name = event.keysym if len(event.keysym) > 1 else event.keysym.lower()
         state = getattr(event, "state", 0)
@@ -224,7 +224,7 @@ class KeyboardController:
             self._pick(digit)
 
     def _pick(self, digit: int) -> None:
-        """A picking step: the next container on the lot of this price joins the selection; once all of them
+        """A picking step: the next container on the lot of this price joins the selection. Once all of them
         are in it, they leave it. (Enter then takes the selection, as one step.)"""
         selection = self.app.selection
         found = selection.by_digit()

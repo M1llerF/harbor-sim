@@ -1,7 +1,7 @@
 """Marks on the table that show what a turn did: whose board acted, numbered dotted trails from where pieces
 left to where they went, and what everyone's money changed by.
 
-One picture on the table's 640 x 360 grid, made from the turn's recap (interact/recap.py); the numbers are the
+One picture on the table's 640 x 360 grid, made from the turn's recap (interact/recap.py). The numbers are the
 same as in the strip's recap. Only what is new since the last Next is marked: one move, or a whole turn if
 turns are shown whole."""
 
@@ -89,7 +89,7 @@ class TurnMarks:
 
     def _trails(self, a: np.ndarray, step, colour: str, keep: np.ndarray) -> list[tuple[int, int]]:
         """Draws a step's trails, from the edge of one place to the edge of the other and under what is to
-        `keep` in sight; where its number may stand (its top left corner), best first."""
+        `keep` in sight. Returns where its number may stand (its top left corner), best first."""
         scene, spots = self.app.scene, []
         pairs = [(self._place(src, step.after if src.kind is ZoneKind.SHIP else step.before) if src != SUPPLY else None,
                   self._place(dst, step.after)) for src, dst in step.trails]     # cargo leaves the ship where it now lies

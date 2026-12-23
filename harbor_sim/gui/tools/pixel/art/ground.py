@@ -1,5 +1,5 @@
-"""Calm water, and the noise and scatter helpers the other ground is drawn with (approved 2026-12-21).
-Variation is grouped into big shapes (slabs, patches, ripples); detail is sparse and never on a grid."""
+"""Calm water, and the noise and scatter helpers the other ground is drawn with.
+Variation is grouped into big shapes (slabs, patches, ripples). Detail is sparse and never on a grid."""
 import numpy as np
 
 RNG = np.random.default_rng

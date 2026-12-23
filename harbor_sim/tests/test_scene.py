@@ -222,7 +222,7 @@ def test_slot_layouts_keep_pieces_inside_the_rect():
             for size in ((20, 10), (46, 22), (5, 5)):
                 points = layout.place(n, size, rect)
                 assert len(points) == n
-                # A printed track's cells may be smaller than the piece; then only its centre is in the cell.
+                # A printed track's cells may be smaller than the piece. Then only its centre is in the cell.
                 cell = (rect.w, rect.h / layout.fixed) if layout.fixed else (rect.w, rect.h)
                 fits = size[0] <= cell[0] and size[1] <= cell[1]
                 for x, y in points:
@@ -260,7 +260,7 @@ def test_snap_positions_stay_inside_their_rotated_regions_at_maximum_counts():
                 players * 5 * C.CONTAINERS_PER_COLOR[LENGTH_MAX][players])
             for sprite in pieces:
                 if sprite.zone.kind is K.DOCK or sprite.token.piece is Piece.AUCTION_TOKEN:
-                    continue  # ships lie at berths, partly outside the drop area; tokens rest by the Bank
+                    continue  # ships lie at berths, partly outside the drop area, tokens rest by the Bank
                 quad = quads[sprite.zone]
                 assert inside((sprite.x, sprite.y), quad), (sprite.zone, sprite.token)
                 region = quad.bbox
@@ -289,10 +289,10 @@ def test_every_zone_tray_and_berth_hit_tests_to_itself():
                 placed = scene.zone_rects(state, trays)
                 for zone, quad, layer in placed:
                     if zone.kind is K.DOCK and zone.key is Location.OCEAN:
-                        continue  # the whole table; probed at its berths below
+                        continue  # the whole table, probed at its berths below
                     hit = scene.zone_at(*quad.center, state, trays)
                     if hit != zone:
-                        # Everyone's Bank bid trays share one place; a ship lying on a dock is above it.
+                        # Everyone's Bank bid trays share one place. A ship lying on a dock is above it.
                         hit_quad = next(q for z, q, _ in placed if z == hit)
                         assert (hit.kind, hit.key) == (zone.kind, zone.key) and hit_quad == quad \
                             or zone.kind is K.DOCK and hit.kind is K.SHIP, (players, focus, zone, hit)
@@ -310,7 +310,7 @@ def test_every_zone_tray_and_berth_hit_tests_to_itself():
                     pose = ship_pose(mount, berth).placement
                     hits = [z for z in scene.zones_at(pose.x, pose.y, empty) if z.kind is not K.SHIP]
                     if zone.key is Location.CONTAINER_ISLAND:
-                        continue  # every ship lies there in this state; checked in the next state
+                        continue  # every ship lies there in this state, checked in the next state
                     assert hits[0] == zone, (players, focus, zone, berth, hits)
             for p in empty.players:
                 p.ship.location = Location.OCEAN
@@ -346,7 +346,7 @@ def test_docked_ships_lie_nose_in():
                 assert len(berths) == max(C.SUPPORTED_PLAYER_COUNTS)
                 bay_quad = mount.quad(mount.units(bay))
                 first = ship_pose(mount, berths[0]).placement
-                # The first ship lies in the bay, bow to its closed end; the rest moor beside it.
+                # The first ship lies in the bay, bow to its closed end. The rest moor beside it.
                 assert all(bay_quad.contains(*p) for p in box(first.x, first.y, SHIP_LENGTH - 2, 20, first.rotation).points)
                 for k, berth in enumerate(berths):
                     pose = ship_pose(mount, berth)
@@ -440,7 +440,7 @@ def test_scene_rows_are_one_per_location():
 
 def test_layout_shows_no_hidden_information():
     s = delivering_game()
-    apply_events(s, Bid(7))       # player 1 seals a bid; player 2 looks at the table
+    apply_events(s, Bid(7))       # player 1 seals a bid, player 2 looks at the table
     view = observe(s, 2)
     sprites = TableScene(3, 2).layout(view.state, sealed_bidders=view.sealed_bidders)
     assert not any(sprite.text.startswith("bid $") for sprite in sprites)

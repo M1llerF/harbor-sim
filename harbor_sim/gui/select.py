@@ -3,7 +3,7 @@
 `Selection.refresh(sprites, flow)` lists the containers the running flow's current Place step
 can move now (each with `flow.targets`), grouped by the place they are in (a tray, a lot, a
 holding area...). It keeps:
-- `cursor`: the highlighted container (arrow keys, or the last one clicked);
+- `cursor`: the highlighted container (arrow keys, or the last one clicked),
 - `chosen`: the containers selected to move together (Space or Ctrl+click toggles one,
   Shift+arrow or Shift+click a range, Ctrl+A or a drawn box several).
 A container is an `Item(zone, token, k)`: the k-th piece like `token` in that zone, so a
@@ -45,8 +45,8 @@ class Selection:
     def refresh(self, sprites: Sequence[Sprite], flow: Optional[FlowRun]) -> None:
         """Rebuilds the movable pieces from a new drawing. The cursor stays on its piece, or
         moves on to the piece now at its old position in the same place (the next one in a
-        tray after a placement); if that place is empty, it follows the piece just moved (so a
-        second digit corrects its price); else it goes to the first piece of the first place."""
+        tray after a placement). If that place is empty, it follows the piece just moved (so a
+        second digit corrects its price). Otherwise it goes to the first piece of the first place."""
         self.flow = flow
         self.groups, self.sprite_of, self._targets = [], {}, {}
         if flow is None or not isinstance(flow.step, Place):
@@ -142,7 +142,7 @@ class Selection:
         return all(item.zone.kind in PRICED for item in self.pickable)
 
     def by_digit(self) -> dict[int, list[Item]]:
-        """What each digit picks: the containers on the lots of that price; where there are no prices, the
+        """What each digit picks: the containers on the lots of that price. Where there are no prices, the
         first to the tenth container (0) in reading order."""
         items, priced, found = self.pickable, self.by_price, {}
         for k, item in enumerate(items, start=1):
@@ -155,7 +155,7 @@ class Selection:
         self._remember()
 
     def step(self, delta: int) -> Optional[Item]:
-        """Moves the cursor within its place (Left/Right); it does not leave the place."""
+        """Moves the cursor within its place (Left/Right). It does not leave the place."""
         if self.cursor is None:
             return self._first()
         items = self.items_in(self.cursor.zone)
@@ -208,7 +208,7 @@ class Selection:
         self.set_cursor(item)
 
     def select_all(self) -> None:
-        """Ctrl+A: every piece in the highlighted place; again, every piece the step can move."""
+        """Ctrl+A: every piece in the highlighted place. Again, every piece the step can move."""
         here = self.items_in(self.cursor.zone) if self.cursor is not None else []
         alike = [item for item in self.items if not here or self._is_priced(item) == self._is_priced(here[0])]
         self.add(alike if all(item in self.chosen for item in here) else here)
@@ -235,7 +235,7 @@ class Selection:
         return [(token, src, to, n) for (token, src, to), n in counts.items()]
 
     def _lot_for(self, item: Item, price: int) -> ZoneId:
-        """The lot of that price the piece may go to; else that price in its store (the flow
+        """The lot of that price the piece may go to, else that price in its store (the flow
         then says why not), else in the store of its targets."""
         targets = [z for z in self.targets(item) if z.kind in PRICED and z.owner == self.flow.me]
         for zone in targets:

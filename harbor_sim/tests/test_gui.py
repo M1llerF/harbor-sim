@@ -283,7 +283,7 @@ def test_scripted_drags_play_moves_through_the_engine(window):
     app, pointer = window, Pointer(window)
     names = lambda: app.session.names  # noqa: E731
 
-    # Produce from the panel: the new container waits in the tray; drag it onto my $3 factory lot, then Done.
+    # Produce from the panel: the new container waits in the tray. Drag it onto my $3 factory lot, then Done.
     seat_session(app, game(3, first=0), human=0)
     color = app.session.state.players[0].board.factories[0]
     assert app.start_entry(entry(app, "Produce"))
@@ -303,7 +303,7 @@ def test_scripted_drags_play_moves_through_the_engine(window):
     assert not verdict and app.message_text and app.session.flow is None
 
     # Factory purchase in one drag: the seller's container straight onto my $4 harbor lot. The purchase stays
-    # open for more until something else is done; Done ends it. That is the second action: the turn must be confirmed.
+    # open for more until something else is done. Done ends it. That is the second action: the turn must be confirmed.
     verdict, targets = pointer.drag(pointer.sprite(seller_lot, container(seller_color)),
                                     pointer.region(lot(Side.HARBOR, 0, 4)))
     assert verdict and tray(0, Side.HARBOR) in targets, app.message_text
@@ -328,7 +328,7 @@ def test_scripted_drags_play_moves_through_the_engine(window):
     assert describe.describe_move(sail, before, 0, names()) in app.session.log
     assert app.session.state.players[0].ship.cargo[W] == 1
 
-    # A sealed delivery bid through the amount control; it is committed at once.
+    # A sealed delivery bid through the amount control. It is committed at once.
     seat_session(app, delivering_game(), human=1)
     assert app.start_entry(entry(app, "Delivery bid"))
     while strip_hot(app, command="choose").value < 3:      # the flow bar's + until $3, then $3 sets it

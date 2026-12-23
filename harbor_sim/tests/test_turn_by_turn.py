@@ -99,7 +99,7 @@ def person(session):
 
 
 def test_every_rivals_move_waits_for_next(window):
-    """One stop for each thing a rival does, none twice, none missed; its marks and money are that move's."""
+    """One stop for each thing a rival does, none twice, none missed. Its marks and money are that move's."""
     app = window
     app.start(GameConfig(players=4, human_seat=0, bots=["heuristic"] * 4, seed=2))
     session, shown, told = app.session, [], 0
@@ -220,7 +220,7 @@ def test_one_conversation_at_a_time_and_gone_with_its_turn(window):
         app.session.bot_step()
         app._after_bot()
         app._cancel_tick()
-        assert len(app.bubbles.showing) <= 1                        # one line opens; its answers follow in time
+        assert len(app.bubbles.showing) <= 1                        # one line opens, and its answers follow in time
         assert app.bubbles.heard >= before
 
 

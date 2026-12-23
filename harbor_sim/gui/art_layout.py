@@ -5,7 +5,7 @@ ask of a scene (zone_rects, zones_at, zone_at, quad_of, ship_poses, stacked). It
 modules' own geometry, so the picture and the hit-tests cannot drift apart.
 
 Seats: the focus seat is bottom-left (P2), the others follow in turn order clockwise: top-left
-(P1), top-right (P3), bottom-right (P4); with three players the bottom-right cell is open sea.
+(P1), top-right (P3), bottom-right (P4). With three players the bottom-right cell is open sea.
 Top-row boards have their quay at the bottom, facing the strait between the rows. Ships always
 point east and slide: off their berth to the strait's passage row, along it, into the new berth.
 Trays (containers a flow holds in hand) stand on the owner's trunk road between the districts."""
@@ -18,7 +18,7 @@ from ..state import GameState, Location, LotKind, Side
 from ..zones import ZoneId, ZoneKind, bank_bid, containers_in, dock, zones_of
 from .geometry import Placement, Quad, Rect, box
 from .sprites import ShipPose, Sprite
-from .tools.pixel.art import board_layout as b3
+from .tools.pixel.art import board_layout as bl
 from .tools.pixel.art import container_island as ci
 from .tools.pixel.art import offshore_bank as ob
 from .tools.pixel.art import table as at
@@ -30,7 +30,7 @@ SEAT_CELLS = ("P2", "P1", "P3", "P4")       # by position from the focus seat, c
 HOME_PLACE = {"P2": 1, "P1": 3, "P3": 9, "P4": 11}    # each seat's place at anchor, nearest its board
 SHIP_H = DECK + 2                            # hull and its south face
 SUPPLY_RECT = Rect(333, at.STRIP, 485, 360)  # the control strip's supply block (strip.py draws it)
-ROAD_LOTS = (b3.LOTS_X[0], b3.LOTS_X[1])     # the trunk road between the lanes, where trays stand
+ROAD_LOTS = (bl.LOTS_X[0], bl.LOTS_X[1])     # the trunk road between the lanes, where trays stand
 TRAY_PITCH = 11
 ZONE_LAYER = {K.DOCK: 0, K.SHIP: 5, K.IN_HAND: 4, K.BANK_BID: 3, K.DELIVERY_BID: 3}
 
@@ -80,8 +80,8 @@ class ArtLayout:
 
     water = (at.ROW_H + 1, at.BOTTOM - 1)                        # the strait's rows
 
-    def geo(self, seat: int) -> b3.Geo:
-        return b3.GEO[at.QUAY[self.cell_of[seat]]]
+    def geo(self, seat: int) -> bl.Geo:
+        return bl.GEO[at.QUAY[self.cell_of[seat]]]
 
     def berth_rect(self, zone: ZoneId) -> Optional[Rect]:
         if zone.key is Location.HARBOR:
@@ -89,19 +89,19 @@ class ArtLayout:
             if cell is None:
                 return None
             y0, y1 = self.geo(zone.owner).berth()
-            return _r(cell, b3.SHIP_X[0] - 1, y0, b3.SHIP_X[-1] + SHIP_L + 2, y1)
+            return _r(cell, bl.SHIP_X[0] - 1, y0, bl.SHIP_X[-1] + SHIP_L + 2, y1)
         if zone.key is Location.BANK:
-            return _r("bank", ob.SHIP_X[0] - 1, ob.SHIP_Y, ob.SHIP_X[-1] + SHIP_L + 2, b3.H)
+            return _r("bank", ob.SHIP_X[0] - 1, ob.SHIP_Y, ob.SHIP_X[-1] + SHIP_L + 2, bl.H)
         if zone.key is Location.CONTAINER_ISLAND:
             return _r("island", ci.SHIP_X[0] - 1, 0, ci.SHIP_X[-1] + SHIP_L + 2, ci.QUAY[1])
         return Rect(0, at.ROW_H, 640, at.PASSAGE_Y - 1)          # the ocean: the strait's anchorage row
 
     def berth_index(self, zone: ZoneId, seat: int, docked: Iterable[int]) -> int:
-        """At a harbor, visitors spread over its four berths by where they sit; at an island in seat order."""
+        """At a harbor, visitors spread over its four berths by where they sit. At an island they lie in seat order."""
         if zone.key is Location.HARBOR:
             visitors = self.players - 1
             k = (seat - zone.owner - 1) % self.players
-            return round(k * (len(b3.SHIP_X) - 1) / max(1, visitors - 1)) if visitors > 1 else 1
+            return round(k * (len(bl.SHIP_X) - 1) / max(1, visitors - 1)) if visitors > 1 else 1
         return sorted(docked).index(seat)
 
     def ship_place(self, state: GameState, seat: int) -> tuple[str, int, int, int]:
@@ -117,7 +117,7 @@ class ArtLayout:
         if s.location is Location.HARBOR:
             cell = self.cell_of[s.harbor_owner]
             ox, oy = at.CELLS[cell]
-            return cell, b, ox + b3.SHIP_X[b], oy + b3.GEO[at.QUAY[cell]].SHIP_Y
+            return cell, b, ox + bl.SHIP_X[b], oy + bl.GEO[at.QUAY[cell]].SHIP_Y
         cell, xs, y = ("bank", ob.SHIP_X, ob.SHIP_Y) if s.location is Location.BANK else ("island", ci.SHIP_X, ci.SHIP_Y)
         ox, oy = at.CELLS[cell]
         return cell, b, ox + xs[b], oy + y
@@ -184,17 +184,17 @@ class ArtLayout:
             return None
         g = self.geo(zone.owner)
         if kind is K.FACTORY_LOT:
-            x0 = b3.F_LOTS[b3.F_PRICES.index(zone.key)]
+            x0 = bl.F_LOTS[bl.F_PRICES.index(zone.key)]
             return _r(cell, x0, g.F_HEAD[0] - 1, x0 + 30, g.F_YARD[1])
         if kind is K.HARBOR_LOT:
-            x0 = b3.H_LOTS[b3.H_PRICES.index(zone.key)]
+            x0 = bl.H_LOTS[bl.H_PRICES.index(zone.key)]
             return _r(cell, x0, g.H_HEAD[0] - 1, x0 + 24, g.H_YARD[1])
         if kind is K.FACTORY_TRACK:
             ys = [y for band in g.F_CELLS for y in band]
-            return _r(cell, b3.F_TRACK[0], min(ys), b3.F_TRACK[1], max(ys))
+            return _r(cell, bl.F_TRACK[0], min(ys), bl.F_TRACK[1], max(ys))
         if kind is K.WAREHOUSE_TRACK:
             ys = [y for band in g.W_CELLS for y in band]
-            return _r(cell, b3.W_TRACK[0], min(ys), b3.W_TRACK[1], max(ys))
+            return _r(cell, bl.W_TRACK[0], min(ys), bl.W_TRACK[1], max(ys))
         if kind is K.PURSE:
             return _r(cell, *g.PANEL)
         if kind is K.DELIVERY_BID:

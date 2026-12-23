@@ -3,7 +3,7 @@
 `STYLES` is the whole system. What a mark means decides its form as well as its colour: a line along the foot of
 what can be chosen (its sign lights up as well, shapes.py), a thin line round what is chosen, a thick line for the target under the mouse, brackets for what has the
 keyboard. `paint` draws all marks together. A line runs on the outermost pixels of its shape, with a dark edge
-just outside; it never covers what it is told to keep in sight, nor the line of a stronger mark. What to keep
+just outside. It never covers what it is told to keep in sight, nor the line of a stronger mark. What to keep
 is a number for each pixel: CLEAR of all marks, or FAINT, where a line may cross but without its dark edge."""
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ def _drawn(points: Points, style: str) -> tuple[np.ndarray, np.ndarray]:
 
 class Mark(NamedTuple):
     style: str
-    points: Points                  # the corners of the shape; the last pixels are inside it
+    points: Points                  # the corners of the shape (the last pixels are inside it)
     tag: str = ""
 
 

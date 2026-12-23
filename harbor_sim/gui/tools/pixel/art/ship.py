@@ -1,9 +1,9 @@
-"""The container ship (approved by the user 2026-12-21), rebuilt so its five holds carry the game's own container sprite, rotated a
-quarter turn (10x6 -> 6x10, light edge to the west, the side the light comes from). 43 x 16, bow east."""
+"""The container ship. Its five holds carry the game's own container sprite, rotated a
+quarter turn (from 10x6 to 6x10, light edge to the west, the side the light comes from). 43 x 16, bow east."""
 from . import container_island as ci
 from . import looks
 
-L, DECK = 43, 14                      # length; deck rows 0..13, hull face rows 14..15
+L, DECK = 43, 14                      # length, deck rows 0..13, hull face rows 14..15
 HOLD_X = [8 + 6 * b for b in range(5)]
 HOLD_Y = 2
 CONTAINER_ROT = ["".join(row[len(row) - 1 - i] for row in ci.CONTAINER) for i in range(len(ci.CONTAINER[0]))]

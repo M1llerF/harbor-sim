@@ -12,7 +12,7 @@ from typing import Callable, NamedTuple, Optional
 from ..components import PLAYER_COLORS, PlayerColor
 from .geometry import Point
 from .stage import LANE, PICTURES, STILL, Actor, Beat, Board, carried, height, path, role, ticks
-from .tools.pixel.art import board_layout as b3
+from .tools.pixel.art import board_layout as bl
 from .tools.pixel.art import container_island as ci
 from .tools.pixel.art import landmarks as lm
 from .tools.pixel.art import offshore_bank as ob
@@ -23,7 +23,7 @@ from .tools.pixel.art.frames import GARAGE_DARK, LEVIATHAN
 WALK, RUN, FLY = 1, 1.6, 3                   # pixels a tick
 LOADED, DRIVING = 1.8, 2
 WAREHOUSE_DRIVE = 18                         # the row of a warehouse cell its drive is on
-EMPTY_BERTH = b3.SHIP_X[1]                   # with four players or fewer no ship ever comes here (ArtScene.berth_index)
+EMPTY_BERTH = bl.SHIP_X[1]                   # with four players or fewer no ship ever comes here (ArtScene.berth_index)
 STOP = 12                                    # ticks a truck stands at a door
 MARK_LIES, MOPPING = 18, 50                  # ticks the gull's mark lies on the deck, and those the mop needs
 SEA_MONSTER_SPEED = 2
@@ -35,7 +35,7 @@ def from_warehouse(b: Board, picture: str, x: float, speed: float = WALK) -> tup
     """Someone's way out of the first warehouse's door and along the quay to x, and their way back."""
     y = b.g.W_CELLS[0][0] + 19 - height(picture)                               # along its drive
     door, way = (b.spot(178, y), b.spot(171, y)), (b.spot(171, y), b.deck(171, picture), b.deck(x, picture))
-    wall = "right", b.ox + b3.W_TRACK[0] + 1
+    wall = "right", b.ox + bl.W_TRACK[0] + 1
     return ((*path(picture, door, speed, cut=wall), *path(picture, way, speed)),
             (*path(picture, way[::-1], speed), *path(picture, door[::-1], speed, cut=wall)))
 
@@ -69,7 +69,7 @@ def truck(board: Board, rng: random.Random) -> tuple[Actor, ...]:
     mid = (g.ROAD[0] + g.ROAD[1] - length) // 2
     cell = g.F_CELLS[rng.randrange(board.factories)], g.W_CELLS[rng.randrange(max(1, board.warehouses))]
     stops = [y0 + drive - length // 2 for (y0, _), drive in zip(cell, (DRIVE + 1, WAREHOUSE_DRIVE))]
-    lanes, east = [b3.LANE_L[0], b3.LANE_R[0]], rng.random() < 0.5
+    lanes, east = [bl.LANE_L[0], bl.LANE_R[0]], rng.random() < 0.5
     if not east:
         lanes.reverse(), stops.reverse()
 
@@ -222,7 +222,7 @@ def limousine(b: Board, _) -> tuple[Actor, ...]:
     """A black car comes up the side lane, a suit walks to the tower, and the car backs away again."""
     g, long = b.g, height("limo_n")
     car = "limo_s" if g.flip else "limo_n"
-    x = b3.LANE_L[0] + 1
+    x = bl.LANE_L[0] + 1
     if g.flip:
         out, stop, garage = g.LANES[0] - long, g.APRON[0] - long, ("above", b.oy + g.LANES[0] + GARAGE_DARK)
         front, tower = ("above", b.oy + g.APRON[0]), ("left", b.ox + 21)
@@ -296,7 +296,7 @@ def forklift(b: Board, rng: random.Random) -> tuple[Actor, ...]:
     home = b.prop("forklift", len(lm.PROPS["SAINT KRILL"]["forklift"][3]) - height("forklift_e"))
     truck_, stop = "forklift_e:0", b.deck(rng.randrange(70, 120), "forklift_e")
     y = b.g.W_CELLS[0][0] + 19 - height("forklift_e")
-    wall = "right", b.ox + b3.W_TRACK[0] + 1
+    wall = "right", b.ox + bl.W_TRACK[0] + 1
     quay, corner, drive, inside = b.deck(24, "forklift_e"), b.deck(168, "forklift_e"), b.spot(168, y), b.spot(180, y)
     loads = (Beat(22, truck_, home, west=True), Beat(8, truck_, home))
     to_stop = path(truck_, (home, quay, stop), LOADED)

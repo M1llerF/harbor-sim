@@ -7,8 +7,8 @@ the current action allows. The builders below read a finished preview into a mov
 Trays are the flows' own holding places beside a board: `tray(player, key)` is an IN_HAND
 zone with a key (Side.FACTORY for new or returned containers waiting for factory prices,
 Side.HARBOR for bought or returned containers waiting for harbor prices, None for
-containers in hand to place in the Bank). A
-container Bank bid (BANK_BID(me, side)) is a tray too until the move is played.
+containers in hand to place in the Bank).
+A container Bank bid (BANK_BID(me, side)) is a tray too until the move is played.
 
 Nothing here judges legality: the engine's `apply` has the final word."""
 
@@ -33,7 +33,7 @@ def tray(player: int, key=None) -> ZoneId:
 
 
 class FlowError(ValueError):
-    """The flow does not make a move (yet); the message says why."""
+    """The flow does not make a move (yet). The message says why."""
 
 
 class Owner(str, Enum):
@@ -74,7 +74,7 @@ class End:
     keys: Optional[frozenset] = None
 
 
-# (state, me, source zone, count) -> (payee, amount)
+# from (state, me, source zone, count) to (payee, amount)
 Price = Callable[[GameState, int, ZoneId, int], tuple[ZoneId, int]]
 
 
@@ -165,12 +165,12 @@ def bag_from(draft: Draft, kind: ZoneKind) -> Bag:
 
 def dealt(draft: Draft, item: Callable) -> tuple:
     """The order that deals the dropped containers onto the open Bank lots, one lot after
-    another starting with the lowest, as the Bank pays out; `item(gesture)` is one entry."""
+    another starting with the lowest, as the Bank pays out. `item(gesture)` is one entry."""
     lots = draft.view.state.bank.open_lots(LotKind.CONTAINER)
     per_lot: dict[int, list] = {lot: [] for lot in lots}
     for g in draft.gestures:
         if g.dst.key not in per_lot:
-            raise FlowError(f"Bank lot {g.dst.key + 1} is under auction; use the open lots")
+            raise FlowError(f"Bank lot {g.dst.key + 1} is under auction, use the open lots")
         per_lot[g.dst.key].extend([item(g)] * g.count)
     n = sum(len(items) for items in per_lot.values())
     if any(len(per_lot[lot]) != len(range(i, n, len(lots))) for i, lot in enumerate(lots)):

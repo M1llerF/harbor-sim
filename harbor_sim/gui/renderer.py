@@ -1,9 +1,9 @@
 """Draws a scene layout on a tk Canvas with the prepared images of a skin, plus target highlights.
 
 Table units become screen pixels at `scale`, one of the prepared asset scales (the largest
-that fits the canvas), and the table is centred in the canvas (`origin`); the skin's colour
+that fits the canvas), and the table is centred in the canvas (`origin`). The skin's colour
 fills the rest.
-Turned sprites use the image prepared at their angle; text stays upright. Every sprite's canvas
+Turned sprites use the image prepared at their angle. Text stays upright. Every sprite's canvas
 items are kept, by sprite index, for the drag controller and the animator. Words are pixel lettering,
 and highlights and notes are pictures on the same grid (outlines.py, sheet.note).
 
@@ -84,7 +84,7 @@ class Renderer:
         self.grid = 1                                 # screen pixels to one pixel of the lettering and the panels
         self._stamps: dict[str, list] = {}            # the pictures on the table, by tag
         self.shapes: Optional[Shapes] = None          # the shapes of the scene's places and pieces
-        self.marks: dict[str, tuple[str, list]] = {}  # the highlights on the table: tag -> (style, shapes)
+        self.marks: dict[str, tuple[str, list]] = {}  # the highlights on the table by tag: (style, shapes)
         self._marked: set[str] = set()                # the tags with pictures on the table
         self.keep = None                              # what no highlight may cover, on the grid
         self._words_at: list[tuple] = []              # where the table's words stand, on the grid
@@ -96,7 +96,7 @@ class Renderer:
         return self.images.scale
 
     def fit(self, width: int, height: int) -> bool:
-        """Picks the display scale for a canvas of this size and centres the table in it; True
+        """Picks the display scale for a canvas of this size and centres the table in it. True
         if the drawing must change."""
         table_w, table_h = self.table_size
         choose = getattr(self.images, "fit_scale", best_scale)
@@ -134,7 +134,7 @@ class Renderer:
         return x * self.scale / self.grid, y * self.scale / self.grid
 
     def stamp(self, picture, x: float, y: float, tag: str, scale: Optional[int] = None) -> int:
-        """Puts a 1x picture on the table with its top left at a canvas point; it goes with its tag."""
+        """Puts a 1x picture on the table with its top left at a canvas point. It goes with its tag."""
         image = photo(self.canvas, picture, scale or self.grid)
         self._stamps.setdefault(tag, []).append(image)      # (Tk forgets a picture nobody keeps)
         return self.canvas.create_image(x, y, image=image, anchor="nw", tags=(tag,) if tag else ())
@@ -211,7 +211,7 @@ class Renderer:
 
     def highlight(self, shapes: Iterable, tag: str = "highlight", style: str = "open", now: bool = True) -> None:
         """Marks places or pieces (their shapes.py shapes) in a style of outlines.STYLES, in place of what had
-        the tag before. All marks are painted together, so none covers another; `now` paints them at once."""
+        the tag before. All marks are painted together, so none covers another. `now` paints them at once."""
         before = self.marks.pop(tag, None)
         shapes = list(shapes)
         if shapes:
@@ -250,7 +250,7 @@ class Renderer:
         self._stamps.pop(tag, None)
 
     def tooltip(self, x: float, y: float, text: str) -> None:
-        """A small note at a table point (hover help on the controls); empty text removes it."""
+        """A small note at a table point (hover help on the controls). Empty text removes it."""
         self.clear("tooltip")
         if not text:
             return

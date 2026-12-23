@@ -210,7 +210,7 @@ class StripChrome:
         canvas.create_image(*renderer.to_canvas(x, TOP - 3 - picture.shape[0]), image=self._note, anchor="nw", tags=("toast",))
 
     def open_log(self, at_turn: bool = False) -> None:
-        """Opens or closes the log; `at_turn`: opens it at the turn on show."""
+        """Opens or closes the log. `at_turn`: opens it at the turn on show."""
         if at_turn:
             self.log_panel.show_turn()
         else:

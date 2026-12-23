@@ -8,7 +8,7 @@ the same turns, so the marks compare like with like.
     python -m harbor_sim.gui.tools.turn_exam take OUT [--film]    pictures, questions.md and key.json
     python -m harbor_sim.gui.tools.turn_exam mark OUT ANSWERS     the score per question and the misses
 
-`--film` keeps a picture of every stop when Next goes move by move; without it turns are shown whole, one
+`--film` keeps a picture of every stop when Next goes move by move. Without it turns are shown whole, one
 picture each. Never show a judge key.json."""
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ For every turn answer, from its pictures alone (you may compare with the turns b
 - "player": whose turn it was: "orange", "purple", "teal" or "pink".
 - "actions": what that player did, in order, a list from: {', '.join(sorted(set(ACTIONS.values())))}.
   Sailing to a harbor and buying there is two entries: "sail", "buy from harbor" (the same with "load from bank").
-- "gained": containers that player made, bought or loaded this turn, by colour, e.g. {{"red": 2, "blue": 1}}; {{}} if none.
+- "gained": containers that player made, bought or loaded this turn, by colour, e.g. {{"red": 2, "blue": 1}}, {{}} if none.
 - "seller": the company whose factory store or harbor store they bought from, or "none".
 - "money": the change in that player's money over the turn in dollars, e.g. -7 or 12 (leave out loan interest).
 - "ship": where their ship was at the end: "sea", "island", "bank", or a company's harbor as "purple harbor".

@@ -1,26 +1,25 @@
-"""A player board on the 640x360 grid: one 213x148 cell (art approved by the user 2026-12-21; cell trimmed
-from 160 to 148 for the strait layout, 2026-12-21: container rows 10 -> 9 apart, apron 9 -> 7, panel 23 -> 19).
+"""A player board on the 640x360 grid: one 213x148 cell.
 
 Two orientations of one layout (Geo): quay='top' for the bottom row of the table, quay='bottom' for the
-top row, both facing the strait between the rows. Only the arrangement mirrors; sprites, light and text
+top row, both facing the strait between the rows. Only the arrangement mirrors. Sprites, light and text
 stay upright. A bottom quay shows its harbour wall (fenders hang on it), and the left-corner landmark
 stands on a short pier, since factories, not open water, are above it there.
 
-The functional geometry is the same for every company; THEMES gives each its own place.
+The functional geometry is the same for every company. THEMES gives each its own place.
   water    four berths (ships 43 x 16) with fenders, bollards, mooring lines and gangways
   apron    the quay apron, joined to the yard by a service lane down each side
   harbor   five painted container compounds ($6..$2) with price boards
-  road     the trunk road between the districts: factory lane -> compounds -> warehouse lane -> quay
+  road     the trunk road between the districts: factory lane, compounds, warehouse lane, quay
   factory  four painted container compounds ($4..$1)
   tracks   factories down the left (one building type per product, its roof or tanks in the colour
-           it makes), warehouses down the right in the company's architecture; unbuilt cells are
+           it makes), warehouses down the right in the company's architecture. Unbuilt cells are
            staked dirt plots with a white site board (ink price)
   panel    the company panel: logo, name, loans, storage used/room (red when full), cash
-Money is yellow on dark; all text is pixel text. `build` records what every element paints and
-`check` reports overlaps (scenery against game pieces, roads, berths, quay fittings; pieces outside
+Money is yellow on dark. All text is pixel text. `build` records what every element paints and
+`check` reports overlaps (scenery against game pieces, roads, berths, quay fittings, pieces outside
 their cells), so a layout change cannot hide one.
 
-The parts are drawn by board_ground.py, buildings.py, landmarks.py, moorings.py and board_panel.py;
+The parts are drawn by board_ground.py, buildings.py, landmarks.py, moorings.py and board_panel.py,
 board_layout.py holds the positions and companies.py the themes. This file puts them in drawing order."""
 import numpy as np
 from PIL import Image
@@ -65,7 +64,7 @@ def reserved(cv, state, ships, g):
 
 def check(cv, zones):
     """Overlaps: scenery may not touch the game, the roads, the quay fittings or other scenery (its shadow
-    may fall on ground and roads, not on game pieces); quay fittings may not touch the game."""
+    may fall on ground and roads, not on game pieces). Quay fittings may not touch the game."""
     problems = []
     decor = [(n, own, sh) for n, k, own, sh in cv.log if k == "decor"]
     infra = [(n, own, sh) for n, k, own, sh in cv.log if k == "infra"]
@@ -166,7 +165,7 @@ def hold_steps(x, y, load, key, group=None):
 
 
 def factory_cell(cv, th, g, i, colour):
-    """Factories fill their 24-row cells to the forecourt's edge; an unbuilt cell is a staked plot."""
+    """Factories fill their 24-row cells to the forecourt's edge. An unbuilt cell is a staked plot."""
     y0, y1 = g.F_CELLS[i]
     if colour is None:
         plot(cv, F_TRACK[0], y0, F_TRACK[1], y1, F_COSTS[i])

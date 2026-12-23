@@ -12,7 +12,7 @@ SWITCH = ((True, "On"), (False, "Off"))
 
 
 def open_menu(app, at) -> None:
-    """Pops the menu up at a table point; its choices are the window's own commands."""
+    """Pops the menu up at a table point. Its choices are the window's own commands."""
     def leave_for(command):
         def go() -> None:
             menu.close()

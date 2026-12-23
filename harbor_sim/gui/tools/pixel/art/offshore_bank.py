@@ -1,17 +1,16 @@
 """Off-Shore Bank as one location: a 214x148 cell on the 640x360 grid, top row of the table, its quay along
-the south shore facing the strait (art approved by the user 2026-12-21; rearranged for the strait the same
-day -- every piece kept, the pieces moved).
+the south shore facing the strait.
 
 Zones:
   north-west HEADQUARTERS - an Art Deco limestone bank with a real footprint: a deep roof, a facade in
-                         proportion, a stepped tower set back on the roof; frieze with the name, gold-doored portal.
+                         proportion, a stepped tower set back on the roof, a frieze with the name, a gold-doored portal.
   south-west CARGO DEPOT - a concrete container yard on the quay: five holding bays, each owned by a company
-                         (a small colour strip at the bay head); stored containers are the content.
+                         (a small colour strip at the bay head). Stored containers are the content.
   east   AUCTION EXCHANGE - limestone plaza in two groups split by a hedge: container lots I-III with their
                          money-bid tags hanging from them, then cash lots I-III with the one cargo-bid counter
                          right below them. Above it, the lighthouse garden.
   south  QUAY            - four berths in a row along the strait, as on every board.
-Bids carry no words: a money tag is the leader's colour with the amount; the cargo counter turns the
+Bids carry no words: a money tag is the leader's colour with the amount, and the cargo counter turns the
 leader's colour and a line of that colour marks the cash lot bid on.
 Perspective: top-down oblique, south faces visible, light from the top-left. All text is pixel text."""
 import numpy as np
@@ -31,7 +30,7 @@ Canvas, dilate, erode, shift, ring_distance = ci.Canvas, ci.dilate, ci.erode, ci
 W, H = 214, 148
 
 # --- layout --------------------------------------------------------------------------------------
-QUAY = (4, 122, 210, 129)                     # apron x0, y0, x1, y1 (edge row 128); harbour wall 129..131
+QUAY = (4, 122, 210, 129)                     # apron x0, y0, x1, y1 (edge row 128), harbour wall 129..131
 SHIP_X, SHIP_Y = (24, 70, 116, 162), 131      # the berths, in line with every board's
 BOLLARDS = [sx - 3 for sx in SHIP_X] + [SHIP_X[-1] + 43]
 HQ_X = (6, 106)
@@ -88,7 +87,7 @@ def owner(player):
 
 
 def raised(cv, x0, y0, x1, yt, yb, top, face, edge="ink"):
-    """A block seen top-down oblique: top face y0..yt, south face yt..yb; shadow and 1px outline."""
+    """A block seen top-down oblique: top face y0..yt, south face yt..yb. Shadow and 1px outline."""
     body = rect(cv, x0, y0, x1, yb)
     cv.shade((shift(body, 2, 2) | shift(body, 1, 1)) & ~body)
     cv.paint(dilate(body, 1) & ~body, edge)
@@ -287,7 +286,7 @@ ICONS = {"factory": ["k........",
 
 
 def cargo_counter(cv, bid=None):
-    """The one counter for containers bid on a cash lot, factory | harbor apart. Idle it is grey; during
+    """The one counter for containers bid on a cash lot, factory | harbor apart. Idle it is grey. During
     an auction the counter itself takes the leader's colour."""
     x0, x1 = COLS[0], COLS[-1] + COL_W
     if bid:
@@ -321,8 +320,8 @@ def counter_container(cv, side, i, colour):
 
 # --- headquarters --------------------------------------------------------------------------------
 def headquarters(cv):
-    """Art Deco with real depth: a long limestone block; corner piers rising above it; a stepped crown set
-    back on the roof; in front, a deep portico of columns whose recess and cast shadow give the facade its
+    """Art Deco with real depth: a long limestone block, corner piers rising above it and a stepped crown set
+    back on the roof. In front, a deep portico of columns whose recess and cast shadow give the facade its
     relief. The name runs along the frieze. Nothing comes nearer than 5 px to the top of the cell."""
     x0, x1 = HQ_X
     cx = (x0 + x1) // 2
@@ -381,7 +380,7 @@ def tree(cv, tx, ty):
 
 # --- build ---------------------------------------------------------------------------------------
 def steps(lots_cargo, holding, cash=(1, 2, 3), money=None, cargo=None, bidding=False, seated=BAY_ORDER):
-    """The Bank in drawing order. money: (player, amount, lot index) for a container-lot auction; cargo:
+    """The Bank in drawing order. money: (player, amount, lot index) for a container-lot auction. Cargo:
     (player, lot index, factory colours, harbor colours) for a cash-lot auction. Live steps: the stored,
     lot and bid containers, the money tag, the vaults' amounts and lines, the cargo counter. The counter is
     lit while somebody is bidding or choosing a bid."""
@@ -437,7 +436,7 @@ def trees(cv, land):
 
 
 def dock_steps(ships):
-    """Ships moored at the berths, west to east: (player, cargo) each; the ship and each hold are pieces."""
+    """Ships moored at the berths, west to east: (player, cargo) each. The ship and each hold are pieces."""
     from .board import berths, hold_steps
     out = []
     for b, (player, load) in berths(ships):

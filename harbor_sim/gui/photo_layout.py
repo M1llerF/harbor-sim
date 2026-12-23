@@ -3,14 +3,14 @@
 The table follows the real one: Container Island and the Off-Shore Bank in the middle, each
 player's board in front of them facing the centre, and the ocean around the islands. Each
 surface (a board, an island, a ship, the table itself) has a `Placement(x, y, rotation, scale)`
-on the table; `SEATINGS` is the layout table, one row per player count. The focus seat (the
+on the table, and `SEATINGS` is the layout table, one row per player count. The focus seat (the
 human, or seat 0 when spectating) sits at the bottom at rotation 0, and the others follow in
 turn order, clockwise, each rotated to face the centre.
 
 SCENE maps a zone kind (and its key: a lot price, a Location, a Bank lot, a bid side, or the
 owner's colour for island hexes) to a Region: the surface it lies on, a rectangle in that
 surface's own 0..1 coordinates, and a SlotLayout giving the snap positions of its pieces. A new
-location is one SCENE row; a dock row also lists its `Berth`s (where a ship's nose rests and
+location is one SCENE row. A dock row also lists its `Berth`s (where a ship's nose rests and
 the way it points)."""
 
 from __future__ import annotations
@@ -123,8 +123,8 @@ NOTCHES = tuple(Rect(x0, 0.0, x1, 0.152) for x0, x1 in ((0.203, 0.293), (0.372, 
                                                          (0.707, 0.797)))
 NOTCH_BERTHS = tuple(Berth((notch.center[0], notch.y1 - 0.006), 90) for notch in NOTCHES)
 # The ship berths of the islands (980 x 1280 photos): Container Island's bay on its left side,
-# the Off-Shore Bank's on its right. A ship lies in it bow up, as in ship_scale_reference.jpg;
-# more ships moor beside it, overflowing into the open water.
+# the Off-Shore Bank's on its right. A ship lies in it bow up, as in ship_scale_reference.jpg.
+# More ships moor beside it, overflowing into the open water.
 CONTAINER_BAY = Rect(0.0, 0.299, 0.105, 0.699)
 BANK_BAY = Rect(0.903, 0.305, 1.0, 0.702)
 BAY_STEP = 0.118  # a ship's width and a gap, in island widths
@@ -214,7 +214,7 @@ SCENE: dict[tuple[ZoneKind, Any], Region] = {
                                        label="Bid: factory"),
     (K.BANK_BID, Side.HARBOR): Region(Surface.OFFSHORE, Rect(1.36, 0.745, 1.66, 1.0), GRID3, scale=0.9,
                                       label="Bid: harbor"),
-    # A cash bid on a container lot is shown as text by its lot; this is only its place.
+    # A cash bid on a container lot is shown as text by its lot. This is only its place.
     (K.BANK_BID, None): Region(Surface.OFFSHORE, Rect(1.03, 0.745, 1.66, 1.0), layer=0),
 }
 
@@ -237,7 +237,7 @@ OVERLAY_SIZES = {"bill-10": (22, 33), "bill-01": (22, 33), "auction-token": (30,
 HUMAN_SCALE = 0.8      # the focus seat's board
 OPPONENT_SCALE = 0.55  # the other boards
 ISLAND_SCALE = 0.6
-# Ships keep one size everywhere; it fits the island bays (a hull fills the bay's width).
+# Ships keep one size everywhere. It fits the island bays (a hull fills the bay's width).
 SHIP_SCALE = 0.55
 SHIP_LENGTH = PIECE_SIZES[Piece.SHIP][0] * SHIP_SCALE
 HEADINGS = tuple(range(0, 360, 15))
@@ -248,10 +248,10 @@ AID_ASPECT = 887 / 1774  # instruction_graphic.png
 class Seating(NamedTuple):
     """One player count's table. `seats` are by position around the table: 0 is the focus seat
     at the bottom, then the others in turn order (clockwise: left, top, right). `ocean` is each
-    position's berth in the open sea, as (nose x, nose y, heading) in table units; `hands` the
-    place of each other position's "In hand" tray (table units; None for the focus seat, whose
-    tray lies left of its board). `card` is the focus player's aid card, under their board;
-    `panel` the move panel right of their board and its trays; `side` the log and game
+    position's berth in the open sea, as (nose x, nose y, heading) in table units, `hands` the
+    place of each other position's "In hand" tray (in table units, or None for the focus seat, whose
+    tray lies left of its board). `card` is the focus player's aid card, under their board.
+    `panel` is the move panel right of their board and its trays, `side` the log and game
     controls, bottom left."""
     size: tuple[int, int]
     seats: tuple[Placement, ...]
@@ -291,8 +291,8 @@ def _seating(size, seats, islands, ocean, hands) -> Seating:
                    panel, side)
 
 
-# The layout table: the table's size; (x, y, rotation) of each position; the islands' centre and
-# the channel between them; the ocean berths; the opponents' "In hand" trays. Opponents' boards
+# The layout table: the table's size, (x, y, rotation) of each position, the islands' centre and
+# the channel between them, the ocean berths, the opponents' "In hand" trays. Opponents' boards
 # sit high, beside the islands, so that the bottom corners hold the move panel and the log.
 SEATINGS: dict[int, Seating] = {
     3: _seating((2120, 1141), ((1040, 641, 0), (132, 240, 90), (1988, 240, 270)), (1040, 253, 440),

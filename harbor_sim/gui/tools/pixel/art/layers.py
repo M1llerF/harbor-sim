@@ -1,11 +1,11 @@
 """One ordered list of drawing steps gives both a cell's backdrop and its live pieces.
 
 Every cell (a board, the Bank, the Island) is drawn as `Step`s in order. A static step belongs to the
-backdrop, drawn once per seating and cached. A live step is something the game changes or moves -- a
-building, a container, a number, a ship -- and becomes a `Piece`: the pixels it paints and the shadow it
+backdrop, drawn once per seating and cached. A live step is something the game changes or moves (a
+building, a container, a number, a ship) and becomes a `Piece`: the pixels it paints and the shadow it
 casts on the backdrop, minus whatever a later static step paints over it. Drawing the backdrop and then
 the pieces in step order gives the same picture as drawing every step in order (`run`), which is what
-the overlap checks look at; `tests/test_pixel_art.py` holds the two equal.
+the overlap checks look at. `tests/test_pixel_art.py` holds the two equal.
 
 A live step's `group` names the live steps drawn under it (the cells of one track, a ship and its
 dressing): a later piece's shadow falls on an earlier one of its group, so the earlier ones are drawn
@@ -29,7 +29,7 @@ def _ci():
 class Step:
     name: str
     draw: Callable                       # draw(canvas)
-    live: Optional[Hashable] = None      # the piece's key; None for a step of the backdrop
+    live: Optional[Hashable] = None      # the piece's key, None for a step of the backdrop
     group: Optional[str] = None
     sign: bool = False                   # keeps its day colours at any time of day
     log: Optional[str] = None            # the overlap check's kind ("game", "decor", "infra"), if it checks it

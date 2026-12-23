@@ -39,7 +39,7 @@ class HumanPlay:
             session.start_flow(entries[0])
 
     def start_action(self, action: CardAction) -> Verdict:
-        """Starts an action by name (a key; the same entries as the card's panel)."""
+        """Starts an action by name (a key, the same entries as the card's panel)."""
         if action is CardAction.END_TURN:
             return self.end_turn()
         catalog = self.session.catalog_ahead()
@@ -55,7 +55,7 @@ class HumanPlay:
 
     def move_selection(self, dst=None, price: Optional[int] = None) -> Verdict:
         """Moves the selected containers (else the highlighted one) to a place, or each onto the
-        lot of `price` in its own store, as one step; refused as a whole, with the reason."""
+        lot of `price` in its own store, as one step. It is refused as a whole, with the reason."""
         selection = self.selection
         items = selection.moving()
         if not items:
@@ -133,7 +133,7 @@ class HumanPlay:
         return verdict
 
     def confirm(self) -> Verdict:
-        """Confirms the turn at a commit point; the bots then carry on."""
+        """Confirms the turn at a commit point. The bots then carry on."""
         if self.session is None:
             return Verdict(False, "no game")
         verdict = self.session.confirm_commit()
@@ -208,7 +208,7 @@ class HumanPlay:
     def click(self, x: float, y: float, piece: Optional[int], state: int = 0) -> None:
         """A click on the table (no drag): the card, a piece to place, an option's place, or a
         board place's menu of what can be done there. Ctrl+click adds a container to the
-        selection or takes it out; Shift+click selects the run from the highlighted one."""
+        selection or takes it out. Shift+click selects the run from the highlighted one."""
         session = self.session
         if session is None:
             return
@@ -287,7 +287,7 @@ class HumanPlay:
         self.offer([(menu_label(entry), lambda e=entry: self._start_with(e, sprite)) for entry in entries], (x, y))
 
     def _start_with(self, entry: Entry, sprite) -> None:
-        """Starts an action from the board; the piece that was clicked is in hand if the action can move it."""
+        """Starts an action from the board. The piece that was clicked is in hand if the action can move it."""
         flow = self.session.flow if self.start_entry(entry) else None
         if flow is None or sprite is None or any(zone.kind is ZoneKind.IN_HAND for zone in flow.staged):
             return                                       # (new goods in the tray come first)

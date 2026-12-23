@@ -24,7 +24,7 @@ GOODS = {"k": "ink", "l": "sand_lt", "w": "sand_dk"}           # pale wood, to s
 FISH = {"k": "ink", "c": "crest", "w": "white"}
 BARRELS = {"k": "ink", "d": "orange_dk", "s": "steel"}
 
-# What comes to life on a board, by company: name -> (corner, x, rows below the corner's anchor, picture, colours).
+# What comes to life on a board, by company and name: (corner, x, rows below the corner's anchor, picture, colours).
 # Each is a live piece of its own ("prop", name), so the ambience can hide it and play the frames of
 # frames.py in its place.
 PROPS = {

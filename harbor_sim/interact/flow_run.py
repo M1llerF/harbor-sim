@@ -2,17 +2,17 @@
 player's view. The flows themselves are data, in flows.py.
 
 - `Auto`: the flow does it and shows it in the preview (Produce pays the wage and makes the
-  forced containers into a "new containers" tray; bought containers go to the harbor tray).
+  forced containers into a "new containers" tray, and bought containers go to the harbor tray).
 - `Choose(field)`: one pick. The options come from the moves `legal_moves` offers (each
   offered move carries one value, `value(move, run)`), or from the engine's rule where a
   shortlist would be too narrow (bid amounts). A step with a single option fills itself in.
-  Some choices can also be made by dragging a piece (`drag` patterns; `picks` reads the drop).
+  Some choices can also be made by dragging a piece (`drag` patterns, with `picks` to read the drop).
 - `Place`: move containers by hand, only as the step's patterns allow (from the flow's tray
   onto price lots, from a seller's lots into the tray, from your lots onto a Bank bid...).
-  "Done" finishes it; `fill` places anything left in the tray at default prices.
+  "Done" finishes it, and `fill` places anything left in the tray at default prices.
 
 When every step is done, `compose()` builds the Move and `check()` plays it with `step` on a
-scratch copy; the session then applies it."""
+scratch copy. The session then applies it."""
 
 from __future__ import annotations
 
@@ -105,7 +105,7 @@ class ActionFlow:
 
 class FlowRun:
     """One flow being played from one player's view. Every change goes through `choose`,
-    `place`, `done` or `back`; `back` replays the history without its last entry."""
+    `place`, `done` or `back`, and `back` replays the history without its last entry."""
 
     def __init__(self, flow: ActionFlow, view: PlayerView, prefill: Iterable[tuple[str, Any]] = (),
                  offered: Optional[list[Move]] = None):
@@ -224,7 +224,7 @@ class FlowRun:
 
     def group(self, moves: Sequence[tuple[Token, ZoneId, Optional[ZoneId], int]]) -> Verdict:
         """Several pieces moved together as one step (one entry for `back`): each (token, src,
-        dst, count) is a gesture of the current Place step, judged as usual; a dst of None is
+        dst, count) is a gesture of the current Place step, judged as usual, and a dst of None is
         the tray, or else the one place the piece may go now (the ship, the next Bank lot). All
         or nothing: if one is refused, the others are taken back and its reason is returned."""
         return self._do(("group", tuple(moves)))
@@ -250,7 +250,7 @@ class FlowRun:
             self._history = history + [op]
             self._advance()
         elif op[0] in ("done", "group"):
-            self._replay(history)  # a refused "done" may have filled part of a tray; a group, moved some
+            self._replay(history)  # a refused "done" may have filled part of a tray, or a group moved some
         return verdict
 
     def _replay(self, history: list[tuple]) -> None:
@@ -380,7 +380,7 @@ class FlowRun:
         return []
 
     def ended(self) -> Optional[FlowRun]:
-        """A finished copy of a flow that goes on until something else is started; None if it cannot end here."""
+        """A finished copy of a flow that goes on until something else is started, or None if it cannot end here."""
         if not (isinstance(self.step, Place) and self.step.goes_on):
             return None
         copy = FlowRun(self.flow, self.view, self.prefill.items(), self._all_offered)

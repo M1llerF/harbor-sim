@@ -1,9 +1,9 @@
-"""The table in the approved pixel art, drawn for a state.
+"""The table in pixel art, drawn for a state.
 
 The picture is the seating's backdrop (art.table.Table, drawn once and cached) with one sprite per
 live piece of the state: buildings and plots, containers, the panels' numbers, the Bank's bids,
 ships with their holds, gangways and lines. A sprite's asset names a piece in `self.assets`
-(RGBA at 1x); the window's image source scales it. Where things sit is art_layout.py's."""
+(RGBA at 1x). The window's image source scales it. Where things sit is art_layout.py's."""
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ class ArtScene(ArtLayout):
 
     def layout(self, state: GameState, flow=None, sealed_bidders: Iterable[int] = ()) -> list[Sprite]:
         """Everything to draw for this state: the backdrop, then every piece. `flow` (a running flow)
-        adds what its trays hold; `sealed_bidders` show a sealed delivery bid."""
+        adds what its trays hold, and `sealed_bidders` show a sealed delivery bid."""
         staged = dict(flow.staged) if flow is not None else {}
         existing = set(zones_of(state))
 
@@ -257,7 +257,7 @@ class ArtScene(ArtLayout):
         return sprites
 
     def _trays(self, state: GameState, staged: dict, existing: set, held) -> list[Sprite]:
-        """Containers a flow holds in hand, on the owner's road; the tray shows while it exists or is staged."""
+        """Containers a flow holds in hand, on the owner's road. The tray shows while it exists or is staged."""
         sprites = []
         trays = [z for z in [*existing, *staged] if z.kind is K.IN_HAND]
         for zone in dict.fromkeys(trays):

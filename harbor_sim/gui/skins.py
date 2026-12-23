@@ -4,7 +4,7 @@
 draws it in memory and strip.py is its control strip. It seats three or four players, so a
 five-player game is shown in `photo`, the component photos, whose images are prepared on disk by
 tools/prepare_assets.py. The scene names everything by game meaning (`board-orange`,
-`container-red`, `ship-teal`); a skin only decides what those names look like."""
+`container-red`, `ship-teal`). A skin only decides what those names look like."""
 
 from __future__ import annotations
 
@@ -50,9 +50,9 @@ def resolve(name: Optional[str] = None, players: Optional[int] = None) -> tuple[
     """The skin to draw with, and a note when it is not the one asked for."""
     wanted = SKINS[name or DEFAULT_SKIN]
     if players is not None and players > wanted.max_players:
-        return PHOTO, f"The {wanted.name} table seats up to {wanted.max_players} players; using the photo skin."
+        return PHOTO, f"The {wanted.name} table seats up to {wanted.max_players} players. The photo skin is used."
     if wanted.available():
         return wanted, ""
-    note = (f"The {wanted.name} skin's images are not built; using the photo skin. Build them with:\n"
+    note = (f"The {wanted.name} skin's images are not built. The photo skin is used. Build them with:\n"
             f"    {wanted.built_by}")
     return PHOTO, note

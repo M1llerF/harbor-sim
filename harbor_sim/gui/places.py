@@ -12,7 +12,7 @@ from ..events import Built, CashPaid, ContainersMoved, Event
 from ..zones import SUPPLY, Piece, ZoneId, ZoneKind
 from .geometry import Point
 from .pixels import pixels
-from .tools.pixel.art import board_layout as b3
+from .tools.pixel.art import board_layout as bl
 from .tools.pixel.art import container_island as ci
 from .tools.pixel.art import looks
 from .tools.pixel.art import table as at
@@ -21,7 +21,7 @@ from .tools.pixel.art.frames import DOORS, FRAMES
 
 K = ZoneKind
 CRATE = (10, 6)
-LANE_X = (b3.LANE_L[0] + b3.LANE_L[1]) / 2           # the lane past the factories, which new goods take
+LANE_X = (bl.LANE_L[0] + bl.LANE_L[1]) / 2           # the lane past the factories, which new goods take
 BANK_DOOR = (at.CELLS["bank"][0] + 56, at.CELLS["bank"][1] + 47)
 BILLBOARD = (at.CELLS["island"][0] + ci.BILLBOARD[0] + ci.BILLBOARD[2] / 2, at.CELLS["island"][1] + ci.BILLBOARD[1] + 10)
 DOOR_SHOWS = ((0, 0.0, 0.06), (1, 0.06, 0.12), (2, 0.12, 0.5), (1, 0.5, 0.58), (0, 0.58, 0.65))   # frame, from, until
@@ -57,7 +57,7 @@ class Places:
         cells = self.scene.geo(seat).F_CELLS
         for (y0, _), built in zip(cells, self.state.players[seat].board.factories):
             if built.value == colour:
-                return self.on_board(seat, b3.F_TRACK[0], y0)
+                return self.on_board(seat, bl.F_TRACK[0], y0)
         return None
 
     # --- goods -----------------------------------------------------------------------------------
@@ -98,9 +98,9 @@ class Places:
         """The middle of the cell a building has just been put in."""
         board, g = self.state.players[event.owner].board, self.scene.geo(event.owner)
         if event.piece is Piece.FACTORY:
-            cells, (x0, x1), count = g.F_CELLS, b3.F_TRACK, len(board.factories)
+            cells, (x0, x1), count = g.F_CELLS, bl.F_TRACK, len(board.factories)
         else:
-            cells, (x0, x1), count = g.W_CELLS, b3.W_TRACK, board.warehouses
+            cells, (x0, x1), count = g.W_CELLS, bl.W_TRACK, board.warehouses
         y0, y1 = cells[count - 1]
         return self.on_board(event.owner, (x0 + x1) / 2, (y0 + y1) / 2)
 

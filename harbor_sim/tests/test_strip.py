@@ -1,6 +1,6 @@
 """The control strip (gui/strip.py): one button for every action the catalog offers, dimmed with
-the reason when not possible; the flow bar's step controls; the supply as it is in the state; the
-log panel; and pixels only from the master palette."""
+the reason when not possible, the flow bar's step controls, the supply as it is in the state, the
+log panel, and pixels only from the master palette."""
 
 import numpy as np
 

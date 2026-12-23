@@ -4,7 +4,7 @@ busier for a while: its machine runs faster and its chimneys smoke more, so it s
 
 Everything moves in whole logical pixels, in the master palette, a few steps a second. It only decorates: it reads
 the drawn state and the events shown, and draws items of its own. `Ambience.place` runs after every redraw, as the
-renderer clears the table; the clock goes on, so nothing jumps. Pictures are in art/frames.py."""
+renderer clears the table, and the clock goes on, so nothing jumps. Pictures are in art/frames.py."""
 
 from __future__ import annotations
 
@@ -98,7 +98,7 @@ class Ambience:
         self.heard: set = set()
         self.pictures: dict = {}
         self.scale = 0
-        self.items: dict[tuple, Shown] = {}    # by what they are; their order is the order they lie in
+        self.items: dict[tuple, Shown] = {}    # by what they are. Their order is the order they lie in
         self.used: set[tuple] = set()
         self.covered: set[int] = set()         # items of still pieces that a scene is playing
         self.glints: list[list] = []           # [canvas item, born, x, y]
@@ -144,7 +144,7 @@ class Ambience:
         return fresh
 
     def made(self, events: Iterable, turn: int) -> None:
-        """Makes the factories busy whose goods come out in these events; once a turn, so that laying out goods
+        """Makes the factories busy whose goods come out in these events, once a turn, so that laying out goods
         and then confirming them is one piece of work."""
         for event in events:
             if isinstance(event, Built) and event.piece is Piece.FACTORY:
@@ -285,7 +285,7 @@ class Ambience:
                            x - len(rows[0]) // 2 + round(DRIFT * t * t), y - len(rows) - round(RISE * t))
 
     def _smoke(self) -> None:
-        """New puffs from the chimneys at work; the old ones drift off by themselves."""
+        """New puffs from the chimneys at work. The old ones drift off by themselves."""
         self.puffs = [puff for puff in self.puffs if self.clock - puff.born < PUFF_LIFE]
         for (seat, colour), (x, y), busy in self._at_work():
             for name, dx, dy in WORKINGS[colour]:

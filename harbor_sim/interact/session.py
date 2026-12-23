@@ -53,11 +53,11 @@ class GameConfig:
     players: int = 4
     length: str = "standard"
     human_seat: Optional[int] = 0
-    bots: Sequence[str] = ()        # bot kind per seat; the human's entry is ignored
+    bots: Sequence[str] = ()        # bot kind per seat (the human's entry is ignored)
     seed: Optional[int] = None
     max_turns: int = DEFAULT_MAX_TURNS
-    record_dir: Optional[Path] = None  # where to record the game, with the house bot's reasoning; None: nowhere
-    colors: Optional[tuple] = None  # each seat's company colour (PlayerColor); default the first ones in order
+    record_dir: Optional[Path] = None  # where to record the game, with the house bot's reasoning (None: nowhere)
+    colors: Optional[tuple] = None  # each seat's company colour (PlayerColor), by default the first ones in order
 
     def bot_kind(self, seat: int) -> str:
         return self.bots[seat] if seat < len(self.bots) else "heuristic"
@@ -163,7 +163,7 @@ class GameSession:
         return describe.describe_decision(self.state.pending, self.display_state(), self.names)
 
     def legal_moves_for_human(self) -> list[Move]:
-        # Movegen runs on the real state, as play.py does; for the human's own decision it
+        # Movegen runs on the real state, as play.py does. For the human's own decision it
         # gives the same list as their view.
         return legal_moves(self.state, self.human_pricing) if self.human_to_move and not self.pending_commit else []
 
@@ -176,7 +176,7 @@ class GameSession:
         return ActionCatalog(observe(self.state, seat), turn=self.turn, flow=self.flow)
 
     def ahead(self) -> Optional[GameState]:
-        """The state once the open purchase ends where it stands; None if no action is open that can end so."""
+        """The state once the open purchase ends where it stands, or None if no action is open that can end so."""
         flow = self.flow
         if flow is None:
             return None
@@ -366,7 +366,7 @@ class GameSession:
         return recaps.last or recaps.current
 
     def confirm_commit(self) -> Verdict:
-        """Makes the open turn final, once it has reached a commit point; the bots may then act."""
+        """Makes the open turn final, once it has reached a commit point. The bots may then act."""
         if not self.pending_commit:
             return Verdict(False, "nothing to confirm yet")
         states = [applied.before for applied in self.turn.applied[1:]] + [self.turn.state]
@@ -415,12 +415,12 @@ class GameSession:
             return Verdict(False, str(error))
         self.flow = None  # a move played outside the running flow (a script's) ends it too
         self._record(self.human, move, before, events)
-        if self.turn is None:  # an answer, final at once; a turn's moves are heard when it is confirmed
+        if self.turn is None:  # an answer, final at once (a turn's moves are heard when it is confirmed)
             self.talk.hear(before, self.human, move, events, len(self.log))
         return Verdict(True)
 
     def bot_step(self) -> Move:
-        """Plays the next bot's move on the committed state; refused while the human's turn is open."""
+        """Plays the next bot's move on the committed state. Refused while the human's turn is open."""
         move = self.bot_choice()()
         self.bot_play(move)
         return move
@@ -468,7 +468,7 @@ class GameSession:
         self.log.extend(describe.event_lines(self.last_events, self.names, self.state))
 
     def _suspicion(self, seat: int, about: int):
-        """What a bot that keeps a belief about the scoring cards thinks `about` holds; None for the others."""
+        """What a bot that keeps a belief about the scoring cards thinks `about` holds, None for the others."""
         suspicion = getattr(self.agents[seat], "suspicion", None)
         return suspicion(about) if suspicion is not None else None
 
@@ -487,7 +487,7 @@ class GameSession:
         return winners(self.scores()) if self.finished else []
 
     def revealed_cards(self) -> list[tuple]:
-        """Every player's scoring card; only for the end-of-game table."""
+        """Every player's scoring card, only for the end-of-game table."""
         if not self.over:
             raise RuntimeError("cards stay hidden until the game is over")
         return [player.scoring_card for player in self.state.players]
