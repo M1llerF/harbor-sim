@@ -96,7 +96,7 @@ The photo table is drawn from photos of the real components. It is used for 5 pl
 ### Guided actions
 Every action follows its steps, as on the player-aid card. The automatic parts happen by themselves: Produce pays the $1 wage and makes the containers. A purchase pays the seller for each container as you take it. You make only the real choices: what to build, where to sail, which seller, which lot, prices, how much to bid. You can never drop a container just anywhere: while you hold a piece, only the places that the current step allows light up.
 
-While an action runs, the places it involves have yellow corners, and the flow bar shows its current step. **Done** finishes a step that places containers: anything still in a tray goes to the price the default pricing gives its colour. **Back** takes back your last choice or placement within the action. **Cancel** drops the action.
+While an action runs, the places it can use now have a yellow line along their foot, and the flow bar shows its current step. **Done** finishes a step that places containers: anything still in a tray goes to the price the default pricing gives its colour. **Back** takes back your last choice or placement within the action. **Cancel** drops the action.
 
 ### Buying several containers
 A purchase is one action, however many containers you buy, as long as they come from one player and you have room for them. So a purchase stays open: drag a container from the seller to one of your harbor lots, then the next, and the next. The same holds for buying from a harbor onto your ship, and for loading from the Bank.
@@ -121,7 +121,7 @@ The strip, the board, drags and the keyboard (next section) all do the same thin
    - your own lots: Produce, or Reprice that store.
 
    Inside an action you can also **click to place**: click a container (for sale, in a tray, or on your lots), then click the place where it goes. The places it may go light up while it is selected. Click it again to let go.
-3. **Drag pieces**, as at a real table. While you hold a piece, every place that would take it is outlined in yellow, and the one it would land on in white. You need not hit it exactly: a drop just beside it counts. If the drop doesn't fit, the piece slides back and a note says why. A drag can also start an action:
+3. **Drag pieces**, as at a real table. While you hold a piece, every place that would take it has a yellow line along its foot, and the one it would land on a thick yellow frame. You need not hit it exactly: a drop just beside it counts. If the drop doesn't fit, the piece slides back and a note says why. A drag can also start an action:
    - your ship onto a dock or the open sea: Sail,
    - a factory or a warehouse from the supply (in the strip) onto your track: Build,
    - an auction token onto a Bank lot: Call Bank on it,
@@ -137,7 +137,7 @@ Select several containers, then move them all with one gesture. The selected one
 - **Ctrl+click** a container to add it to the selection or take it out. **Shift+click** selects the run from the last one you clicked.
 - **Draw a box**: press on empty table (not on a piece) and drag. The movable containers inside the box are selected (with Ctrl held, added).
 - **Drag** any selected container, and the whole selection goes with it. Or **click a place**, and they all go there.
-- In a picking step (buying, loading, putting containers onto a Bank bid) the selection *is* the pick: **Done** or Enter takes them. Each container you can take shows a number: press it to select that container (again to unselect), for example **1**, **2**, **3**, then **Enter**.
+- In a picking step (buying, loading, putting containers onto a Bank bid) the selection *is* the pick: **Done** or Enter takes them. A digit is a price here too: **3** selects a container from the $3 lot, **3** again the next one there, and once more, when all of them are selected, lets them go. So **2**, **3**, **3**, **Enter** takes one container for $2 and two for $3. Where there are no prices (your place at the Bank, Container Island), the digits count the containers from the left.
 - A group move is one step: **Back** or Backspace takes it all back. If any container of the group can't go (no room, not enough cash), none of them moves, and a note says why.
 
 ## The keyboard
@@ -148,7 +148,7 @@ You can play a whole game without the mouse. The keys follow the action that is 
 | **B P F H S R C L** | Start an action: Build, Produce, Factory purchase, Harbor purchase, Sail, Reprice, Call Bank, Load from the Bank |
 | **E** | End turn (Enter confirms in the panel that follows) |
 | **+** / **-** | Take a loan / repay one |
-| **1** to **9** | In a list of options: choose that option. When placing on your lots: the **price**, $1 to $4 in the factory, $2 to $6 in the harbor. The selected containers (or the highlighted one) go onto that lot. A price you can't use is refused, with the prices you can use. For an amount (a bid): type it. When picking (buying, loading): select the container with that number (**0** is the tenth). **Enter** takes the selected ones |
+| **1** to **9** | In a list of options: choose that option. When placing on your lots: the **price**, $1 to $4 in the factory, $2 to $6 in the harbor. The selected containers (or the highlighted one) go onto that lot. A price you can't use is refused, with the prices you can use. For an amount (a bid): type it. When picking (buying): select a container from the lot of that **price**. When loading: select the first, second and so on (**0** is the tenth). **Enter** takes the selected ones |
 | **Up**, **Down** | In a list: move the highlight. For an amount: one more or less. When placing: the previous or next place |
 | **Left**, **Right** | When placing: the previous or next container in the same place |
 | **Tab** / **Shift+Tab** | Next or previous option, or place |
@@ -162,7 +162,7 @@ You can play a whole game without the mouse. The keys follow the action that is 
 | **F11** | Full screen off and on |
 | **?** | The keyboard shortcuts |
 
-The highlighted container has a white frame, the selected ones a light blue one. In a list the highlighted option's places are outlined in white.
+The highlighted container has white brackets round it, a selected one a light blue frame. In a list the highlighted option's places have thick white brackets.
 
 **An example turn.** Produce with three factories, then buy from an opponent:
 1. **P**: the new containers wait in the tray. Press **1**, **2**, **3** to put them on your $1, $2 and $3 lots, one by one (or **Ctrl+A**, **2** to put them all at $2). **Enter** finishes.
@@ -239,4 +239,4 @@ The Bank's container lots start with 2, 1 and 0 containers, and its cash lots ho
 - **Loans.** Each loan still held costs $11.
 - **Ties.** The tie-break is the most factory stock.
 
-**Interpretations.** These are recorded in `ROADMAP.md`. Scoring cards D and E are inferred from the colour cycle of the others. Bluff cards exist but are never used, because sealed bids are simply hidden.
+**Not in the game.** Bluff cards exist but are never used, because sealed bids are simply hidden. The rule questions the rulebook leaves open are answered in `ROADMAP.md`.
