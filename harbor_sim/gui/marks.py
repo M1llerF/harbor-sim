@@ -105,8 +105,8 @@ class TurnMarks:
             p, q = leave(start, end.center), leave(end, start.center)
             if np.hypot(q[0] - p[0], q[1] - p[1]) >= SHORT and not start.contains(*q):
                 trail(a, p, q, MASTER[PLATE[colour]], keep)
-                spots += [(round(p[0] + (q[0] - p[0]) * k / 8) - 4, round(p[1] + (q[1] - p[1]) * k / 8) - 5)
-                          for k in (4, 3, 5, 2, 6)]
+                spots += [(round(p[0] + (q[0] - p[0]) * k / 8) - 4, round(p[1] + (q[1] - p[1]) * k / 8) - 5 + aside)
+                          for aside in (0, -10, 10) for k in (4, 3, 5, 2, 6)]        # (on the trail, or close to it)
             else:
                 spots += beside(end)
         return spots
