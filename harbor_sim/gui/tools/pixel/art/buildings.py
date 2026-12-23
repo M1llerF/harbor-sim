@@ -44,6 +44,10 @@ def gable(cv, x0, x1, y0, ridge, eave, base, lit, dark, wall, light=None):
     cv.paint(rect(cv, x0, eave, x1, eave + 1), "ink")
 
 
+DROP = ("..f..", "..f..", ".fff.", ".fff.", "fffff", "fwfff", ".fff.")
+CORN = ("..yy...", ".yoyy..", ".yyoy.g", "gyoyygg", "ggyoygd", ".gdygd.", "..gdd..", "...d...")
+CAR_SIGN = ("...wwwww....", "..wccwccw...", ".wcccwcccww.", "wwwwwwwwwwww", ".wkkwwwwkkw.")
+SHIRT_SIGN = ("yyy.yyy", "yyyyyyy", "y.yyy.y", "..yyy..", "..yyy..")
 DRIVE = 21                                                   # the first of the drive's three rows in a factory cell
 
 
@@ -65,6 +69,19 @@ def windows(cv, xs, y0, y1, w=2):
     with cv.tagged(looks.WINDOW):
         for x in xs:
             cv.paint(rect(cv, x, y0, x + w, y1), "asphalt_dk")
+
+
+# What a factory makes, on a sign beside its door: x in the cell, picture, colors.
+SIGNS = {"white": (3, CAR_SIGN, {"k": "ink", "w": "white", "c": "crest"}),
+         "yellow": (2, SHIRT_SIGN, {"k": "ink", "y": "yellow"})}
+
+
+def machine(cv, x0, y0, at, name, frame):
+    """A factory's big window on its machine, which stands still in one of its frames."""
+    pictures, colours = fr.FRAMES[name]
+    x, y, w, h = x0 + at[0], y0 + at[1], len(pictures[0][0]), len(pictures[0])
+    cv.paint(rect(cv, x - 1, y - 1, x + w + 1, y + h + 1), "ink")
+    cv.blit(x, y, pictures[frame], colours, shadow=())
 
 
 def factory(cv, x0, y0, color, th):
@@ -91,40 +108,39 @@ def factory(cv, x0, y0, color, th):
         cv.paint(rect(cv, x0 + 5, y0 + 16, x0 + 8, foot), "wood_dk")
         cv.paint(rect(cv, x0 + 7, y0 + 18, x0 + 8, y0 + 19), "yellow_dk")
         cv.paint(rect(cv, x0 + 4, y0 + 14, x0 + 9, y0 + 15), canopy)            # its lintel
-    elif color == "blue":         # chemical works: tanks piped into the filling shed
+    elif color == "blue":         # water works: tanks piped into the bottling shed
         cylinder(cv, x0 + 7, y0 + 1, 5, 11, o, lt, d, o)
         cylinder(cv, x0 + 17, y0 + 3, 4, 10, o, lt, d, o)
         gable(cv, x0 + 22, x0 + 32, y0 + 6, y0 + 9, y0 + 12, foot, o, d, wall, lt)
         px, py, length = fr.PIPE
-        cv.paint(rect(cv, x0 + px - 1, y0 + py - 1, x0 + px + length, y0 + py + 2), "ink")
-        cv.paint(rect(cv, x0 + px, y0 + py, x0 + px + length, y0 + py + 1), "steel")
-    elif color == "yellow":       # textile mill: sawtooth roof with north-light glazing
+        cv.paint(rect(cv, x0 + px - 1, y0 + py - 1, x0 + px + length, y0 + py + 3), "ink")
+        cv.paint(rect(cv, x0 + px, y0 + py, x0 + px + length, y0 + py + 2), "steel")
+        cv.blit(x0 + 5, y0 + 6, DROP, {"f": "foam", "w": "white"}, shadow=())
+    elif color == "yellow":       # textile mill: the weaving room shows through the roof
         raised(cv, x0 + 2, y0 + 3, x0 + 31, y0 + 13, foot, o, wall)
-        for x in range(x0 + 2, x0 + 31):
-            k = (x - x0 - 2) % 6
-            if k in (4, 5) and x < x0 + 26:                      # the last bay ends at the wall
-                cv.paint(rect(cv, x, y0 + 3, x + 1, y0 + 13), "crest" if k == 5 else d)
         cv.paint(rect(cv, x0 + 2, y0 + 3, x0 + 31, y0 + 4), lt)
+        machine(cv, x0, y0, fr.MILL_WINDOW, "loom_yellow", 0)
         windows(cv, [x0 + wx for wx in fr.WINDOWS], y0 + 15, y0 + 18)
         cylinder(cv, x0 + 5.5, y0 + 1, 1.5, 3, "ink", "ink", "steel_dk", "steel", ry=1.5)
-    elif color == "green":        # food plant: a conveyor over the silo tops drops into the packing shed
+    elif color == "green":        # food plant: a conveyor takes corn over the silos to the packing shed
         cylinder(cv, x0 + 7, y0 + 2, 5, 10, o, lt, "grey1", "white")
         cylinder(cv, x0 + 17, y0 + 2, 4, 11, o, lt, "grey1", "white")
         gable(cv, x0 + 22, x0 + 32, y0 + 6, y0 + 9, y0 + 12, foot, o, d, wall, lt)
+        cv.blit(x0 + 4, y0 + 9, CORN, {"y": "yellow", "o": "yellow_dk", "g": "green", "d": "green_dk"}, shadow=())
         path = np.zeros((cv.h, cv.w), bool)
         for px, py in fr.CONVEYOR:
             path[y0 + py, x0 + px] = True
         cv.paint(path | shift(path, 0, 1) | shift(path, 0, -1), "ink")
         cv.paint(path, "grey1")
     else:                         # white: assembly plant, flat roof with skylights and a fan unit
-        raised(cv, x0 + 2, y0 + 2, x0 + 31, y0 + 13, foot, "white", wall)
-        for sx, sy in fr.SKYLIGHTS:
-            with cv.tagged(looks.WINDOW):
-                cv.paint(rect(cv, x0 + sx, y0 + sy, x0 + sx + 5, y0 + sy + 7), "crest")
-            cv.paint(rect(cv, x0 + sx, y0 + sy, x0 + sx + 5, y0 + sy + 1), "shallow_lt")
-        raised(cv, x0 + 21, y0 + 4, x0 + 28, y0 + 8, y0 + 10, "grey1", "steel")
-        cv.paint(rect(cv, x0 + 23, y0 + 5, x0 + 26, y0 + 7), "asphalt")
-        windows(cv, (x0 + 4, x0 + 8, x0 + 12), y0 + 15, y0 + 18, 3)
+        raised(cv, x0 + 2, y0 + 2, x0 + 31, y0 + 13, foot, "white", "white")
+        machine(cv, x0, y0, fr.PLANT_WINDOW, "weld_white", 3)
+        raised(cv, x0 + 22, y0 + 4, x0 + 29, y0 + 11, y0 + 12, "white", "grey1")
+        cv.blit(x0 + 23, y0 + 5, *(lambda f, c: (f[0], c))(*fr.FRAMES["fan"]), shadow=())
+    if color in SIGNS:
+        x, rows, colours = SIGNS[color]
+        with cv.tagged(looks.LAMP):
+            cv.blit(x0 + x, y0 + 13, fr.outlined(rows)[0], colours, shadow=())
     dx, dy, w, h = fr.DOORS[color]
     loading_door(cv, x0 + dx, y0 + dy, w, h, canopy)
     drive(cv, th, x0 + dx - 1, x0 + 33, foot + 1)

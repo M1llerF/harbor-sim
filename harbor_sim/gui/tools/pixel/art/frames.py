@@ -55,11 +55,12 @@ GARAGE = ("g.....g",                # the ramp of a lane that ends at the bottom
 DOORS = {"red": (12, 15, 10, 5), "blue": (23, 15, 8, 5), "yellow": (12, 15, 10, 5), "green": (23, 15, 8, 5),
          "white": (19, 15, 10, 5)}
 CONVEYOR = [(x, 4) for x in range(8, 21)] + [(21, 5), (22, 6), (23, 7), (24, 8), (25, 8)]    # silos to shed roof
-PIPE = (5, 13, 17)                  # x, y, length: tank to tank to filling shed
-WINDOWS = (4, 8, 24, 28)            # the mill's windows, 2 wide
+PIPE = (6, 15, 16)                  # x, y, length: tank to tank to bottling shed, 2 high
+WINDOWS = (24, 28)                  # the mill's small windows, 2 wide
 VENT = (6, 7)                       # the foundry's barred furnace vent, 11 x 2
 FLARE = (26, 1)                     # and the flame on its tall stack, 5 x 5
-SKYLIGHTS = ((5, 4), (12, 4))       # the assembly plant's, 5 x 7
+MILL_WINDOW = (10, 4)               # its big one on the weaving room, 18 x 9
+PLANT_WINDOW = (4, 3)               # the assembly plant's big one, 16 x 9
 
 
 def shutter(w, h, shut):
@@ -83,32 +84,63 @@ def along(path, every, letter, size=1):
     return tuple(frames)
 
 
-def shuttles(w=26, period=8):
-    """White shuttles crossing behind the mill's windows, seen only through the glass."""
-    glass = [wx - WINDOWS[0] + i for wx in WINDOWS for i in (0, 1)]
+def weaving(period=6):
+    """Behind the mill's big window: a spool of yarn turns, its thread runs to a roller, checked cloth comes down."""
     frames = []
     for k in range(period):
-        g = Grid(w, 3)
-        for x in glass:
-            g.rect(x, 0, x + 1, 3, "y")
-            if (x - k) % period in (0, 1):
-                g.a[1, x] = "w"
+        g = Grid(18, 9).rect(0, 0, 18, 9, "n")
+        g.rect(0, 0, 8, 1, "e").rect(0, 8, 8, 9, "e")                                     # the spool
+        for y in range(1, 8):
+            wide = 1 if y in (1, 7) else 0
+            g.rect(1 + wide, y, 7 - wide, y + 1, "yo"[y % 2])
+            if y % 2 and 1 + wide <= 6 - k % 6 < 7 - wide:
+                g.a[y, 6 - k % 6] = "y"
+        g.rect(7, 3, 9, 4, "y").rect(8, 2, 10, 3, "y").rect(9, 0, 18, 2, "b").rect(9, 0, 10, 2, "e").rect(17, 0, 18, 2, "e")
+        for y in range(2, 9):                                                               # the cloth
+            for x in range(10, 17):
+                line = (y - k) % 6
+                g.a[y, x] = "w" if line in (0, 3) or x in (11, 15) else "y"
         frames.append(g.rows())
     return tuple(frames)
 
 
+ARM_DOWN = ("......ooo.......", ".....ookoo......", "....oo...oo.....", "....ok...ooo....", ".........oko....", ".........ooo....", ".........ooo....", "........ooooo...")
+ARM_UP = ("...oooooo.......", "..oo...okoo.....", "..ok.....oo.....", ".........ooo....", ".........oko....", ".........ooo....", ".........ooo....", "........ooooo...")
+CAR = ("..wwww..", ".wkkwkw.", "wwwwwwww", ".kk..kk.")
+SPARK = (("w.w", ".y.", "w.w"), (".y.", "ywy", ".y."))
+
+
 def welding():
-    """An orange arm crossing one skylight, sparks under the other."""
-    spark = ((), ("w.w", ".y.", "w.w"), (".y.", "ywy", ".y."), (), ("w.w", ".y.", "w.w"), ())
+    """Behind the plant's big window: cars ride on a belt, and a jointed robot arm bends down and welds each."""
     frames = []
-    for k, burst in enumerate(spark):
-        g = Grid(12, 6)
-        arm = (0, 1, 2, 3, 2, 1)[k]
-        g.rect(arm, 0, arm + 2, 4, "o").rect(arm, 4, arm + 2, 5, "k")
-        for j, row in enumerate(burst):
-            for i, c in enumerate(row):
-                if c != ".":
-                    g.a[2 + j, 8 + i] = c
+    for arm, boxes, spark in ((ARM_DOWN, (1,), 0), (ARM_DOWN, (1,), 1), (ARM_DOWN, (1,), 0), (ARM_UP, (1,), None),
+                              (ARM_UP, (4, -8), None), (ARM_UP, (7, -5), None), (ARM_UP, (10, -2), None), (ARM_UP, (13, 1), None)):
+        g = Grid(16, 9).rect(0, 0, 16, 9, "c").rect(0, 8, 16, 9, "k")
+        shift = boxes[0] % 2
+        for x in range(shift, 16, 2):
+            g.a[8, x] = "s"
+        for x, y, rows in ((0, 0, arm), *((x, 4, CAR) for x in boxes), *([] if spark is None else [(4, 2, SPARK[spark])])):
+            for dy, row in enumerate(rows):
+                for dx, c in enumerate(row):
+                    if c != "." and 0 <= x + dx < 16:
+                        g.a[y + dy, x + dx] = c
+        frames.append(g.rows())
+    return tuple(frames)
+
+
+FAN = ((".dwd.", "ddwdd", "wwgww", "ddwdd", ".dwd."), (".ddd.", "dwdwd", "ddgdd", "dwdwd", ".ddd."))
+
+
+def kernels(every=6):
+    """Corn on the conveyor, in heaps two pixels high."""
+    frames = []
+    for k in range(every):
+        g = Grid(26, 9)
+        for i, (x, y) in enumerate(CONVEYOR):
+            if (i - k) % every < 3:
+                g.a[y, x] = "g"
+                if (i - k) % every == 1:
+                    g.a[y - 1, x] = "g"
         frames.append(g.rows())
     return tuple(frames)
 
@@ -220,11 +252,11 @@ FRAMES = {
     "garage_top": ((mirrored(GARAGE),), {"g": "grey3", "a": "asphalt_dk", "k": "ink", "y": "yellow"}),
     # factories at work
     "flare_red": (FLAME, {"o": "orange", "y": "yellow"}), "embers_red": (EMBERS, {"o": "orange", "y": "yellow"}),
-    "flow_blue": (along([(x, 0) for x in range(PIPE[2])], 6, "s", 3), {"s": "foam"}),
-    "loom_yellow": (shuttles(), {"y": "yellow", "w": "white"}),
-    "grain_green": (along(CONVEYOR, 5, "g", 2), {"g": "yellow"}),
-    "fan": ((("b...b", "..k..", "b...b"), ("..b..", "b.k.b", "..b..")), {"b": "asphalt", "k": "ink"}),
-    "weld_white": (welding(), {"o": "orange", "k": "ink", "w": "white", "y": "yellow"}),
+    "flow_blue": (tuple((row, row) for row, in along([(x, 0) for x in range(PIPE[2])], 6, "s", 3)), {"s": "foam"}),
+    "loom_yellow": (weaving(), {"n": "asphalt_dk", "b": "wood_dk", "e": "sand_lt", "y": "yellow", "o": "yellow_dk", "w": "white"}),
+    "grain_green": (kernels(), {"g": "yellow"}),
+    "fan": (FAN, {"d": "asphalt_dk", "w": "white", "g": "grey3"}),
+    "weld_white": (welding(), {"c": "grey2", "o": "orange", "k": "ink", "w": "white", "s": "steel", "y": "yellow"}),
     **{f"door_{colour}": (tuple(shutter(w, h, shut) for shut in (h - 1, h // 2, 1)), {"k": "ink", "s": "steel", "d": "steel_dk"})
        for colour, (_, _, w, h) in DOORS.items()},
     # building sites
