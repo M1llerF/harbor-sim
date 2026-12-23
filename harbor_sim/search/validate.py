@@ -10,7 +10,7 @@ import json
 import multiprocessing
 import time
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from pathlib import Path
 
 from ..agents import PARAM_GROUPS, HeuristicParams

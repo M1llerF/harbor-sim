@@ -26,7 +26,7 @@ from enum import Enum
 from typing import Any, Iterable, NamedTuple, Optional, Sequence
 
 from .. import components as C
-from ..components import Color, PlayerColor
+from ..components import PlayerColor
 from ..interact.pieces import PIECE_KINDS, WAREHOUSE, Token, container, count_in, factory, ship_token
 from ..interact.specs import BOUGHT, tray
 from ..state import GameState, Location, LotKind, Side

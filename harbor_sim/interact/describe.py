@@ -74,14 +74,6 @@ _GROUPS = {
 }
 
 
-def group_moves(moves: Sequence[Move]) -> dict[str, list[Move]]:
-    """Moves by group, groups in GROUP_ORDER."""
-    grouped: dict[str, list[Move]] = {group: [] for group in GROUP_ORDER}
-    for move in moves:
-        grouped[move_group(move)].append(move)
-    return {group: listed for group, listed in grouped.items() if listed}
-
-
 def describe_move(move: Move, state: GameState, actor: int, names: Sequence[str],
                   reveal_bid: bool = True) -> str:
     """`state` is the state just before the move."""

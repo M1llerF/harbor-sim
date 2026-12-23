@@ -6,7 +6,6 @@ import argparse
 import pickle
 import statistics
 import time
-from pathlib import Path
 
 from ..agents import HeuristicAgent
 from ..play import play_game

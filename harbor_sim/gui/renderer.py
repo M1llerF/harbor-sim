@@ -20,11 +20,9 @@ from typing import Iterable, Optional, Sequence
 
 from ..interact.pieces import PIECE_KINDS
 from .assets_index import ASSETS_DIR, SCALES, asset_file, best_scale
-from .scene import SEATINGS, Point, Quad, Sprite
+from .scene import SEATINGS, Quad, Sprite
 from .skins import PHOTO, Skin
 
-SEA = PHOTO.sea
-SEA_DARK = "#214d74"
 HIGHLIGHT = "#ffd23f"
 FAMILY = "Segoe UI"
 STYLES = {  # text colour, plate fill, frame outline
