@@ -186,17 +186,11 @@ def test_score_table_text():
     assert describe.card_summary(card) == "white $10, green $10/5, red $6, blue $4, yellow $2"
 
 
-def _window(capfd, skin=None):
+def _window(skin=None):
     tk = pytest.importorskip("tkinter")
-    root = None
-    for _ in range(5):           # on Windows, Tk start-up fails now and then while pytest redirects the std handles
-        try:
-            with capfd.disabled():
-                root = tk.Tk()
-            break
-        except tk.TclError:
-            continue
-    if root is None:
+    try:
+        root = tk.Tk()
+    except tk.TclError:
         pytest.skip("no display")
     from harbor_sim.gui.app import HarborApp
     app = HarborApp(root, delay_ms=0, auto_close=True, skin=skin)  # auto_close: stays a window, not full screen
@@ -206,18 +200,18 @@ def _window(capfd, skin=None):
 
 
 @pytest.fixture
-def window(capfd):
+def window():
     """The window in the default look: the pixel table and its control strip."""
-    app = _window(capfd)
+    app = _window()
     yield app
     app.root.destroy()
     assert not app.errors            # (what Tk's callbacks raised: a timer's error stops no test by itself)
 
 
 @pytest.fixture
-def photo_window(capfd):
+def photo_window():
     """The window in the photo look: the player-aid card and the move panel."""
-    app = _window(capfd, "photo")
+    app = _window("photo")
     yield app
     app.root.destroy()
     assert not app.errors
