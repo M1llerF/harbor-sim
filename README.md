@@ -2,11 +2,15 @@
 
 A turn based economic board game about container shipping, played on the desktop against bots. You build factories and warehouses, set the prices of your goods, buy from your rivals, sail to Container Island and bid in secret for the cargo that others deliver. Every opponent hides what each container colour is worth to them.
 
+![A table of four players by day](docs/table_day.png)
+
 - 3 to 5 players. You can take a seat or watch the bots play.
 - Play with the mouse (drag or click) or with the keyboard only.
 - A hand drawn pixel table with small scenes, a day and a night.
 - Four kinds of bot. The strongest one searches ahead with its own C++ engine.
 - The rules engine works without the window, so you can also use it for experiments with your own bots.
+
+![The same table at night](docs/table_night.png)
 
 ## Install
 You need Windows and Python 3.13 or newer. The window uses tkinter, which comes with the Python installer from python.org.
