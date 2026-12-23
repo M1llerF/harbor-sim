@@ -14,6 +14,7 @@ from typing import Iterable, Optional
 import numpy as np
 
 from .. import components as C
+from ..interact.flow_run import CardAction
 from ..interact.pieces import WAREHOUSE, Token, container, factory, ship_token
 from ..state import GameState, Location, LotKind, Side
 from ..zones import (Piece, ZoneId, ZoneKind, bank_bid, bank_cash, bank_lot, containers_in, delivery_bid, dock, holding,
@@ -50,10 +51,10 @@ class ArtScene(ArtLayout):
         self.look = "day"
         self.pictures: dict[str, tuple] = {}          # every piece by day, with its tags, to dress it for another look
 
-    def layout(self, state: GameState, draft=None, sealed_bidders: Iterable[int] = ()) -> list[Sprite]:
-        """Everything to draw for this state: the backdrop, then every piece. `draft` (a running flow)
+    def layout(self, state: GameState, flow=None, sealed_bidders: Iterable[int] = ()) -> list[Sprite]:
+        """Everything to draw for this state: the backdrop, then every piece. `flow` (a running flow)
         adds what its trays hold; `sealed_bidders` show a sealed delivery bid."""
-        staged = dict(draft.staged) if draft is not None else {}
+        staged = dict(flow.staged) if flow is not None else {}
         existing = set(zones_of(state))
 
         def held(zone: ZoneId) -> Counter:
@@ -66,7 +67,7 @@ class ArtScene(ArtLayout):
         ships = self._ship_load(state, held)
         for seat in self.positions:
             sprites += self._board(state, seat, held, ships)
-        sprites += self._bank(state, held, ships, draft)
+        sprites += self._bank(state, held, ships, flow)
         sprites += self._island(state, held, ships)
         sprites += self._at_sea(state, ships)
         sprites += self._trays(state, staged, existing, held)
@@ -170,7 +171,7 @@ class ArtScene(ArtLayout):
                 ship_pieces.append((ident, piece))
         return sprites + self._with_holds(state, ship_pieces, lambda s: dock(Location.HARBOR, seat))
 
-    def _bank(self, state: GameState, held, ships, draft=None) -> list[Sprite]:
+    def _bank(self, state: GameState, held, ships, flow=None) -> list[Sprite]:
         bank = state.bank
         seated = {p.color.value: p.index for p in state.players}
         money = cargo = None
@@ -182,10 +183,11 @@ class ArtScene(ArtLayout):
                 cargo = (bidder, auction.lot, colours(held(bank_bid(auction.bidder, Side.FACTORY))),
                          colours(held(bank_bid(auction.bidder, Side.HARBOR))))
         if cargo is None:
-            cargo = self._staged_bid(state, held, draft)
+            cargo = self._staged_bid(state, held, flow)
+        bidding = flow is not None and flow.flow.action is CardAction.CALL_BANK
         bank_state = dict(lots_cargo=tuple(colours(held(bank_lot(i))) for i in range(C.BANK_LOT_COUNT)),
                           holding={c: colours(held(holding(i))) for c, i in seated.items()},
-                          cash=tuple(bank.cash_lots), money=money, cargo=cargo, bidding=draft is not None)
+                          cash=tuple(bank.cash_lots), money=money, cargo=cargo, bidding=bidding)
         bidder = {LotKind.CONTAINER: None, LotKind.CASH: None}
         for auction in bank.auctions:
             bidder[auction.kind] = auction.bidder
@@ -217,14 +219,14 @@ class ArtScene(ArtLayout):
         return sprites + self._with_holds(state, ship_pieces, lambda s: dock(Location.BANK))
 
     @staticmethod
-    def _staged_bid(state: GameState, held, draft):
+    def _staged_bid(state: GameState, held, flow):
         """A container bid a running flow has staged before its auction exists: the counter shows it, and
         the line marks the cash lot the flow chose."""
         for p in state.players:
             factory_side = colours(held(bank_bid(p.index, Side.FACTORY)))
             harbor_side = colours(held(bank_bid(p.index, Side.HARBOR)))
             if factory_side or harbor_side:
-                chosen = getattr(draft, "choices", {}).get("lot") if draft is not None else None
+                chosen = flow.choices.get("lot") if flow is not None else None
                 lot_index = chosen.key if isinstance(chosen, ZoneId) and chosen.kind is K.BANK_CASH else 0
                 return p.color.value, lot_index, factory_side, harbor_side
         return None
