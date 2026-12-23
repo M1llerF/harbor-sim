@@ -51,14 +51,14 @@ The engine is unchanged. The arena wraps it.
     unpickles anything a bot sends. The referee validates every move with `engine.step` on the real
     state, so the engine's own rules are the only legality check. No game logic is duplicated.
 - **`Observation`** (`arena/observation.py`), for the deciding seat only:
-  - `view`: the engine's existing `PlayerView` (redacted state; own card; `sealed_bidders`).
+  - `view`: the engine's existing `PlayerView` (redacted state, own card, `sealed_bidders`).
   - `history`: the public records since this seat's previous observation:
-    - every move with its actor; another seat's unrevealed `Bid` is replaced by `SealedBid(actor, runoff)`;
+    - every move with its actor, though another seat's unrevealed `Bid` is replaced by `SealedBid(actor, runoff)`,
     - the public journal events, plus this seat's own private ones.
   - `clock`: the seat's remaining time bank and the per-decision limit.
   - Legal moves are not sent. The SDK computes `legal_moves(obs.view.state, pricing)` locally. This
     list provably equals the real state's for the viewer's decision (tested). Bots may also submit any
-    other move (custom layouts, bids); the referee accepts any legal one.
+    other move (custom layouts, bids). The referee accepts any legal one.
 - **Bot API** (`arena/sdk.py`): a bot package is a folder with `bot.py` that defines
   `make_bot(seed: int, info: GameInfo)`. It returns an object with `choose(obs: Observation) -> Move`.
   `GameInfo` holds the seat, the player count, the length and the limits. It never holds opponent
@@ -67,12 +67,12 @@ The engine is unchanged. The arena wraps it.
 - **Existing agents** run in the sandbox unchanged through `arena/bots/agent_bot.py`, which wraps any
   `Agent`. Random, heuristic, evolved and all the style baselines are seated exactly like competitors.
 
-### Sandbox enforcement (Windows, no admin rights needed; all tested by attack bots)
+### Sandbox enforcement (Windows, no admin rights needed, all tested by attack bots)
 
 | threat | enforcement |
 |---|---|
 | read the referee's memory (real state, seeds) | Bots run at **Low integrity** (a low-labelled interpreter copy). The OS refuses a low process read access to the medium-integrity referee. |
-| read an opponent bot's memory (its card, its plans) | Each bot process is created **suspended** and labelled Medium (no-read-up, no-write-up) **before it runs any code**. Peers at Low cannot open it; the referee can. |
+| read an opponent bot's memory (its card, its plans) | Each bot process is created **suspended** and labelled Medium (no-read-up, no-write-up) **before it runs any code**. Peers at Low cannot open it. The referee can. |
 | tamper with the engine, results, archives or workspaces | A Low process cannot write any medium-labelled file, which covers the whole user profile. |
 | read evaluation secrets or sealed workspaces | Seeds exist only in the referee's memory. Workspaces are encrypted while sealed (section 5). |
 | use more CPU, memory or processes | A Windows **job object** per bot: hard memory cap, CPU hard cap of one logical core, at most one process (no subprocess or multiprocessing), killed with the referee. |
@@ -95,10 +95,10 @@ The engine is unchanged. The arena wraps it.
 | move history, public events, revealed bids | public | yes | `history` |
 | who has placed a sealed bid | public | yes | `view.sealed_bidders`, history |
 | opponents' cash and loans | cash is secret in hand, but every cash flow is public | yes, as an exact inference | A tracker that rebuilds every player's cash and loans from the history alone matches the view at every decision (test). |
-| opponents' scoring cards | secret | **no** | blanked; byte-identical observations under any deal |
-| unused scoring cards (3–4 players) | secret | **no** | `unseen_cards()` lists all candidates |
-| unrevealed sealed bids, the loans behind them, bluff-card use | secret | **no** | withdrawn; byte-identical observations under any bid |
-| game seed, RNG state | n/a | **no** | not in the state; seeds secret and 64-bit |
+| opponents' scoring cards | secret | **no** | blanked, byte-identical observations under any deal |
+| unused scoring cards (3 to 4 players) | secret | **no** | `unseen_cards()` lists all candidates |
+| unrevealed sealed bids, the loans behind them, bluff-card use | secret | **no** | withdrawn, byte-identical observations under any bid |
+| game seed, RNG state | n/a | **no** | not in the state, seeds secret and 64-bit |
 | future random events | none exist after setup | n/a | the engine is deterministic |
 | opponent identity | not a game fact | **no** | not sent |
 | inferable: opponents' cards (from deliveries, bids, purchases), likely bids | inferable | bots may infer | allowed and encouraged |
@@ -112,9 +112,9 @@ so showing it would leak part of the bid. It becomes public at the reveal.
 - **Machine.** Intel i5-8365U: 4 cores / 8 threads, 1.6 GHz base. 15.8 GB RAM, about 5 GB free with the
   user's apps open. Intel UHD 620: **no usable GPU** (no CUDA). 49 GB free disk. **On battery
   (75%) at the start.**
-- **Reserved for the user and the system.** Logical CPUs 0–1 (physical core 0), 3 GB RAM.
+- **Reserved for the user and the system.** Logical CPUs 0 to 1 (physical core 0), 3 GB RAM.
 - **Training jobs.** Run through `python -m harbor_sim.arena.train_run --who X -- <command>`. Each job runs in a job object pinned to
-  logical CPUs 2–7 (6 threads), with a 4 GB memory cap and a 64-process cap. Run time is measured with
+  logical CPUs 2 to 7 (6 threads), with a 4 GB memory cap and a 64-process cap. Run time is measured with
   `QueryUnbiasedInterruptTime`, so machine sleep is never charged. The budget is charged only while a
   job runs. When the budget is spent, the job is killed. Jobs must checkpoint to survive that.
 - **Ad-hoc runs outside the runner** (tests, quick checks) are limited to 180 CPU-seconds per process.
@@ -157,8 +157,8 @@ not just detected.
   round's champion in a paired comparison, p < 0.05, in one of the last two rounds.
 - **Budgets are ceilings, not targets** (user, 2026-12-22). The time is allowed because training can be
   slow, but tokens are limited. Developers should:
-  - spend effort on compute (unattended training runs), not on long agent sessions;
-  - start a training job and wait for it, without polling;
+  - spend effort on compute (unattended training runs), not on long agent sessions,
+  - start a training job and wait for it, without polling,
   - stop and freeze as soon as the next idea is not worth its cost.
 
   A developer who finishes early loses nothing. Unused budget does not carry over.
@@ -175,8 +175,8 @@ not just detected.
   work.
 - **Final.** A blind tournament: both final submissions, each side's nominated best historical version,
   the champion archive and baselines, plus withheld opponents generated at that time. About 3 h.
-- **Estimated runtime.** At most about 4–8 h per round (development dominates), so at most about
-  25–40 h for 5 rounds. Early stopping should cut this well down; about 2–4 h per round is expected.
+- **Estimated runtime.** At most about 4 to 8 h per round (development dominates), so at most about
+  25 to 40 h for 5 rounds. Early stopping should cut this well down. About 2 to 4 h per round is expected.
   The battery guard can pause it. Every step checkpoints and can resume.
 
 ## 7. Evaluation methodology
@@ -186,20 +186,20 @@ not just detected.
   Initialisation gets a separate 15 s.
 - **Duplicate seat-rotation blocks.** One secret seed plus one lineup is played in all n cyclic seat
   rotations. Seat and deal luck cancel within the block.
-- **Paired comparisons.** To compare two versions of the same lineage (for example A₅ against A₄), each is
+- **Paired comparisons.** To compare two versions of the same lineage (for example A5 against A4), each is
   seated in the same blocks: same seeds, same opponents, same seat. We report the paired difference.
   Lineages are never seated together, so versions are compared through paired blocks, not head to head.
-- **Opponent pool** (all are sandboxed `HeuristicAgent` presets unless noted; styles are verified by
+- **Opponent pool** (all are sandboxed `HeuristicAgent` presets unless noted, styles are verified by
   behaviour counters):
-  - random;
-  - heuristic default; evolved 4p, 3p and 5p;
-  - industrial specialist (produces and builds factories);
-  - wholesale specialist (buys factory goods, many warehouses);
-  - shipping specialist (full ships, island-focused);
-  - Off-Shore Bank specialist;
-  - price-aggressive (undercuts at $1 and $3);
-  - conservative (cash reserve, no loans, low bids);
-  - opportunistic (high bids, takes leads);
+  - random,
+  - heuristic default, evolved 4p, 3p and 5p,
+  - industrial specialist (produces and builds factories),
+  - wholesale specialist (buys factory goods, many warehouses),
+  - shipping specialist (full ships, island-focused),
+  - Off-Shore Bank specialist,
+  - price-aggressive (undercuts at $1 and $3),
+  - conservative (cash reserve, no loans, low bids),
+  - opportunistic (high bids, takes leads),
   - unpredictable (parameters re-drawn every game, 10% random moves).
   The **withheld set** is new random presets drawn inside the final tournament, so no one has seen them.
 - **Formats per round.**
@@ -217,7 +217,7 @@ not just detected.
   - Breakdowns by opponent type, player count and seat.
   - Decision latency (mean, p95, max), strikes, and peak memory.
 - **Sample size.** Set from measured speed so that a win-share CI half-width is about ±0.04 per main
-  comparison: about 400–600 seat-games per bot per round. The exact numbers are fixed in each report.
+  comparison: about 400 to 600 seat-games per bot per round. The exact numbers are fixed in each report.
 - **Robustness rule.** A bot that beats its rival but falls below fair share against the unseen or style
   pool is not counted as improved. The champion archive keeps any version that is best on any one axis:
   overall rating, field, head to head, or unseen.
@@ -227,12 +227,12 @@ not just detected.
 - It passes the smoke test with no strikes. Its p95 decision latency is under 0.5 s and it never exceeds
   the bank. Peak memory is under 512 MB.
 - `NOTES.md`:
-  - the approach;
-  - what changed since the last version;
+  - the approach,
+  - what changed since the last version,
   - **evidence** (the developer's own reproducible benchmarks, with seeds and commands, against the
-    baselines and its own previous version);
-  - ablations for major components;
-  - analysis of lost games;
+    baselines and its own previous version),
+  - ablations for major components,
+  - analysis of lost games,
   - known weaknesses.
 - Dependencies: the standard library and numpy only, unless the orchestrator grants another library to
   **both** sides before a round. No network access or external APIs at run time.
@@ -252,7 +252,7 @@ the dependencies, the training commands and how to reproduce the result.
 | 3 | deliberate attempts to reach hidden information fail | An attack bot in the sandbox tried 7 things, and every one was BLOCKED: reading the referee's memory, finding or reading peer bots (it tried every PID), writing into the repo, the home folder or a temp folder, reading a protected folder, spawning a process, allocating 1 GB, and finding secrets in its environment. |
 | 4 | identical observations under different hidden states | The pickled observation bytes are identical when opponents' cards are redealt (over 30 states) and when opponents' sealed bids differ, including loan-funded ones (at least 15 bidding rounds). Separately, a tracker rebuilds every player's cash and loans from the history alone and matches the view at every decision (over 500 checks), so showing cash reveals nothing that perfect memory wouldn't. |
 | 5 | legal moves submit and validate | Every legal move in sampled games round-trips through the JSON codec. 17 malformed payloads are refused. Illegal, garbage, crashing, erroring, slow and pondering bots each get the right strike, timeout or forfeit, and the game continues every time. |
-| 6 | speed | 4p heuristic game: plain `play_game` 0.26 s, arena in process 0.30 s, arena sandboxed 1.20 s. Building and pickling an observation costs 236 µs on average (368 µs p95). The sandbox cost is about 1 s per game, mostly process start-up; it is small next to any bot that actually thinks. A sandboxed 56-game pilot tournament took 49 s with 5 workers. |
+| 6 | speed | 4p heuristic game: plain `play_game` 0.26 s, arena in process 0.30 s, arena sandboxed 1.20 s. Building and pickling an observation costs 236 µs on average (368 µs p95). The sandbox cost is about 1 s per game, mostly process start-up. It is small next to any bot that actually thinks. A sandboxed 56-game pilot tournament took 49 s with 5 workers. |
 
 Engine snapshot digest (SHA-256 of its manifest): `143b32a2015dccaf2c6be0b28b4444c5ced08af81732a43a62bebdf14091b580`.
 
