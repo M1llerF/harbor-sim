@@ -1,7 +1,7 @@
 """Makes self-play data and trains the value network: `python -m harbor_sim.ai.train PLAYERS [options]`.
 
-Data come from the native engine (policies from the population, or searches with --sims). Torch trains;
-the bot needs only the weights, saved as ai/value_<players>.npz and run by native/net.hpp."""
+Data come from the native engine (policies from the population, or searches with --sims). Torch trains.
+The bot needs only the weights, saved as ai/value_<players>.npz and run by native/net.hpp."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import numpy as np
 from ..state import setup_game
 from . import bridge
 from .bridge import install, net_path
-from .lab import CONFIG, SEARCH, WORKERS, a1_vector, draw_opponent, pointer
+from .lab import CONFIG, SEARCH, WORKERS, draw_opponent, pointer, reference_vector
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE.parent / "runs" / "ai"
@@ -35,7 +35,7 @@ def _generate(task):
     params = np.zeros((games, 5, lib.house_nparams()), dtype=np.float32)
     for g in range(games):
         for i in range(players):
-            params[g, i] = a1_vector(players) if search or rng.random() < 0.4 else draw_opponent(rng, players)
+            params[g, i] = reference_vector(players) if search or rng.random() < 0.4 else draw_opponent(rng, players)
             params[g, i, -2:] = rng.choice(((0, 0), (1.0, 0.1), (2.5, 0.2)))
     cfg = np.array(list({**SEARCH, "sims": 0, **(search or {})}.values()), dtype=np.float64)
     assert len(cfg) == CONFIG

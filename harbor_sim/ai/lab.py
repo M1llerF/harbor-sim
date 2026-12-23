@@ -1,7 +1,7 @@
 """Fast native matches for development: a searcher or a parameter set against a population of policies.
 
-Opponents are the arena's style presets, A's tuned round-1 sets and random presets, played by the native
-policy. Variants play the same deals from the same seat, so they compare in pairs."""
+Opponents are the arena's style presets, the reference parameters and random presets, played by the
+native policy. Variants play the same deals from the same seat, so they compare in pairs."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from . import bridge
 
 EXTRA = {"end_check": 1.0, "noise": 0.0, "bid_noise": 0.0}
 POLICY = Path(__file__).resolve().parent / "policy.json"
-A1_FILE = Path(__file__).resolve().parents[1] / "runs/competition/archive/A/r1/params.json"
+REFERENCE = Path(__file__).resolve().parent / "reference_params.json"
 WORKERS = 6
 SEARCH = {"seconds": 0.0, "sims": 400, "arms": 16, "max_extra_turns": 200, "margin_weight": 0.002,
           "prior_weight": 16, "prior_slope": 0.006, "horizon": 0, "net": 0,
@@ -35,8 +35,9 @@ def vector(params: HeuristicParams, **extra) -> np.ndarray:
     return np.array([*params.to_vector(), *{**EXTRA, **extra}.values()], dtype=np.float32)
 
 
-def a1_vector(players: int, **extra) -> np.ndarray:
-    return vector(HeuristicParams(**json.loads(A1_FILE.read_text())[str(players)]["params"]), **extra)
+def reference_vector(players: int, **extra) -> np.ndarray:
+    """A strong fixed opponent, and the start of every tuning run."""
+    return vector(HeuristicParams(**json.loads(REFERENCE.read_text())[str(players)]), **extra)
 
 
 def tuned_vector(players: int, noise: float = 0.0, bid_noise: float = 0.0) -> np.ndarray:
@@ -47,12 +48,12 @@ def tuned_vector(players: int, noise: float = 0.0, bid_noise: float = 0.0) -> np
 
 
 def draw_opponent(rng: random.Random, players: int) -> np.ndarray:
-    """A style preset (without A's end-of-game check), A's tuned set, or a random preset."""
+    """A style preset (without an end-of-game check), the reference, or a random preset."""
     roll = rng.random()
     if roll < 0.55:
         return vector(rng.choice(list(STYLES.values())), end_check=0.0)
     if roll < 0.8:
-        return a1_vector(players)
+        return reference_vector(players)
     return vector(random_params(rng, spread=0.6), end_check=rng.choice((0.0, 1.0)))
 
 
@@ -81,9 +82,9 @@ def _game(task) -> tuple:
 
 
 def evaluate(variants: dict[str, dict], blocks: int, seed: int = 0, counts=(3, 4, 4, 5), seconds: float = 55) -> dict[str, np.ndarray]:
-    """variants: name -> {params: {players: vector}, search: dict or None, population: {players: array},
-    net: a path pattern such as 'value_{}.npz', or None for the bot's own,
-    table: the opponents in seat order, instead of random ones}.
+    """Each named variant is a dict of params ({players: vector}), search (a dict or None),
+    population ({players: array}), net (a path pattern such as 'value_{}.npz', or None for the bot's own)
+    and table (the opponents in seat order, instead of random ones).
     Every variant plays the same deals. Stops after `seconds`, keeping the deals all variants finished."""
     bridge.load()
     tasks = []
@@ -117,7 +118,7 @@ def _duel(task) -> tuple:
     par, flags = np.zeros((5, lib.house_nparams()), dtype=np.float32), np.zeros(5, dtype=np.int32)
     cfg, out = np.zeros((5, CONFIG)), np.zeros(15)
     for i in range(players):
-        par[i] = a1_vector(players) if i in team else draw_opponent(rng, players)
+        par[i] = reference_vector(players) if i in team else draw_opponent(rng, players)
         if i in team:
             flags[i], cfg[i] = 1, list({**SEARCH, **sides[team[i]]["search"], "net": team[i],
                                       "pop_from": team[i] * len(sides[0]["population"][players]),
@@ -131,7 +132,7 @@ def _duel(task) -> tuple:
 
 
 def duel(a: dict, b: dict, label: str = "", games: int = 100000, seed: int = 0, seconds: float = 55, counts=(3, 4, 4, 5)) -> float:
-    """Two versions in the same games, in equal numbers; a spare seat goes to a population player.
+    """Two versions in the same games, in equal numbers. A spare seat goes to a population player.
     Each side: {search, population, net}. Prints a's win share minus b's."""
     bridge.load()
     tasks = ((k, counts[k % len(counts)], seed * 1_000_003 + k, (a, b)) for k in range(games))
@@ -164,13 +165,13 @@ def show(results: dict[str, np.ndarray]) -> None:
 
 
 def plans(players: int) -> list[np.ndarray]:
-    """The styles we consider for our own later turns: tuned, A's, a shipper, a wholesaler."""
+    """The styles we consider for our own later turns: tuned, reference, a shipper, a wholesaler."""
     ship = vector(replace(STYLES["shipping"], bid_fraction=0.7, runoff_fraction=0.9))
-    return [tuned_vector(players), a1_vector(players), ship, vector(STYLES["wholesale"])]
+    return [tuned_vector(players), reference_vector(players), ship, vector(STYLES["wholesale"])]
 
 
 def population(players: int, us: np.ndarray, *others: np.ndarray, mixed: int = 0, seed: int = 99) -> np.ndarray:
-    """Playout models: the first sets are our own plans; opponents are drawn from all sets, `mixed` of them from the
-    development opponents."""
+    """Playout models: the first sets are our own plans. Opponents are drawn from all sets, which
+    end with `mixed` random opponents."""
     rng = random.Random(seed)
     return np.stack([us, *others, *(draw_opponent(rng, players) for _ in range(mixed))])

@@ -1,7 +1,7 @@
 """Tunes the native policy by self-play: `python -m harbor_sim.ai.tune PLAYERS... --seconds 150`.
 
-CMA-ES over the policy's parameters. Half of the opponents come from the population (style presets, A's
-sets, random sets), half from a league of this run's earlier champions, so the policy has to beat strong
+CMA-ES over the policy's parameters. Half of the opponents come from the population (style presets, the
+reference, random sets), half from a league of this run's earlier champions, so the policy has to beat strong
 play too. Results go to ai/policy.json."""
 
 from __future__ import annotations
@@ -20,10 +20,10 @@ from ..agents import HeuristicParams
 from ..search.evolve import CMAES
 from ..state import setup_game
 from . import bridge
-from .lab import WORKERS, a1_vector, draw_opponent, pointer
+from .lab import WORKERS, draw_opponent, pointer, reference_vector
 
 POLICY = Path(__file__).resolve().parent / "policy.json"
-LOW, HIGH = (np.append(b, e) for b, e in zip(HeuristicParams.bounds(), (0.1, 12.0)))  # ..., end_check
+LOW, HIGH = (np.append(b, e) for b, e in zip(HeuristicParams.bounds(), (0.1, 12.0)))  # the bounds of end_check
 SPAN = HIGH - LOW
 
 
@@ -50,9 +50,9 @@ def _fitness(task) -> float:
 
 
 def tune(players: int, seconds: float, pool, games: int = 300, popsize: int = 18, seed: int = 0) -> np.ndarray:
-    start = (a1_vector(players)[:len(LOW)] - LOW) / SPAN
+    start = (reference_vector(players)[:len(LOW)] - LOW) / SPAN
     cma, rng = CMAES(np.clip(start, 0, 1), 0.1, popsize), np.random.default_rng(seed)
-    league, stop, generation = [a1_vector(players)], time.monotonic() + seconds, 0
+    league, stop, generation = [reference_vector(players)], time.monotonic() + seconds, 0
 
     def score(vectors, key, chunks):  # every vector plays the same deals and opponents
         tasks = [(players, v, league, key * 1009 + c, games) for v in vectors for c in range(chunks)]
@@ -63,9 +63,9 @@ def tune(players: int, seconds: float, pool, games: int = 300, popsize: int = 18
         generation += 1
         if generation % 8 == 0:
             league.append(to_vector(cma.mean))
-    finals = [a1_vector(players), to_vector(cma.mean)]
+    finals = [reference_vector(players), to_vector(cma.mean)]
     a, b = score(finals, seed + 10**6, 60)
-    print(f"{players}p: {generation} generations, fitness {a:.3f} -> {b:.3f}, sigma {cma.sigma:.3f}", flush=True)
+    print(f"{players}p: {generation} generations, fitness {a:.3f} to {b:.3f}, sigma {cma.sigma:.3f}", flush=True)
     return finals[1]
 
 
