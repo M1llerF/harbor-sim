@@ -13,15 +13,16 @@ from __future__ import annotations
 from collections import Counter
 from typing import Iterable, Mapping, NamedTuple, Optional
 
+from .. import components as C
 from ..containers import Lots
 from ..engine import IllegalMove, ledger
 from ..state import GameState, Side
 from ..view import PlayerView
 from ..zones import ZONE_KINDS, Piece, ZoneId, ZoneKind, bank_bid, in_hand, purse, zones_of
 from .pieces import PIECE_KINDS, Token, count_in
-from .specs import Pattern, owner_fits
+from .specs import Pattern, owner_fits, tray
 
-__all__ = ["Draft", "Gesture", "Verdict"]
+__all__ = ["Draft", "Gesture", "Verdict", "full"]
 
 LOT_SIDES = {ZoneKind.FACTORY_LOT: Side.FACTORY, ZoneKind.HARBOR_LOT: Side.HARBOR}
 TRAY_KINDS = (ZoneKind.IN_HAND, ZoneKind.BANK_BID)
@@ -36,6 +37,27 @@ class Verdict(NamedTuple):
 
 
 OK = Verdict(True)
+
+
+def full(state: GameState, me: int, dst: ZoneId, trays: Mapping[ZoneId, Counter] = {}, count: int = 1) -> Optional[str]:
+    """Why `count` more containers have no room in the viewer's store or ship, with how full it is, or None."""
+    if dst.owner != me:
+        return None
+    if dst.kind is ZoneKind.SHIP:
+        name, limit = "ship", C.SHIP_CAPACITY
+        used = limit - state.players[me].ship.space
+    else:
+        side = LOT_SIDES.get(dst.kind, dst.key if dst.kind is ZoneKind.IN_HAND else None)
+        if side not in tuple(Side):
+            return None
+        board = state.players[me].board
+        name, limit = f"{side.value} store", board.limit(side)
+        used = board.district(side).used() + sum((+trays.get(tray(me, side), Counter())).values())
+    if used + count <= limit:
+        return None
+    if used >= limit:
+        return f"your {name} is full ({limit} of {limit})"
+    return f"your {name} has room for {limit - used} more, not {count} ({used} of {limit})"
 
 
 class Gesture(NamedTuple):
@@ -168,7 +190,7 @@ class Draft:
             return Verdict(False, found), None
         same_group = dst.kind in LOT_SIDES and (src.kind, src.owner) == (dst.kind, dst.owner)
         if not same_group and not self.is_tray(dst) and not ledger.has_room(self.preview, dst, count):
-            return Verdict(False, f"no room in the {dst.kind.value}"), None
+            return Verdict(False, full(self.preview, self.me, dst, self.trays, count) or f"no room in the {dst.kind.value}"), None
         payment = None
         if found[0].price is not None:
             payment = found[0].price(self.preview, self.me, src, count)

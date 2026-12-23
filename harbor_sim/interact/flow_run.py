@@ -25,7 +25,7 @@ from ..movegen import legal_moves
 from ..moves import Move
 from ..view import PlayerView
 from ..zones import Piece, ZoneId, ZoneKind
-from .draft import Draft, Gesture, Verdict
+from .draft import Draft, Gesture, Verdict, full
 from .pieces import Token, count_in
 from .specs import FlowError, Pattern
 
@@ -283,7 +283,7 @@ class FlowRun:
         src = self._source(step, token, src)
         counted = 0 if self.draft.is_tray(src) or self._within_store(src, dst) else count
         if step.limit is not None and counted and self.taken + counted > step.limit(self):
-            return Verdict(False, "no room for more")
+            return Verdict(False, self._full(dst, count))
         verdict = self.draft.try_gesture(token, src, dst, count, self.patterns(step))
         if verdict:
             self.taken += counted
@@ -293,7 +293,8 @@ class FlowRun:
     def _group(self, moves: tuple) -> Verdict:
         if not isinstance(self.step, Place):
             return Verdict(False, "there is nothing to place now")
-        to = None
+        to, before = None, self.draft.preview
+        trays = self.draft.trays
         for token, src, dst, count in moves:
             for _ in range(count if dst is None else 1):
                 if dst is not None:
@@ -306,8 +307,12 @@ class FlowRun:
                     to = found[0] if found else to  # nowhere left: the last place gives the reason
                 verdict = self._place(token, src, to, 1 if dst is None else count)
                 if not verdict:
-                    return verdict
+                    whole = sum(n for t, s, d, n in moves if not self._within_store(s, to))
+                    return Verdict(False, full(before, self.me, to, trays, whole) or verdict.reason)
         return OK
+
+    def _full(self, dst: ZoneId, count: int = 1) -> str:
+        return full(self.draft.preview, self.me, dst, self.draft.trays, count) or "no room for more"
 
     def _source(self, step: Place, token: Token, src: ZoneId) -> ZoneId:
         """The tray that holds the piece, where the supply's pieces stand for the new ones there."""

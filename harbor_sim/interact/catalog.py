@@ -14,16 +14,17 @@ An entry starts a FlowRun (`run(entry)`), or is a free move played at once."""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, NamedTuple, Optional
+from typing import Any, Callable, NamedTuple, Optional, Union
 
 from .. import components as C
 from ..decisions import ChooseAction, Decision
 from ..engine.ledger import can_repay, can_take_loans
 from ..movegen import legal_moves
 from ..moves import EndTurn, Move, RepayLoan, TakeLoan
-from ..state import GameState, Location, total
+from ..state import GameState, Location, Side, total
 from ..view import PlayerView
-from ..zones import ZoneId
+from ..zones import ZoneId, lot, ship
+from .draft import full
 from .flow_run import ActionFlow, CardAction, Choose, FlowRun, Place
 from .flows import FLOWS
 from .pieces import Token
@@ -62,28 +63,28 @@ def _cheapest(district) -> Optional[int]:
     return min(prices) if prices else None
 
 
-# Why an action is not available, checked in order once no offered move belongs to it.
+# Why an action is not available (words, or what tells them), checked in order once no offered move belongs to it.
 Why = Callable[[GameState, int], bool]
-REASONS: dict[CardAction, tuple[tuple[Why, str], ...]] = {
+REASONS: dict[CardAction, tuple[tuple[Why, Union[str, Callable[[GameState, int], str]]], ...]] = {
     A.BUILD: ((lambda s, me: s.players[me].board.next_factory_cost is None
                and s.players[me].board.next_warehouse_cost is None, "both building tracks are full"),
               (lambda s, me: True, "can't afford")),
     A.PRODUCE: ((lambda s, me: s.turn_state.produced, "once per turn"),
                 (lambda s, me: s.players[me].cash < C.UNION_WAGE, "can't afford the $1 wage"),
                 (lambda s, me: True, "producing would end the game on a turn you called the Bank")),
-    A.FACTORY_PURCHASE: ((lambda s, me: s.players[me].board.harbor_space <= 0, "no harbor storage left"),
+    A.FACTORY_PURCHASE: ((lambda s, me: s.players[me].board.harbor_space <= 0, lambda s, me: full(s, me, lot(Side.HARBOR, me))),
                          (lambda s, me: all(_cheapest(s.players[o].board.factory_district) is None
                                             for o in s.opponents(me)), "no factory has containers for sale"),
                          (lambda s, me: True, "can't afford")),
     A.HARBOR_PURCHASE: ((lambda s, me: _ship(s, me).location is not Location.HARBOR,
                          "your ship is not docked at an opponent's harbor"),
-                        (lambda s, me: _ship(s, me).space <= 0, "no room on your ship"),
+                        (lambda s, me: _ship(s, me).space <= 0, lambda s, me: full(s, me, ship(me))),
                         (lambda s, me: _cheapest(s.players[_ship(s, me).harbor_owner].board.harbor_district) is None,
                          "that harbor has nothing for sale"),
                         (lambda s, me: True, "can't afford")),
     A.LOAD: ((lambda s, me: _ship(s, me).location is not Location.BANK, "your ship is not at the Off-Shore Bank"),
              (lambda s, me: total(s.bank.holding[me]) == 0, "your holding area is empty"),
-             (lambda s, me: True, "no room on your ship")),
+             (lambda s, me: True, lambda s, me: full(s, me, ship(me)) or "not possible now")),
     A.REPRICE: ((lambda s, me: True, "nothing to reprice"),),
     A.CALL_BANK: ((lambda s, me: s.turn_state.called_bank, "once per turn"),
                   (lambda s, me: s.turn_state.won_bank_auction, "not on a turn you won a Bank auction"),
@@ -151,7 +152,7 @@ class ActionCatalog:
                 result[action] = Availability(False, "no actions left")
             else:
                 reason = next((why for test, why in REASONS.get(action, ()) if test(state, me)), "not possible now")
-                result[action] = Availability(False, reason)
+                result[action] = Availability(False, reason(state, me) if callable(reason) else reason)
         return result
 
     def _free(self, action: CardAction) -> Availability:

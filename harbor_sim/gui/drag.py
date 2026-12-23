@@ -22,7 +22,8 @@ from typing import Optional, Protocol
 from ..interact.draft import Verdict
 from ..interact.pieces import Token
 from ..interact.session import GameSession
-from ..state import GameState
+from ..interact.specs import tray
+from ..state import GameState, Side
 from ..zones import ZoneId
 from .animate import Animator
 from .geometry import box
@@ -199,7 +200,8 @@ class DragController:
         self.renderer.clear_highlight()
         dst = self._landing(x, y, drag.targets)
         if dst is None:                 # refused, with the reason for the place under the pointer
-            dst = next(iter(self.host.scene.zones_at(x, y, self.host.drawn_state, drag.targets)), None)
+            trays = [tray(self.host.session.human, side) for side in Side]
+            dst = next(iter(self.host.scene.zones_at(x, y, self.host.drawn_state, trays)), None)
         if dst is None or dst == drag.src:
             verdict = Verdict(False, "" if dst == drag.src else "drop it on a place on the table")
         elif drag.group:

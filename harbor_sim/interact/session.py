@@ -29,13 +29,13 @@ from ..engine import IllegalMove, Score, apply_events, final_scores, winners
 from ..events import Event
 from ..movegen import SimplePricing, legal_moves
 from ..moves import Bid, EndTurn, Move, TakeLoan
-from ..state import GameState, setup_game
+from ..state import GameState, Side, setup_game
 from ..view import observe
-from ..zones import ZoneId
+from ..zones import Piece, ZoneId, ZoneKind
 from . import describe
 from .bots import make_bot
 from .catalog import ActionCatalog, Entry
-from .draft import Gesture, Verdict
+from .draft import Gesture, Verdict, full
 from .flow_run import CardAction, FlowRun
 from .game_record import GameRecord
 from .pieces import Token
@@ -46,6 +46,10 @@ from .table_talk import TableTalk
 from .turn import TurnTransaction
 
 DEFAULT_MAX_TURNS = 400
+# Where the containers of each store come from.
+COMES_FROM = {ZoneKind.HARBOR_LOT: (ZoneKind.FACTORY_LOT,), Side.HARBOR: (ZoneKind.FACTORY_LOT,),
+              ZoneKind.FACTORY_LOT: (ZoneKind.SUPPLY,), Side.FACTORY: (ZoneKind.SUPPLY,),
+              ZoneKind.SHIP: (ZoneKind.HARBOR_LOT, ZoneKind.BANK_HOLDING)}
 
 
 @dataclass
@@ -292,7 +296,14 @@ class GameSession:
             return self.flow_step("place", token, src, dst, count)
         if self.flow is not None:
             return self.flow.place(token, src, dst, count)  # for its reason
-        return Verdict(False, "that piece cannot go there now")
+        return Verdict(False, self._no_room(token, src, dst) or "that piece cannot go there now")
+
+    def _no_room(self, token: Token, src: ZoneId, dst: ZoneId) -> Optional[str]:
+        """A container on its way to where it could go, were there room."""
+        if token.piece is not Piece.CONTAINER or src.kind not in COMES_FROM.get(dst.key if dst.kind is ZoneKind.IN_HAND
+                                                                                else dst.kind, ()):
+            return None
+        return full(self.state, self.human, dst)
 
     def _finish_flow(self) -> Verdict:
         flow = self.flow
