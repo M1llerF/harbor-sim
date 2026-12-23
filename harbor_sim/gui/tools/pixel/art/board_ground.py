@@ -39,8 +39,12 @@ def stains(cv, mask, seed, n, colour):
         cv.paint(blob, colour)
 
 
-def hatch(cv, mask, colour, period=4):
-    cv.paint(mask & (((cv.xx + cv.yy).astype(int) % period) < 2), colour)
+def hatch(cv, x0, y0, x1, colour):
+    """A band of slanted stripes two rows high: as many whole ones as fit, in the middle."""
+    n = (x1 - x0 + 1) // 4
+    x0 += (x1 - x0 - 4 * n + 1) // 2
+    for x in range(x0, x0 + 4 * n, 4):
+        cv.paint(rect(cv, x + 1, y0, x + 3, y0 + 1) | rect(cv, x, y0 + 1, x + 2, y0 + 2), colour)
 
 
 def ground(cv, th, g):
@@ -109,8 +113,8 @@ def ground(cv, th, g):
     trunk = rect(cv, LANE_L[0], g.ROAD[0], LANE_R[1], g.ROAD[1])
     cv.paint(lanes | trunk, rb)
     mid = (g.ROAD[0] + g.ROAD[1]) / 2
-    cv.paint(trunk & (np.abs(cv.yy - mid) < 0.6) & ((cv.xx.astype(int) // 3) % 2 == 0)
-             & (cv.xx > LANE_L[1] + 1) & (cv.xx < LANE_R[0] - 1), rm)
+    for x in ci.dashes(LANE_L[1], LANE_R[0]):
+        cv.paint(trunk & (np.abs(cv.yy - mid) < 0.6) & (cv.xx > x) & (cv.xx < x + 3), rm)
     for lx0, lx1 in (LANE_L, LANE_R):                         # stop lines where the lanes meet the road
         for yy in (g.ROAD[0] - 2, g.ROAD[1] + 1):
             cv.paint(rect(cv, lx0 + 1, yy, lx1 - 1, yy + 1), rm)
@@ -164,7 +168,7 @@ def compound_floor(cv, th, x0, w, head, yd, price):
         for k in range(4):
             cv.a[cy, cx + dx * k] = M[th["accent"]]
             cv.a[cy + dy * k, cx] = M[th["accent"]]
-    hatch(cv, rect(cv, x0 + 3, head[1] + 1, x0 + w - 3, head[1] + 3), th["paint"])
+    hatch(cv, x0 + 3, head[1] + 1, x0 + w - 3, th["paint"])
     s = f"${price}"
     tw = len(s) * 6 - 1
     bx0 = x0 + (w - tw - 6) // 2 + 1

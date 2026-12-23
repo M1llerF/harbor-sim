@@ -16,7 +16,7 @@ CRATE = ["kkkkkk", "klllwk", "kwwwwk", "kkkkkk"]
 BARREL = [".kkk.", "kdsdk", "kdddk", ".kkk."]
 FISHBOX = ["kkkkk", "kcwck", "kwwwk", "kkkkk"]
 PARCEL = fr.FRAMES["parcel"][0][0]
-DRUM = [".kkk.", "krrrk", "kdddk", "krrrk", ".kkk."]
+DRUM = [".kkk.", "krrrk", "kdddk", "kdddk", ".kkk."]
 FORKLIFT = ["...kkkk",
             "...kwpk",
             "k..kppk",

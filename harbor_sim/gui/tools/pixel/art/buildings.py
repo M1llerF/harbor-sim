@@ -26,6 +26,15 @@ def cylinder(cv, cx, top, r, h, cap, cap_lt, body, body_lt, ry=None):
     cv.paint(capm & ~erode(capm, 1) & (cv.yy > top + ry), "ink")
 
 
+def band(cv, cx, y, r, h, lit, dark):
+    """A painted band round a cylinder: it curves with the front and takes the body's light and dark side."""
+    for x in range(int(cx - r), int(cx + r) + 1):
+        dx = x + 0.5 - cx
+        if abs(dx) <= r:
+            dip = int(max(1.5, r * 0.7) * (1 - (dx / r) ** 2) ** 0.5)
+            cv.paint(rect(cv, x, y + dip, x + 1, y + dip + h), lit if dx < -r * 0.35 else dark)
+
+
 def gable(cv, x0, x1, y0, ridge, eave, base, lit, dark, wall, light=None):
     """A building with a gabled roof, ridge east-west: lit north slope, darker south slope, south wall."""
     raised(cv, x0, y0, x1, eave, base, lit, wall)
@@ -37,17 +46,18 @@ def gable(cv, x0, x1, y0, ridge, eave, base, lit, dark, wall, light=None):
 DRIVE = 21                                                   # the first of the drive's three rows in a factory cell
 
 
-def loading_door(cv, x0, y0, w, h):
-    """A roller door to the ground, framed so that it shows on a wall of any colour."""
+def loading_door(cv, x0, y0, w, h, canopy=None):
+    """A roller door framed all round, so that it shows on a wall of any colour, with a canopy over it."""
+    if canopy:
+        cv.paint(rect(cv, x0 - 1, y0 - 2, x0 + w + 1, y0 - 1), canopy)
     cv.paint(rect(cv, x0 - 1, y0 - 1, x0 + w + 1, y0 + h + 1), "ink")
     for y in range(h):
         cv.paint(rect(cv, x0, y0 + y, x0 + w, y0 + y + 1), "steel" if y % 2 == 0 else "steel_dk")
 
 
-def drive(cv, th, x0, x1, y0, door):
-    """The strip of road between a building's door and the lane, with the door's sill open onto it."""
+def drive(cv, th, x0, x1, y0):
+    """The strip of road between a building's door and the lane."""
     cv.paint(rect(cv, x0, y0, x1, y0 + 3), th["road"][0])
-    cv.paint(rect(cv, door[0], y0 - 1, door[1], y0), "grey1")
 
 
 def windows(cv, xs, y0, y1, w=2):
@@ -62,15 +72,17 @@ def factory(cv, x0, y0, color, th):
     lt = ci.LIGHT[color]
     wall = th["wall"]
     foot = y0 + DRIVE - 1
+    canopy = d if color != "white" else "grey3"
     if color == "red":            # foundry: furnace mouth, a small stack behind, a tall one joined by its flue
         cylinder(cv, x0 + 7.5, y0 + 1, 2, 6, "ink", "ink", "steel_dk", "steel")
         cylinder(cv, x0 + 28.5, y0 + 2, 2, 14, "ink", "ink", "steel_dk", "steel")
-        cv.paint(rect(cv, x0 + 26, y0 + 7, x0 + 31, y0 + 9), o)                  # stack band
+        band(cv, x0 + 28.5, y0 + 6, 2, 2, o, d)
         cv.paint(rect(cv, x0 + 24, y0 + 12, x0 + 27, y0 + 16), "ink")            # flue
         cv.paint(rect(cv, x0 + 24, y0 + 13, x0 + 27, y0 + 15), "steel")
         gable(cv, x0 + 2, x0 + 24, y0 + 6, y0 + 9, y0 + 12, foot, o, d, wall, lt)
         cv.paint(rect(cv, x0 + 4, y0 + 15, x0 + 9, foot), "ink")
         cv.paint(rect(cv, x0 + 5, y0 + 16, x0 + 8, foot), "red_dk")
+        cv.paint(rect(cv, x0 + 4, y0 + 14, x0 + 9, y0 + 15), canopy)            # its lintel
     elif color == "blue":         # chemical works: tanks piped into the filling shed
         cylinder(cv, x0 + 7, y0 + 1, 5, 11, o, lt, d, o)
         cylinder(cv, x0 + 17, y0 + 3, 4, 10, o, lt, d, o)
@@ -82,7 +94,7 @@ def factory(cv, x0, y0, color, th):
         raised(cv, x0 + 2, y0 + 3, x0 + 31, y0 + 13, foot, o, wall)
         for x in range(x0 + 2, x0 + 31):
             k = (x - x0 - 2) % 6
-            if k in (4, 5):
+            if k in (4, 5) and x < x0 + 26:                      # the last bay ends at the wall
                 cv.paint(rect(cv, x, y0 + 3, x + 1, y0 + 13), "crest" if k == 5 else d)
         cv.paint(rect(cv, x0 + 2, y0 + 3, x0 + 31, y0 + 4), lt)
         windows(cv, [x0 + wx for wx in fr.WINDOWS], y0 + 15, y0 + 18)
@@ -105,20 +117,15 @@ def factory(cv, x0, y0, color, th):
         cv.paint(rect(cv, x0 + 23, y0 + 5, x0 + 26, y0 + 7), "asphalt")
         windows(cv, (x0 + 4, x0 + 8, x0 + 12), y0 + 15, y0 + 18, 3)
     dx, dy, w, h = fr.DOORS[color]
-    loading_door(cv, x0 + dx, y0 + dy, w, h)
-    drive(cv, th, x0 + dx - 1, x0 + 33, foot + 1, (x0 + dx, x0 + dx + w))
+    loading_door(cv, x0 + dx, y0 + dy, w, h, canopy)
+    drive(cv, th, x0 + dx - 1, x0 + 33, foot + 1)
 
 
-def doors(cv, xs, y0, w, y1):
-    for dx in xs:
-        cv.paint(rect(cv, dx, y0, dx + w, y1), "steel_dk")
-        for yy in range(y0 + 1, y1, 2):
-            cv.paint(rect(cv, dx, yy, dx + w, yy + 1), "steel")
-
-
-def loading_dock(cv, th, x0, y0, bumpers):
-    """The platform along a warehouse's wall, with a drive in front of it that joins the side lane."""
+def loading_dock(cv, th, x0, y0, bumpers, doors, w):
+    """The platform along a warehouse's wall, its doors standing on it, and a drive in front that joins the side lane."""
     cv.paint(rect(cv, x0 + 3, y0, x0 + 29, y0 + 1), "grey1")
+    for dx in doors:
+        cv.paint(rect(cv, dx - 1, y0, dx + w + 1, y0 + 1), "ink")
     for bx in bumpers:
         cv.paint(rect(cv, bx, y0, bx + 1, y0 + 1), "yellow")
     cv.paint(rect(cv, x0, y0 + 1, x0 + 29, y0 + 3), th["road"][0])
@@ -152,14 +159,15 @@ def warehouse(cv, x0, y0, th):
     style = th["warehouse"]
     if style == "gable":          # terracotta gables over stucco; striped awnings over the doors
         gable(cv, x0 + 2, x0 + 30, y0 + 2, y0 + 6, y0 + 10, y0 + 17, lit, dark, th["wall"], ridge)
-        for rx in range(x0 + 5, x0 + 30, 6):                    # ridge tiles
+        for rx in range(x0 + 5, x0 + 30, 7):                    # ridge tiles
             cv.a[y0 + 6, rx] = M["orange_dk"]
-        doors(cv, (x0 + 5, x0 + 19), y0 + 13, 8, y0 + 17)
+        for dx in (x0 + 5, x0 + 19):
+            loading_door(cv, dx, y0 + 13, 8, 4)
         for ax in (x0 + 4, x0 + 18):
             for i in range(10):
                 cv.paint(rect(cv, ax + i, y0 + 11, ax + i + 1, y0 + 13), "white" if (i // 2) % 2 else "orange")
             cv.paint(rect(cv, ax, y0 + 13, ax + 10, y0 + 14), "ink")
-        loading_dock(cv, th, x0, y0 + 17, (x0 + 4, x0 + 13, x0 + 18, x0 + 27))
+        loading_dock(cv, th, x0, y0 + 17, (x0 + 3, x0 + 14, x0 + 17, x0 + 28), (x0 + 5, x0 + 19), 8)
     elif style == "glass":        # dark parapet roof, skylight ribbon, full glass curtain front, purple fin
         raised(cv, x0 + 2, y0 + 2, x0 + 30, y0 + 9, y0 + 17, dark, "crest")
         cv.paint(rect(cv, x0 + 2, y0 + 2, x0 + 30, y0 + 3), ridge)
@@ -171,29 +179,31 @@ def warehouse(cv, x0, y0, th):
             cv.paint(rect(cv, x0 + 6 + k, y0 + 10 + k, x0 + 7 + k, y0 + 11 + k), "shallow_lt")
         cv.paint(rect(cv, x0 + 2, y0 + 9, x0 + 4, y0 + 17), lit)
         loading_door(cv, x0 + 13, y0 + 12, 9, 5)
-        loading_dock(cv, th, x0, y0 + 17, (x0 + 12, x0 + 22))
+        loading_dock(cv, th, x0, y0 + 17, (x0 + 11, x0 + 23), (x0 + 13,), 9)
     elif style == "vault":        # weathered barrel-vault on a plank shed, rust streaks
         raised(cv, x0 + 2, y0 + 2, x0 + 30, y0 + 11, y0 + 17, lit, th["wall"])
         cv.paint(rect(cv, x0 + 2, y0 + 2, x0 + 30, y0 + 4), ridge)
         cv.paint(rect(cv, x0 + 2, y0 + 8, x0 + 30, y0 + 11), dark)
-        for rx in range(x0 + 6, x0 + 30, 7):
+        for rx in range(x0 + 5, x0 + 30, 7):
             cv.paint(rect(cv, rx, y0 + 2, rx + 1, y0 + 11), dark)
         for rx in (x0 + 9, x0 + 24):
             cv.paint(rect(cv, rx, y0 + 8, rx + 1, y0 + 11), "wood")
-        for px in range(x0 + 4, x0 + 30, 5):
+        for px in range(x0 + 3, x0 + 30, 5):
             cv.paint(rect(cv, px, y0 + 11, px + 1, y0 + 17), "wood")
-        cv.paint(rect(cv, x0 + 11, y0 + 12, x0 + 21, y0 + 17), "wood_dk")
-        cv.paint(rect(cv, x0 + 16, y0 + 12, x0 + 17, y0 + 17), "ink")
-        loading_dock(cv, th, x0, y0 + 17, ())
+        cv.paint(rect(cv, x0 + 10, y0 + 12, x0 + 22, y0 + 17), "ink")          # two leaves in a frame
+        cv.paint(rect(cv, x0 + 11, y0 + 13, x0 + 15, y0 + 17) | rect(cv, x0 + 17, y0 + 13, x0 + 21, y0 + 17), "wood_dk")
+        loading_dock(cv, th, x0, y0 + 17, (), (x0 + 11,), 10)
     elif style == "hub":          # clean parcel hub: striped flat roof, roof conveyor, four dock doors
         raised(cv, x0 + 2, y0 + 2, x0 + 30, y0 + 10, y0 + 17, "white", th["wall"])
         cv.paint(rect(cv, x0 + 2, y0 + 4, x0 + 30, y0 + 5), lit)
         cv.paint(rect(cv, x0 + 6, y0 + 6, x0 + 26, y0 + 8), "steel")
-        for bx in (x0 + 9, x0 + 16, x0 + 22):
+        for bx in (x0 + 9, x0 + 15, x0 + 21):
             cv.paint(rect(cv, bx, y0 + 6, bx + 2, y0 + 8), "sand_dk")
         cv.paint(rect(cv, x0 + 2, y0 + 10, x0 + 30, y0 + 11), lit)
-        doors(cv, (x0 + 4, x0 + 11, x0 + 18, x0 + 25), y0 + 12, 4, y0 + 17)
-        loading_dock(cv, th, x0, y0 + 17, (x0 + 9, x0 + 16, x0 + 23))
+        bays = (x0 + 4, x0 + 11, x0 + 18, x0 + 25)
+        for dx in bays:
+            loading_door(cv, dx, y0 + 12, 4, 5)
+        loading_dock(cv, th, x0, y0 + 17, (x0 + 9, x0 + 16, x0 + 23), bays, 4)
     else:                         # dark sawtooth bunker, razor wire, red lamps, one armoured door
         raised(cv, x0 + 2, y0 + 3, x0 + 30, y0 + 11, y0 + 17, lit, th["wall"])
         for tx in range(x0 + 2, x0 + 30, 5):
@@ -205,4 +215,4 @@ def warehouse(cv, x0, y0, th):
             cv.paint(rect(cv, lx, y0 + 3, lx + 1, y0 + 4), ridge)
         loading_door(cv, x0 + 11, y0 + 13, 10, 4)
         cv.paint(rect(cv, x0 + 11, y0 + 12, x0 + 21, y0 + 13), "red")
-        loading_dock(cv, th, x0, y0 + 17, ())
+        loading_dock(cv, th, x0, y0 + 17, (), (x0 + 11,), 10)

@@ -194,6 +194,8 @@ class ArtScene(ArtLayout):
                 sprites.append(self._sprite(ident, piece, Layer.PIECE, zone=bank_cash(live[1])))
             elif kind == "counter":
                 sprites.append(self._sprite(ident, piece, Layer.PIECE))
+            elif kind == "prop":
+                sprites.append(replace(self._sprite(ident, piece, Layer.PIECE), style=f"prop bank {live[1]}"))
             elif kind == "bid":
                 _, side, _, c = live
                 sprites.append(self._sprite(ident, piece, Layer.PIECE, container(C.Color(c)),
@@ -224,6 +226,8 @@ class ArtScene(ArtLayout):
             if live[0] in ("pad", "stack"):                      # one container, or all of a colour with its count
                 sprites.append(self._sprite(ident, piece, Layer.PIECE, container(C.Color(live[-1 if live[0] == "pad" else 2])),
                                             island(owner[live[1]])))
+            elif live[0] == "prop":
+                sprites.append(replace(self._sprite(ident, piece, Layer.PIECE), style=f"prop island {live[1]}"))
             else:
                 ship_pieces.append((ident, piece))
         sprites += self._with_holds(state, ship_pieces, lambda s: dock(Location.CONTAINER_ISLAND))

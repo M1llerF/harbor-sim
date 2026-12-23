@@ -15,7 +15,7 @@ H_PRICES, F_PRICES = (6, 5, 4, 3, 2), (4, 3, 2, 1)
 W_COSTS, F_COSTS = (0, 4, 5, 6, 7), (0, 6, 9, 12)
 H_SLOTS = [(1 + c * 12, 3 + r * 9) for r in range(3) for c in range(2)]
 F_SLOTS = [(4 + c * 12, 3 + r * 9) for r in range(4) for c in range(2)]
-BOLLARDS = [sx - 3 for sx in SHIP_X] + [SHIP_X[-1] + SHIP_L + 1]
+BOLLARDS = [sx - 3 for sx in SHIP_X] + [SHIP_X[-1] + SHIP_L]
 
 
 class Geo:

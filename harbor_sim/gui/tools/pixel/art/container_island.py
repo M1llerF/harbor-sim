@@ -128,12 +128,12 @@ LIGHTHOUSE = ["...kk...",
               "..kyyk..",
               ".kkkkkk.",
               "..kwgk..",
-              "..krdk..",
               "..kwgk..",
+              "..krdk..",
               ".kkrdkk.",
+              ".kwrdgk.",
               ".kwwggk.",
-              ".krrddk.",
-              ".kwwggk.",
+              ".krwgdk.",
               "kkrrddkk",
               "kssssssk",
               "kkkkkkkk"]
@@ -186,7 +186,7 @@ HEXES = {"orange": (CX - DX, CY - DY), "pink": (CX - DX, CY + DY), "purple": (CX
          "teal": (CX + DX, CY - DY), "black": (CX + DX, CY + DY)}
 QUAY = (4, 19, 210, 26)                     # apron x0, y0, x1, y1 (edge row 19); fenders hang above it
 SHIP_X, SHIP_Y = (24, 70, 116, 162), 1      # the berths, in line with every board's
-BOLLARDS = [sx - 3 for sx in SHIP_X] + [SHIP_X[-1] + 44]
+BOLLARDS = [sx - 3 for sx in SHIP_X] + [SHIP_X[-1] + 43]
 BILLBOARD = (6, 34, 61, 20)                 # x, y, w, h
 
 
@@ -221,6 +221,13 @@ STACK_W, STACK_H = 13, 11
 STACK_INK = {"red": "white", "blue": "white"}            # the count's colour, ink on the light ones
 NARROW = {"1": (".#.", "##.", ".#.", ".#.", ".#.", ".#.", "###"),      # so that two digits keep clear of the outline
           "0": (".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###.")}
+
+
+def dashes(a, b):
+    """Where the dashes of a road line start between a and b: 3 long, 3 apart, whole ones only and centred."""
+    n = (b - a - 1) // 6
+    first = a + (b - a - 6 * n + 3) // 2
+    return range(first, first + 6 * n, 6)
 
 
 def base(cv):
@@ -264,17 +271,18 @@ def base(cv):
     paved = yard | road
     cv.paint(paved, "asphalt")
     cv.paint(paved & ~erode(paved, 1), "grey2")
-    dash = ((xx.astype(int) // 3 + yy.astype(int) // 3) % 2 == 0)
-    cv.paint(road & ~yard & (np.abs(xx - CX) < 0.6) & ((yy.astype(int) // 3) % 2 == 0), "yellow")
+    rows = np.flatnonzero((road & ~yard & ~quay)[:, CX])
+    for y in dashes(rows[0], rows[-1] + 1):
+        cv.a[y:y + 3, CX - 1:CX + 1] = M["yellow"]
     # quay: the north apron, a hazard-striped edge at every berth, bollards between them
     cv.paint(quay, "grey1")
-    cv.paint(quay & ((xx.astype(int) - qx0) % 12 == 0), "grey2")
+    cv.paint(quay & ((xx.astype(int) - qx0) % 12 == 0) & (xx < qx1 - 2), "grey2")
     cv.paint(quay & (yy >= qy1 - 1), "grey3")
     cv.paint(quay & (yy < qy0 + 1), "white")
     cv.paint(quay & ((xx < qx0 + 1) | (xx >= qx1 - 1)), "ink")
     for sx in SHIP_X:
-        for x in range(sx + 2, sx + 41):
-            cv.a[qy0 + 1, x] = M["yellow"] if (x // 2) % 2 else M["ink"]
+        for x in range(sx + 3, sx + 41):
+            cv.a[qy0 + 1, x] = M["ink"] if ((x - sx - 3) // 2) % 2 else M["yellow"]
         for fx in (sx + 8, sx + 20, sx + 32):
             cv.blit(fx, qy0 - 2, ["kkkk", "kssk"], {"k": "ink", "s": "asphalt"}, shadow=())
     for bx in BOLLARDS:
@@ -377,10 +385,10 @@ def scenery(cv, land, grass, paved, quay):
             trees += 1
         if trees >= 14:
             break
-    for (tx, ty) in ((30, 76), (60, 70), (24, 124), (150, 138), (206, 76), (204, 116), (120, 140)):
+    for (tx, ty) in ((30, 76), (60, 70), (24, 124), (150, 138), (204, 116), (120, 140)):
         if free[ty, tx]:
             cv.blit(tx - 2, ty - 2, BUSH, TREE_C)
-    for x, y, rows, colours in QUIRKS:
+    for x, y, rows, colours in QUIRKS[:-1]:
         cv.blit(x, y, rows, colours)
 
 
@@ -401,6 +409,7 @@ def steps(cargo, seated=tuple(HEXES), ctx=None):
             for i, c in enumerate(load):
                 out.append(Step(f"pad {k} {i}", lambda cv, k=k, i=i, c=c: pad_container(cv, k, i, c), live=("pad", k, i, c)))
     out.append(Step("scenery", lambda cv: scenery(cv, **ctx)))
+    out.append(Step("duck", lambda cv: cv.blit(*QUIRKS[-1]), live=("prop", "duck")))
     return out
 
 

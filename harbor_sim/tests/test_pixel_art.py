@@ -128,7 +128,7 @@ def test_emblems_are_8_by_8_for_every_company():
 
 def test_island_pads_show_ten_containers_and_count_the_rest():
     def shown(load):
-        return [s.live for s in container_island.steps({"teal": load}) if s.live]
+        return [s.live for s in container_island.steps({"teal": load}) if s.live and s.live[1] == "teal"]
     ten = ("red",) * 4 + ("blue",) * 3 + ("white",) * 3
     assert shown(ten) == [("pad", "teal", i, c) for i, c in enumerate(ten)]
     assert {(live[2], live[3]) for live in shown(ten + ("white",))} == {("red", 4), ("blue", 3), ("white", 4)}
