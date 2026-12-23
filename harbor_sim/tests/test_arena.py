@@ -210,10 +210,11 @@ def test_attack_bot_is_contained(low_python):
     ("ponder", lambda s: s.forfeited and s.bank_left < 0),
 ])
 def test_misbehaving_bot_is_penalised_and_the_game_goes_on(low_python, mode, expect):
-    specs = [BotSpec(mode, ATTACK, {"mode": mode}), BotSpec("b", BASELINE), BotSpec("c", BASELINE)]
-    tc = TimeControl(decision_limit=1.0, bank_seconds=0.2 if mode == "ponder" else 20.0)
+    # A rival that takes long over one move gives the pondering bot the time it steals.
+    rival = BotSpec("b", ATTACK, {"mode": "slow"}) if mode == "ponder" else BotSpec("b", BASELINE)
+    specs = [BotSpec(mode, ATTACK, {"mode": mode}), rival, BotSpec("c", BASELINE)]
+    tc = TimeControl(decision_limit=1.0, bank_seconds=0.7 if mode == "ponder" else 20.0)
     result = run_match(specs, 5, confinement=Confinement(python=low_python), time_control=tc, max_turns=60)
     assert expect(result.seats[0]), result.seats[0]
     assert result.moves > 30
-    if mode != "ponder":                              # its bank of time is so short that anyone may run out
-        assert all(s.strikes == 0 for s in result.seats[1:])
+    assert result.seats[2].strikes == 0
