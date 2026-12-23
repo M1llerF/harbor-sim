@@ -10,6 +10,7 @@ import random
 from typing import Callable, NamedTuple, Optional
 
 from ..components import PLAYER_COLORS, PlayerColor
+from .geometry import Point
 from .stage import LANE, PICTURES, STILL, Actor, Beat, Board, carried, height, path, role, ticks
 from .tools.pixel.art import board_layout as b3
 from .tools.pixel.art import container_island as ci
@@ -22,6 +23,7 @@ from .tools.pixel.art.frames import GARAGE_DARK, LEVIATHAN
 WALK, RUN, FLY = 1, 1.6, 3                   # pixels a tick
 LOADED, DRIVING = 1.8, 2
 WAREHOUSE_DRIVE = 18                         # the row of a warehouse cell its drive is on
+EMPTY_BERTH = b3.SHIP_X[1]                   # with four players or fewer no ship ever comes here (ArtScene.berth_index)
 STOP = 12                                    # ticks a truck stands at a door
 MARK_LIES, MOPPING = 18, 50                  # ticks the gull's mark lies on the deck, and those the mop needs
 SEA_MONSTER_SPEED = 2
@@ -233,6 +235,60 @@ def limousine(b: Board, _) -> tuple[Actor, ...]:
     door = b.deck(4, "suit_walk")
     walks = (*path("suit_walk", (kerb, step), 0.6, cut=front), *path("suit_walk", (step, door), WALK, cut=tower))
     return (role(comes, Beat(20 + ticks(walks), f"{car}:0", b.spot(x, stop)), goes, under=True), role(Beat(ticks(comes) + 12), walks))
+
+
+def deal(b: Board, rng: random.Random) -> tuple[Actor, ...]:
+    """A suit walks to the edge of the quay, an arm of the kraken comes up, and they shake hands on something."""
+    x = EMPTY_BERTH + rng.randrange(6, 16)
+    door, spot = b.deck(4, "suit_walk"), b.deck(x, "suit_walk")
+    tower = "left", b.ox + (21 if b.g.flip else 14)
+    out, back = path("suit_walk", (door, spot), WALK, cut=tower), path("suit_walk", (spot, door), WALK, cut=tower)
+    shake, nods = rng.randrange(36, 54), Beat(8, "suit_walk:0", spot, west=False)
+    if b.g.flip:                                                               # out of the water south of the quay
+        low = b.apron(x + 5, -3)
+        rises = tuple(Beat(n, f"tentacle:{frame}", low, west=True) for frame, n in ((0, 8), (1, 7), (2, 7)))
+        holds = tuple(Beat(5, f"tentacle:{2 + n % 2}", low, west=True) for n in range(shake // 5))
+    else:                                                                      # north of it, and over the edge
+        low, bent = b.apron(x + 10, -16), b.apron(x + 6, -11)
+        rises = tuple(Beat(n, f"tentacle:{frame}", low) for frame, n in ((0, 8), (1, 10)))
+        holds = tuple(Beat(5, f"tentacle_over:{n % 2}", bent) for n in range(shake // 5))
+    sinks = tuple(beat._replace(ticks=5) for beat in rises[::-1])
+    since = ticks(out) + 6
+    return (role(Beat(since), rises, holds, sinks, under=True),
+            role(out, Beat(6 + ticks(rises), "suit_walk:0", spot, west=False), Beat(ticks(holds), "suit_shake", b.deck(x, "suit_shake"), pace=5),
+                 Beat(ticks(sinks), "suit_walk:0", spot, west=False), nods, back))
+
+
+def runaway(b: Board, rng: random.Random) -> tuple[Actor, ...]:
+    """A porter puts a parcel down and looks the other way. It grows legs and tiptoes back into the warehouse."""
+    x = rng.randrange(122, 140)
+    out, back = from_warehouse(b, "person_walk", x)
+    stand, beside = b.deck(x, "person_stand"), x + 9
+    brings = carried(out, "parcel_shut", -3, 3)
+    lies, awake = b.deck(beside, "parcel_shut"), b.deck(beside, "parcel_walk")
+    _, sneaks = from_warehouse(b, "parcel_walk", beside, 0.8)
+    turns = ((8, False), (10, False), (26 + ticks(sneaks), True), (12, False), (12, True), (16, False))
+    looks = tuple(Beat(n, "person_stand", stand, west=west) for n, west in turns)
+    return (role(brings, Beat(18 + 14, "parcel_shut", lies), Beat(12, "parcel_walk:0", awake), sneaks), role(out, looks, back))
+
+
+def fin(b: Board, _) -> tuple[Actor, ...]:
+    """A shark's fin passes along the quay. Two guards stand still for it and salute."""
+    here, there = b.deck(78, "guard_walk"), b.deck(92, "guard_walk")
+    one, one_back = from_tower(b, "guard_walk", 78)
+    two, two_back = from_warehouse(b, "guard_walk", 92)
+    met = max(ticks(one), ticks(two))
+    y = b.oy + b.g.SHIP_Y + 4
+    west, east = b.ox + 34, b.ox + 152
+    sea = "below", y + 7
+    swims = (*path("fin", ((west, y + 6), (west + 8, y)), 0.8, cut=sea), *path("fin", ((west + 8, y), (east, y)), 1.4),
+             *path("fin", ((east, y), (east + 8, y + 6)), 0.8, cut=sea))
+    near = 10 + round((here[0] - west - 14) / 1.4)                             # the fin is about to pass the first of them
+
+    def salutes(spot: Point, comes: Way, goes: Way) -> Actor:
+        return role(Beat(met - ticks(comes)), comes, Beat(near - 14, "guard_stand", spot, west=True), Beat(24, "guard_salute", spot, west=True),
+                    Beat(24, "guard_salute", spot, west=False), Beat(14, "guard_stand", spot, west=False), goes)
+    return role(Beat(met), swims, under=True), salutes(here, one, one_back), salutes(there, two, two_back)
 
 
 def forklift(b: Board, rng: random.Random) -> tuple[Actor, ...]:
@@ -463,11 +519,11 @@ SCENES = {                                   # by the names `Program.only` and `
     "duck walk": Habit("orange", duck_walk, ("duck_box",)), "barrel": Habit("orange", barrel, ("barrel",)),
     "lid": Habit("orange", lid, ("crate",)),
     "octopus": Habit("purple", octopus, ("octopus",)), "windows": Habit("purple", windows, hours=LIGHT),
-    "limousine": Habit("purple", limousine),
+    "limousine": Habit("purple", limousine), "deal": Habit("purple", deal),
     "parcels": Habit("pink", parcels, ("parcels",)), "forklift": Habit("pink", forklift, ("forklift",)),
-    "drone": Habit("pink", drone),
+    "drone": Habit("pink", drone), "runaway": Habit("pink", runaway),
     "guards": Habit("black", guards, ("lamp",)), "robot": Habit("black", robot), "doze": Habit("black", doze, hours=DARK),
-    "searchlight": Habit("black", searchlight, hours=("night",)),
+    "searchlight": Habit("black", searchlight, hours=("night",)), "fin": Habit("black", fin),
     "zapped gull": Habit("black", zapped_gull, ("turret",), guests=("teal",)), "delivery": Habit("black", delivery, guests=("pink",)),
     "truck": Habit(ANY, truck), "gull": Habit("", gull), "whale": Habit("", whale), "bottle": Habit("", bottle),
     "crane": Habit("", crane), "small customer": Habit("", small_customer), "swim": Habit("", swim),

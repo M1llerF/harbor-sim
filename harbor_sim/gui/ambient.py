@@ -45,7 +45,8 @@ SHINES = {name: looks.LAMP for name in (                                    # no
     "flare_red", "embers_red", "loom_yellow", "weld_white", "lamp_black", "bank_door", "beam_n", "beam_s", "bolt", "gull_zap")}
 SLOW = {"flare_red": 2, "embers_red": 4}     # how many times slower than other machines these flicker
 CLEAR = (                          # who is easy to see at night, by how their pictures' names begin
-    "person", "guard", "robot", "fisher", "angler", "crab", "suit", "porter", "mouse", "gull", "duck_walk", "drone", "feathers")
+    "person", "guard", "robot", "fisher", "angler", "crab", "suit", "porter", "mouse", "gull", "duck_walk", "drone", "feathers",
+    "tentacle", "parcel_walk", "parcel_shut", "fin")
 OPEN_WATER = ("deep", "crest", "deep_dk")
 
 PUFF_ROWS = (                      # a light top left, b body, c shaded underside

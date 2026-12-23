@@ -17,6 +17,8 @@ from .tools.pixel.art.frames import FRAMES
 
 PICTURES = {**FRAMES, **CAST}                # name -> (frames, colours)
 PICTURES["bottle_up"] = (tuple(rows[:5] for rows in CAST["bottle"][0][:1]), CAST["bottle"][1])       # out of the water
+PICTURES["parcel_shut"] = (tuple(tuple(row.replace("e", "l") for row in rows[:5]) for rows in CAST["parcel_walk"][0][:1]),
+                           CAST["parcel_walk"][1])                             # still asleep
 LANE = at.PASSAGE_Y + 3                      # the row where whoever flies over the strait meets no ship at anchor
 Cut = tuple[str, float]                      # what is past this line is out of sight: "below" or "above" a y, "left" or "right" of an x
 STILL = "prop "                              # a picture that starts so is a still piece's own, by its sprite's style

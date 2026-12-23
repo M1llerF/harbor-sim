@@ -267,4 +267,37 @@ SWEEP = (12, 22, 32, 42, 52)
 LIGHTS = {"beam_n": (tuple(beam(d) for d in SWEEP), {"y": "yellow"}),
           "beam_s": (tuple(mirrored(beam(d)) for d in SWEEP), {"y": "yellow"})}
 
-CAST = {**TURRETS, **GULLS, **LIGHTS, **GUARDS, **ROBOTS, **FISHERS, **CRABS, **THINGS, **KRAKENS, **KRILLS, **BANKERS, **WATER}
+# A deal with the deep, a parcel that leaves by itself, and a fin that is saluted.
+FIN = {"k": "ink", "s": "steel", "a": "grey3", "f": "foam"}
+
+
+def tentacle(*rows):
+    """An arm of the kraken out of the water, with foam where it leaves it."""
+    g = standing(outlined(rows)[0], 13, 14)
+    return g.rect(0, 13, 13, 14, ".").rect(1, 12, 9, 13, "f").rect(3, 13, 7, 14, "f").rows()
+
+
+def over(tip):
+    """The same arm bent over the edge of a quay south of it: foam at its foot, and the tip hanging down to `tip`."""
+    rows = ("...CCCC...", "..CCpCCC..", ".CC...pCC.", ".Cp....CC.", ".CC....CCp", ".CC....CC.", ".Cp....CC.", *(".CC.......",) * (tip - 7))
+    g = put(Grid(13, 15), 0, 0, outlined(rows)[0])
+    return g.rect(6, 8, 13, 9, ".").rect(6, 7, 13, 8, "f").rect(7, 8, 11, 9, "f").rows()
+
+
+def dealing(y):
+    """A suit with a hand held out at row y."""
+    return figure((".hh.",), STAND, coat=("uuuw", "uuuC"), gear=((5, y, ("s",)), (0, 4, ("bb", "bb"))), w=6, dx=1)
+
+
+SECOND = {
+    "tentacle": ((tentacle("..CC.", ".CCp.", ".CC.."), tentacle("...CC.", "..CpC.", ".CC...", ".CCp..", ".CC...", "..CC.."),
+                  tentacle(".....CCC", "....CCpC", "..CCC...", ".CCp....", ".CC.....", ".CCp....", "..CC....", "..CC...."),
+                  tentacle("......CC", ".....CCC", "..CCCCp.", ".CCp....", ".CC.....", ".CCp....", "..CC....", "..CC....")), {**SUIT, "p": "pink", "f": "foam"}),
+    "tentacle_over": ((over(12), over(11)), {**SUIT, "p": "pink", "f": "foam"}),
+    "suit_shake": (frames(dealing(3), dealing(2)), SUIT),
+    "parcel_walk": ((("kkkkkk", "kllllk", "kelelk", "kddddk", "kkkkkk", ".s..s.", ".kk.kk"), ("kkkkkk", "kllllk", "kelelk", "kddddk", "kkkkkk", "..ss..", "..kkk.")),
+                    {**KRILL, "e": "ink", "s": "pink"}),
+    "fin": ((("....kk...", "...ksk...", "..kssk...", ".kssak...", "kssaak...", "ffffffff.", ".ff..fff."),
+             ("....kk...", "...ksk...", "..kssk...", ".kssak...", "kssaak...", ".ffffffff", "fff..ff..")), FIN)}
+
+CAST = {**SECOND, **TURRETS, **GULLS, **LIGHTS, **GUARDS, **ROBOTS, **FISHERS, **CRABS, **THINGS, **KRAKENS, **KRILLS, **BANKERS, **WATER}
