@@ -8,6 +8,9 @@ import pytest
 from harbor_sim.arena.codec import decode_move
 from harbor_sim.interact import bots as sessions
 from harbor_sim.interact.session import GameConfig, GameSession
+from harbor_sim.tests.builders import needs_house_bot
+
+pytestmark = needs_house_bot
 
 
 @pytest.mark.parametrize("players", [3, 4, 5])

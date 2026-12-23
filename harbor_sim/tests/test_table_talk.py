@@ -17,6 +17,7 @@ from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.interact.rival_reading import read_rival
 from harbor_sim.interact.table_talk import PERSONAS, Moment, TableTalk
 from harbor_sim.state import setup_game
+from harbor_sim.tests.builders import needs_house_bot
 
 
 def played(players=4, seed=3, human=None):
@@ -158,6 +159,7 @@ def test_talk_changes_nothing_in_the_game(monkeypatch):
     assert [entry.move for entry in played(seed=5).history.entries] == [entry.move for entry in talked.history.entries]
 
 
+@needs_house_bot
 def test_the_house_bot_says_what_it_really_suspects():
     session = GameSession(GameConfig(players=4, human_seat=None, bots=["house", "heuristic", "evolved", "heuristic"], seed=6),
                           evolved=load_evolved_params()[0])

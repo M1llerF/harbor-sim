@@ -10,7 +10,10 @@ from harbor_sim.ai import bridge
 from harbor_sim.engine import apply, final_scores
 from harbor_sim.movegen import SimplePricing, legal_moves
 from harbor_sim.state import setup_game
+from harbor_sim.tests.builders import needs_house_bot
 from harbor_sim.view import observe
+
+pytestmark = needs_house_bot
 
 
 def differences(ours, theirs, path=""):

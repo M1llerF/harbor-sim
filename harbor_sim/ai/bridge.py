@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes as ct
 import hashlib
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -280,6 +281,8 @@ def build() -> Path:
     text = b"".join(p.read_bytes().replace(b"\r\n", b"\n") for p in sources)
     library = NATIVE / f"house-{hashlib.sha256(text + ' '.join(FLAGS).encode()).hexdigest()[:12]}.dll"
     if not library.exists():
+        if shutil.which("g++") is None:
+            raise FileNotFoundError("it needs the C++ compiler g++")
         fresh = NATIVE / f"building-{os.getpid()}.tmp"
         subprocess.run(["g++", *FLAGS, "-o", str(fresh), str(NATIVE / "api.cpp")], check=True)
         os.replace(fresh, library)

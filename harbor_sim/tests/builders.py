@@ -1,12 +1,18 @@
 from collections import Counter
 
+import pytest
+
 from harbor_sim.components import Color
 from harbor_sim.engine import apply
 from harbor_sim.engine.flow import advance
+from harbor_sim.interact.bots import house_bot_problem
 from harbor_sim.moves import Sail
 from harbor_sim.state import GameState, Location, TurnState, setup_game
 
 W, G, R, B, Y = Color.WHITE, Color.GREEN, Color.RED, Color.BLUE, Color.YELLOW
+
+_problem = house_bot_problem()
+needs_house_bot = pytest.mark.skipif(bool(_problem), reason=f"the house bot is not available: {_problem}")
 
 
 def game(players: int = 3, first: int = 0) -> GameState:

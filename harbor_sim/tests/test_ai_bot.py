@@ -17,8 +17,10 @@ from harbor_sim.engine import step
 from harbor_sim.engine.scoring import island_value
 from harbor_sim.movegen import legal_moves
 from harbor_sim.state import setup_game
+from harbor_sim.tests.builders import needs_house_bot
 from harbor_sim.view import observe
 
+pytestmark = needs_house_bot
 BOTS = Path(house.__file__).resolve().parents[1] / "arena" / "bots"
 QUICK = {"sims": 60}
 CARGO = 2                         # E_CARGO in native/rivals.hpp
