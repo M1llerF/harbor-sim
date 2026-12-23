@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from ..agents import HeuristicParams
-from ..arena.presets import EVOLVED_4P, STYLES, random_params
+from ..arena.presets import STYLES, random_params
 from ..state import setup_game
 from . import bridge
 

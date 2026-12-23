@@ -212,7 +212,6 @@ class LegacyChrome:
         app = self.app
         frame = ttk.Frame(self.controls)
         frame.pack(fill="x", pady=1)
-        frame.control = "amount"
         frame.value = tk.StringVar(value=app.keys.amount or str(options[0]))
         spin = ttk.Spinbox(frame, from_=options[0], to=options[-1], textvariable=frame.value, width=5, takefocus=0)
         spin.pack(side="left")
