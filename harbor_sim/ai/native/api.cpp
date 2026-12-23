@@ -38,6 +38,12 @@ static SearchConfig readConfig(const double* c) {
   SearchConfig cfg; cfg.seconds = c[0]; cfg.sims = (int)c[1]; cfg.arms = (int)c[2]; cfg.maxExtraTurns = (int)c[3];
   cfg.marginWeight = (float)c[4]; cfg.priorWeight = (float)c[5]; cfg.priorSlope = (float)c[6]; cfg.horizon = (int)c[7]; cfg.net = (int)c[8]; cfg.plans = (int)c[9]; cfg.explore = (float)c[10]; cfg.idleCost = (float)c[11]; cfg.bidRoom = (int)c[12]; cfg.bidBoost = (float)c[13]; return cfg;
 }
+// For studying what moves give away: house_match writes every move (bids once revealed) with the state it was made in.
+static State* traceState = nullptr; static Move* traceMove = nullptr; static int* traceSeat = nullptr; static int traceRoom = 0, traceCount = 0;
+API void house_trace(State* s, Move* m, int* seat, int room) { traceState = s; traceMove = m; traceSeat = seat; traceRoom = room; traceCount = 0; }
+API int house_trace_count() { return traceCount; }
+static void trace(const State& s, int seat, const Move& m) { if (traceCount < traceRoom) { traceState[traceCount] = s; traceMove[traceCount] = m; traceSeat[traceCount++] = seat; } }
+
 // One game with some seats searching. Searchers get beliefs from revealed bids only and never see sealed
 // bids or cards. out: win share (5), margin (5), turns, decisions, search seconds, searches,
 // mean belief in the true cards at the end.
@@ -49,14 +55,21 @@ API void house_match(const State* startState, const float* params, const int* se
   for (int i = 0; i < s.n; i++) {     // the last three numbers: this searcher's part of the population, and how it learns
     const double* c = cfgs + i * CONFIG; const Params* sets = reinterpret_cast<const Params*>(popSets);
     mine[i] = c[15] > 0 ? Population{sets + (int)c[14], (int)c[15]} : Population{sets, popCount};
+    if ((int)c[16] & 16) learn[i] = RivalConfig::plain();
     learn[i].styles = (int)c[16] & 1; learn[i].cardsFromMoves = (int)c[16] & 2;
     rivals[i].init(s, i, mine[i].count);
+    if ((int)c[16] & 4) for (int d = 0; d < rivals[i].cards.deals; d++) {   // a study: told the true cards
+      bool right = true; for (int j = 0; j < s.n; j++) right &= rivals[i].cards.card[d][j] == s.p[j].card;
+      rivals[i].cards.w[d] = right;
+    }
+    learn[i].cards = !((int)c[16] & 12);                                 // 8: never learns them
   }
   Rng rng(seed); int decisions = 0; double spent = 0; int searches = 0;
-  State auction; bool inAuction = false;
+  State auction; bool inAuction = false, inRunoff = false;
   while (!s.over && s.turn <= maxTurn) {
     int a = s.actor; Move m;
     if (s.pend == P_BID && !inAuction) { auction = s; inAuction = true; }
+    if (s.pend == P_RUNOFF && !inRunoff) { auction = s; inRunoff = true; }
     if (searching[a]) {
       SearchConfig cfg = readConfig(cfgs + a * CONFIG);
       State view = s; withdrawSealed(view, a);
@@ -66,11 +79,20 @@ API void house_match(const State* startState, const float* params, const int* se
       m = r.arms[r.best].m;
       if (m.type == M_LOAN || m.type == M_REPAY) { t.mem[a].loanTurn = s.turn; t.mem[a].loanMove = m.type; }
     } else m = policyMove(s, t, rng);
+    if (m.type != M_BID) trace(s, a, m);
     if (m.type != M_BID) for (int v = 0; v < s.n; v++) if (searching[v]) rivals[v].observe(s, a, m, mine[v], learn[v]);
     apply(s, m); decisions++;
+    if (inRunoff && s.pend != P_RUNOFF) {
+      for (int k = 0; k < auction.nWait; k++) {
+        Move bid; memset(&bid, 0, sizeof bid); bid.type = M_BID; bid.amt = s.bids[auction.wait[k]] - auction.bids[auction.wait[k]];
+        trace(auction, auction.wait[k], bid);
+      }
+      inRunoff = false;
+    }
     if (inAuction && s.pend != P_BID) {     // the first round has just been revealed
       for (int i = 0; i < s.n; i++) if (i != auction.deliverer) {
         Move bid; memset(&bid, 0, sizeof bid); bid.type = M_BID; bid.amt = s.bids[i];
+        trace(auction, i, bid);
         for (int v = 0; v < s.n; v++) if (searching[v]) rivals[v].observe(auction, i, bid, mine[v], learn[v]);
       }
       inAuction = false;
@@ -93,6 +115,13 @@ API void house_memory_init(Memory* m) { *m = Memory(); }
 API void house_rivals_init(const State* s, int seat, int styles, Rivals* r) { r->init(*s, seat, styles); }
 API void house_rivals_observe(const State* s, int seat, const Move* m, const float* popSets, int popCount, Rivals* r) {
   r->observe(*s, seat, *m, Population{reinterpret_cast<const Params*>(popSets), popCount}, RivalConfig());
+}
+// What one move says before any weighing: fit[style][card] and, for a bid, generic[card]. Returns its kind, -1 for nothing.
+API int house_rivals_evidence(const State* s, int seat, const Move* m, const float* popSets, int popCount, float temperature, int first, Rivals* r, float* fit, double* generic) {
+  if (seat == r->cards.me) return -1;
+  if (first) r->live(*s, seat, *m);
+  Evidence e = r->evidence(*s, seat, *m, Population{reinterpret_cast<const Params*>(popSets), popCount}, temperature);
+  memcpy(fit, e.fit, sizeof e.fit); memcpy(generic, e.generic, sizeof e.generic); return e.kind;
 }
 // cards: 5 x 5, seat by card; styles: 5 x MAX_STYLES, seat by style.
 API void house_rivals_read(const Rivals* r, float* cards, float* styles) {

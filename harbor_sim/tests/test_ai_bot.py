@@ -10,7 +10,7 @@ import pytest
 
 from harbor_sim import components as C
 from harbor_sim.agents import HeuristicAgent, HeuristicParams
-from harbor_sim.ai import bot as house, bridge
+from harbor_sim.ai import bot as house, bridge, lab
 from harbor_sim.ai.lab import pointer
 from harbor_sim.arena.referee import BotSpec, Confinement, TimeControl, run_match
 from harbor_sim.engine import step
@@ -21,6 +21,7 @@ from harbor_sim.view import observe
 
 BOTS = Path(house.__file__).resolve().parents[1] / "arena" / "bots"
 QUICK = {"sims": 60}
+CARGO = 2                         # E_CARGO in native/rivals.hpp
 
 
 @pytest.mark.parametrize("players", [3, 4, 5])
@@ -105,3 +106,44 @@ def test_opening_position_is_rebuilt_exactly(players):
             if i != me:
                 start.p[i].card = 0
         assert bytes(rebuilt) == bytes(start)
+
+
+def _watched_game(seed: int, room: int = 600):
+    """A policy game with every move as a watcher learns it: [(state, seat, move)], and the opening state."""
+    lib, rng = bridge.load(), random.Random(seed)
+    par, none, cfg, out = np.zeros((5, lib.house_nparams()), dtype=np.float32), np.zeros(5, dtype=np.int32), np.zeros((5, lab.CONFIG)), np.zeros(15)
+    for i in range(4):
+        par[i] = lab.draw_opponent(rng, 4)
+    start, styles = bridge.to_native(setup_game(4, seed=seed)), house.load_model(4)
+    states, moves, seats = (bridge.NState * room)(), (bridge.NMove * room)(), (ct.c_int * room)()
+    lib.house_trace(states, moves, seats, room)
+    try:
+        lib.house_match(ct.byref(start), pointer(par), pointer(none), pointer(cfg), pointer(styles), len(styles),
+                        ct.c_uint64(seed), 300, pointer(out))
+        count = lib.house_trace_count()
+    finally:
+        lib.house_trace(None, None, None, 0)
+    return start, [(states[k], seats[k], moves[k]) for k in range(count)]
+
+
+def test_card_reading_beats_guessing_and_no_cargo_swings_it():
+    """Bids say most about a card. What a rival loads is for others to buy: one load may not decide the matter."""
+    lib, styles, final, loads = bridge.load(), house.load_model(4), [], 0
+    for seed in range(8):
+        start, moves = _watched_game(seed)
+        rivals, before, after = ct.create_string_buffer(lib.house_rivals_size()), np.zeros((5, 5), np.float32), np.zeros((5, 5), np.float32)
+        lib.house_rivals_init(ct.byref(start), 0, len(styles), rivals)
+        fit, plain = np.zeros((48, 5), np.float32), np.zeros(5)
+        for state, seat, move in moves:
+            kind = lib.house_rivals_evidence(ct.byref(state), seat, ct.byref(move), pointer(styles), len(styles), ct.c_float(3), 0,
+                                             rivals, pointer(fit), pointer(plain))
+            lib.house_rivals_read(rivals, before.ctypes.data_as(ct.c_void_p), None)
+            lib.house_rivals_observe(ct.byref(state), seat, ct.byref(move), pointer(styles), len(styles), rivals)
+            lib.house_rivals_read(rivals, after.ctypes.data_as(ct.c_void_p), None)
+            assert np.allclose(after[1:4].sum(1), 1, atol=1e-3)
+            if kind == CARGO:
+                loads += 1
+                known = before[seat] > 0.01
+                assert (np.abs(np.log(after[seat][known] / before[seat][known])) < np.log(3.2)).all()
+        final += [after[i][start.p[i].card] for i in range(1, 4)]
+    assert loads > 20 and np.mean(final) > 0.4                     # a blind guess is right 0.25 of the time
