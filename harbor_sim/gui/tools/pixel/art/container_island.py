@@ -412,8 +412,7 @@ def scenery(cv, land, grass, paved, quay):
     for (tx, ty) in ((30, 76), (60, 70), (24, 124), (150, 138), (204, 116), (120, 140)):
         if free[ty, tx]:
             cv.blit(tx - 2, ty - 2, BUSH, TREE_C)
-    for x, y, rows, colours in QUIRKS[:-1]:
-        cv.blit(x, y, rows, colours)
+    cv.blit(*QUIRKS[0])
 
 
 def steps(cargo, seated=tuple(HEXES), ctx=None):
@@ -433,7 +432,8 @@ def steps(cargo, seated=tuple(HEXES), ctx=None):
             for i, c in enumerate(load):
                 out.append(Step(f"pad {k} {i}", lambda cv, k=k, i=i, c=c: pad_container(cv, k, i, c), live=("pad", k, i, c), sign=True))
     out.append(Step("scenery", lambda cv: scenery(cv, **ctx)))
-    out.append(Step("duck", lambda cv: cv.blit(*QUIRKS[-1]), live=("prop", "duck")))
+    for name, quirk in zip(("dino", "duck"), QUIRKS[1:]):                   # these two come to life
+        out.append(Step(name, lambda cv, quirk=quirk: cv.blit(*quirk), live=("prop", name)))
     return out
 
 

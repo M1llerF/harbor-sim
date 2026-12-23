@@ -249,8 +249,14 @@ def bank_steps(bank_state, ships, seated):
 
 def island_steps(cargo, ships, seated):
     ctx = {}
+
+    def shore(cv):
+        clear = _built(cv.a)
+        for x, y, rows, _ in ci.QUIRKS[1:]:                   # live pieces: their ground stays free while they are away
+            clear[y:y + len(rows), x:x + len(rows[0])] = True
+        coast_variety(cv, ctx["land"], 62, clear)
     return [*ci.steps(dict(cargo), seated, ctx),
-            layers.Step("shore", lambda cv: coast_variety(cv, ctx["land"], 62, _built(cv.a))),
+            layers.Step("shore", shore),
             *ci.dock_steps(ships)]
 
 

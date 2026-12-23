@@ -1,6 +1,7 @@
 """The company's landmarks and goods on the two corners of its quay, and the props among them that come to life."""
 from . import frames as fr
 from . import looks
+from .cast import FORKLIFT, KRILL
 from .container_island import dilate
 from .offshore_bank import raised, rect
 
@@ -18,24 +19,20 @@ BARREL = [".kkk.", "kdsdk", "kdddk", ".kkk."]
 FISHBOX = ["kkkkk", "kcwck", "kwwwk", "kkkkk"]
 PARCEL = fr.FRAMES["parcel"][0][0]
 DRUM = [".kkk.", "krrrk", "kdddk", "kdddk", ".kkk."]
-FORKLIFT = ["...kkkk",
-            "...kwpk",
-            "k..kppk",
-            "k.kpppk",
-            "kkkpppk",
-            "...k..k"]
 
 GOODS = {"k": "ink", "l": "sand_lt", "w": "sand_dk"}           # pale wood, to show on decks of any colour
 FISH = {"k": "ink", "c": "crest", "w": "white"}
+BARRELS = {"k": "ink", "d": "orange_dk", "s": "steel"}
 
 # What comes to life on a board, by company: name -> (corner, x, rows below the corner's anchor, picture, colours).
 # Each is a live piece of its own ("prop", name), so the ambience can hide it and play the frames of
 # frames.py in its place.
 PROPS = {
-    "UNITED MISCELLANY": {"duck_box": ("left", 16, 0, CRATE, GOODS)},
+    "UNITED MISCELLANY": {"duck_box": ("left", 16, 0, CRATE, GOODS), "crate": ("right", 184, 0, CRATE, GOODS),
+                          "barrel": ("right", 199, 3, BARREL, BARRELS)},
     "KRAKEN GLOBAL": {"octopus": ("right", 189, 0, fr.FRAMES["octo_wave"][0][0][1:], fr.OCTO)},
     "PORT N STUFF": {"fish_box": ("left", 17, 0, FISHBOX, FISH)},
-    "SAINT KRILL": {"parcels": ("right", 181, 1, [row + ".." + row for row in PARCEL], GOODS)},
+    "SAINT KRILL": {"parcels": ("right", 181, 1, [row + ".." + row for row in PARCEL], GOODS), "forklift": ("left", 11, -2, FORKLIFT, KRILL)},
     "BLACKREEF": {"lamp": ("left", 11, -19, *(lambda f, c: (f[1], c))(*fr.FRAMES["lamp_black"]))},
 }
 # Where a gull can stand on Port N Stuff's board: (corner, x, rows below the anchor) of its feet.
@@ -61,10 +58,9 @@ def landmarks(cv, th, g):
     if n == "UNITED MISCELLANY":
         cv.blit(4, A - 4, STALL, {"k": "ink", "a": "orange", "b": "white", "d": "orange_dk", "g": "orange",
                                   "y": "yellow", "l": "wood_lt"}, shadow=((1, 1), (2, 1)))
-        for x, y in ((181, R + 3), (187, R + 3), (184, R)):
-            cv.blit(x, y, CRATE, GOODS)
-        for x in (194, 199):
-            cv.blit(x, R + 3, BARREL, {"k": "ink", "d": "orange_dk", "s": "steel"})
+        for x in (181, 187):
+            cv.blit(x, R + 3, CRATE, GOODS)
+        cv.blit(194, R + 3, BARREL, BARRELS)
     elif n == "KRAKEN GLOBAL":
         raised(cv, 6, A - 17, 21, A - 13, A + 4, "purple_dk", "crest")          # the glass tower: headquarters
         cv.paint(rect(cv, 6, A - 17, 21, A - 16), "purple")
@@ -94,9 +90,8 @@ def landmarks(cv, th, g):
         cv.paint(rect(cv, 183, R + 5, 197, R + 6) & (cv.xx.astype(int) % 3 == 0), "orange")
         cv.blit(200, R + 3, FISHBOX, FISH)
     elif n == "SAINT KRILL":
-        for x, y in ((5, A + 2), (10, A + 2), (7, A - 1)):
-            cv.blit(x, y, PARCEL, GOODS)
-        cv.blit(15, A - 1, FORKLIFT, {"k": "ink", "p": "pink", "w": "white"})
+        for y in (A + 2, A - 1):
+            cv.blit(5, y, PARCEL, GOODS)
         belt = rect(cv, 179, R + 3, 194, R + 6)                    # conveyor from the quay into the parcel lift
         cv.paint(dilate(belt, 1) & ~belt, "ink")
         cv.paint(belt, "steel")
