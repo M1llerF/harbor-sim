@@ -17,6 +17,7 @@ from .game_log import INK
 from .geometry import Rect
 from .sheet import BUTTON_H, Hot, Sheet
 from .strip import StripChrome
+from .strip_view import page_of
 
 PAD, LINE = 5, lettering.LINE
 STEP = BUTTON_H + 3                               # from one row of buttons to the next
@@ -135,7 +136,7 @@ class LegacyChrome(StripChrome):
             y += STEP
         elif session.human_to_move and not session.pending_commit:
             y = self._answers(sheet, y, foot)
-        open_turn = session.turn is not None or flow is not None
+        open_turn = (session.turn is not None or flow is not None) and not app.must_answer
         free = not session.pending_commit
         can_end = (session.human_to_move and free and (flow is None or ahead is not None)
                    and isinstance(session.state.pending, ChooseAction))
@@ -181,15 +182,20 @@ class LegacyChrome(StripChrome):
                 else:
                     options = list(options)
                     cursor = min(app.keys.option, len(options) - 1)
-                    rows = [(f"{k + 1}  {step.text(flow, value)}", "hot" if k == cursor else "on", "choose", value)
+                    texts = [step.text(flow, value) for value in options]
+                    texts = [text if sheet.button_width(f"{k}  {text}") <= room else flow.short(value)
+                             for k, (text, value) in enumerate(zip(texts, options), start=1)]
+                    rows = [(f"{k + 1}  {texts[k]}", "go" if k == cursor else "on", "choose", value)
                             for k, value in enumerate(options)]
-                    if y + STEP * (len(rows) + 1) > foot:
-                        rows = [("Choose...", "go", "options", None)]
+                    lines = max(1, int(foot - y) // STEP - 1)
+                    if len(rows) > lines:
+                        page = page_of(cursor, len(rows), lambda a, b: b - a < lines)
+                        rows = [*rows[page.start:page.stop], (f"{len(rows) - len(page)} more...", "on", "options", None)]
             if not isinstance(step, Choose) or step.default:
                 fixed.append(("Done", "go", "done", None))
             if flow._history:
                 fixed.append(("Back", "on", "back", None))
-            fixed.append(("Cancel", "on", "cancel", None))
+            fixed.append(("Cancel", "off" if app.must_answer else "on", "cancel", None))
         for label, state, command, value in rows:
             sheet.button(PAD, y, lettering.clip(label, room - 9), state, command=command, value=value, tip=label)
             y += STEP

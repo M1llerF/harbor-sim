@@ -16,6 +16,7 @@ scratch copy. The session then applies it."""
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Callable, Iterable, Optional, Sequence, Union
@@ -25,6 +26,7 @@ from ..movegen import legal_moves
 from ..moves import Move
 from ..view import PlayerView
 from ..zones import Piece, ZoneId, ZoneKind
+from .describe import count_text
 from .draft import Draft, Gesture, Verdict, full
 from .pieces import Token, count_in
 from .specs import FlowError, Pattern
@@ -74,6 +76,7 @@ class Choose:
     picks: Optional[Callable[[FlowRun, Token, ZoneId], Any]] = None
     effect: Optional[Callable[[FlowRun, Any], None]] = None    # shows the choice in the preview
     default: Optional[Callable[[FlowRun], Any]] = None         # what "Done" picks
+    cargo: bool = False                                        # its label ends in the cargo that is bid on
     asked: bool = False                                        # asked even with one option: a last word before it counts
     when: Optional[Callable[[FlowRun], bool]] = None
 
@@ -409,4 +412,12 @@ class FlowRun:
         return OK
 
     def describe_step(self) -> str:
-        return "Done" if self.complete else self.step.label
+        if self.complete:
+            return "Done"
+        return f"{self.step.label} {count_text(self.bid_on)}" if self.bid_on else self.step.label
+
+    @property
+    def bid_on(self) -> Counter:
+        """The cargo that the current step bids on, if it is one."""
+        named = self.step is not None and getattr(self.step, "cargo", False)
+        return +self.view.state.players[self.view.state.delivery.deliverer].ship.cargo if named else Counter()

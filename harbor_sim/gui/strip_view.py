@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Callable
 
 from .. import components as C
 from ..decisions import ChooseAction
 from ..interact.describe import money
 from ..interact.flow_run import Choose
-from ..interact.recap import Who
+from ..interact.recap import Goods, Who
 from ..state import GameState, Stage
 from .aid import menu_label
 from .strip_painter import BLOCKS, CONTEXT, FLOW_TITLE, FLOW_X, TOOLBAR, A, StripPainter, fits
@@ -48,7 +49,7 @@ def show(p: StripPainter, app, state: GameState, log_open: bool) -> None:
     else:
         x0, x1 = BLOCKS["score"]
         p.raised(x0, 2, x1, 26, "asphalt", "ink")
-    open_turn = session.turn is not None or session.flow is not None
+    open_turn = (session.turn is not None or session.flow is not None) and not app.must_answer
     can_end = (session.human_to_move and not session.pending_commit and (session.flow is None or ahead is not None)
                and isinstance(session.state.pending, ChooseAction))
     if app.watching:
@@ -118,8 +119,15 @@ def _flow_bar(p: StripPainter, app, flow) -> None:
         buttons.append(("Done", "go" if not isinstance(step, Choose) else "on", "done", None, "Done (Enter)"))
     if "Back" in fixed:
         buttons.append(("Back", "on", "back", None, "Back a step (Backspace)"))
-    buttons.append(("Cancel", "on", "cancel", None, "Cancel the action (Esc)"))
-    p.flow(icon, title, flow.describe_step(), extra, app.drawn_state.players, buttons, app.keys.digits_text())
+    if app.must_answer:
+        buttons.append(("Cancel", "off", "cancel", None, "This needs your answer first."))
+    else:
+        buttons.append(("Cancel", "on", "cancel", None, "Cancel the action (Esc)"))
+    prompt = flow.describe_step()
+    if flow.bid_on:                               # the cargo in pictures
+        prompt = step.label
+        extra[:0] = [Who(flow.view.state.delivery.deliverer), Goods(tuple(c.value for c in flow.bid_on.elements()))]
+    p.flow(icon, title, prompt, extra, app.drawn_state.players, buttons, app.keys.digits_text())
 
 
 def _choices(app, flow, room: int) -> list[tuple]:
@@ -134,9 +142,29 @@ def _choices(app, flow, room: int) -> list[tuple]:
     full = [step.text(flow, value) for value in options]
     for labels in ([text[:1].upper() + text[1:] for text in full], [flow.short(value) for value in options]):
         if fits(labels, room):
-            return [(label, "hot" if k == cursor else "on", "choose", value, f"{k + 1}: {text}")
-                    for k, (label, value, text) in enumerate(zip(labels, options, full))]
-    return [("Choose", "go", "options", None, "All the options (or 1-9, arrows, Enter)")]
+            return [_option(k, labels[k], options[k], full[k], cursor) for k in range(len(options))]
+    more = lambda shown: f"{len(options) - shown} more"  # noqa: E731
+    page = page_of(cursor, len(options), lambda a, b: fits([*labels[a:b], more(b - a)], room))
+    return [*(_option(k, labels[k], options[k], full[k], cursor) for k in page),
+            (more(len(page)), "on", "options", None, "All the options (arrows go on to them)")]
+
+
+def _option(k: int, label: str, value, text: str, cursor: int) -> tuple:
+    chosen = k == cursor
+    return label, "go" if chosen else "on", "choose", value, f"{k + 1}: {text}" + (" (Enter)" if chosen else "")
+
+
+def page_of(cursor: int, count: int, fit: Callable[[int, int], bool]) -> range:
+    """The options shown together with the highlighted one, where they do not all fit: page after page of as
+    many as `fit` allows."""
+    first = 0
+    while True:
+        last = first + 1
+        while last < count and fit(first, last + 1):
+            last += 1
+        if cursor < last:
+            return range(first, last)
+        first = last
 
 
 def game_over_lines(session) -> tuple[str, str]:

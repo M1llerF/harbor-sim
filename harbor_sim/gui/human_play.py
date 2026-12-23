@@ -38,6 +38,18 @@ class HumanPlay:
         if len(entries) == 1 and not catalog.run(entries[0]).complete:
             session.start_flow(entries[0])
 
+    @property
+    def must_answer(self) -> bool:
+        """Whether an answer to another player is due and nothing is entered yet: there is nothing to cancel or undo."""
+        session = self.session
+        return (session is not None and session.flow is not None and not session.flow._history and session.human_to_move
+                and not isinstance(session.state.pending, ChooseAction)
+                and sum(entry.flow is not None for entry in session.catalog().entries()) == 1)
+
+    def _answer_first(self) -> Verdict:
+        self.message("This needs your answer first.")
+        return Verdict(False, "this needs your answer first")
+
     def start_action(self, action: CardAction) -> Verdict:
         """Starts an action by name (a key, the same entries as the card's panel)."""
         if action is CardAction.END_TURN:
@@ -121,6 +133,8 @@ class HumanPlay:
         return verdict
 
     def flow_op(self, op: str, *args, skip=()) -> Verdict:
+        if op in ("back", "cancel") and self.must_answer:
+            return self._answer_first()
         played, flow = self.session.moves_played, self.session.flow
         verdict = self.session.flow_step(op, *args)
         self._after_human(verdict, played, skip)
@@ -199,7 +213,9 @@ class HumanPlay:
 
     def undo(self) -> None:
         """Takes back the running action's latest step, or the turn's latest move."""
-        if self.session and self.session.undo():
+        if self.must_answer:
+            self._answer_first()
+        elif self.session and self.session.undo():
             self.message("")
             self.refresh()
 

@@ -137,12 +137,16 @@ class KeyboardController:
         if mode is M.WAIT:
             return ""
         fill = {"prices": _span(self.app.selection.prices()), "picks": _span(sorted(self.app.selection.by_digit())), "options": len(self._options())}
-        hints = [row.hint.format(**fill) for row in self.rows(mode) if row.hint]
+        dead = ("back", "escape") if self.app.must_answer else ()
+        hints = [row.hint.format(**fill) for row in self.rows(mode) if row.hint and row.command not in dead]
         return ", ".join(dict.fromkeys(hints))
 
     def digits_text(self) -> str:
-        """What the digits do in a placing step, for the flow bar."""
+        """What the digits do in a placing step, or which option Enter takes, for the flow bar."""
         mode, selection = self.mode(), self.app.selection
+        options = self._options()
+        if options:
+            return f"Enter: {self.app.session.flow.short(options[min(self.option, len(options) - 1)])}"
         if mode is M.PRICE and selection.prices():
             return f"{_span(selection.prices())} set the price"
         if mode is M.PICK and selection.pickable:
@@ -269,6 +273,9 @@ class KeyboardController:
         if self.app.selection.chosen:
             self.app.selection.clear()
             self.app.sync_held()
+            return
+        if self.amount and self.app.must_answer:
+            self.amount = ""
             return
         self.app.flow_op("cancel")
 

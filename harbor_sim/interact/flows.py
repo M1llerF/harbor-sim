@@ -304,9 +304,9 @@ FLOWS: tuple[ActionFlow, ...] = (
     ActionFlow("Sail", CardAction.SAIL, _is(Sail), (
         Choose("to", "Sail to", _dock_of, text=_dock_text, short=_dock_word, zones=lambda run, zone: (zone,), drag=P.SAIL, picks=_dst,
                effect=lambda run, zone: ledger.move_ship(run.preview, run.me, zone.key, zone.owner)),
-        Place("bought", "Buy onto your ship (free)",
+        Place("bought", "Buy here too, in the same action",
               (P.BUY_FROM_HARBOR,), when=_sailing_to(Location.HARBOR, HarborPurchase), goes_on=True),
-        Place("loaded", "Load from your holding area (free)",
+        Place("loaded", "Load here too, in the same action",
               (P.LOAD,), when=_sailing_to(Location.BANK, LoadFromBank), goes_on=True),
     ), _sail),
     ActionFlow("Reprice", CardAction.REPRICE, _is(Reprice), (
@@ -323,7 +323,7 @@ FLOWS: tuple[ActionFlow, ...] = (
               minimum=_container_bid_size, when=_bidding(K.BANK_CASH)),
     ), _bank_call),
     ActionFlow("Delivery bid", CardAction.BID, _is(Bid), (
-        Choose("amount", "Sealed bid", lambda m, run: m.amount, options=_bid_amounts, text=_bid_text),
+        Choose("amount", "Sealed bid for", lambda m, run: m.amount, options=_bid_amounts, text=_bid_text, cargo=True),
         Choose("loans", "Loans to take for the bid", lambda m, run: m.loans, options=_bid_loans,
                default=lambda run: _bid_loans(run)[0], asked=True,
                text=lambda run, k: f"{k or 'no'} loan{'s' if k > 1 else ''}"),
