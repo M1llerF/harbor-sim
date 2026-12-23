@@ -1,6 +1,7 @@
 """The container ship (approved by the user 2026-12-21), rebuilt so its five holds carry the game's own container sprite, rotated a
 quarter turn (10x6 -> 6x10, light edge to the west, the side the light comes from). 43 x 16, bow east."""
 from . import container_island as ci
+from . import looks
 
 L, DECK = 43, 14                      # length; deck rows 0..13, hull face rows 14..15
 HOLD_X = [8 + 6 * b for b in range(5)]
@@ -44,6 +45,13 @@ def ship_pixels(x0, y0, player, cargo=()):
             for i, c in enumerate(row):
                 grid[(hx + i, HOLD_Y + j)] = cmap[c]
     return [(x0 + x, y0 + y, c) for (x, y), c in grid.items()]
+
+
+def draw(cv, x, y, player):
+    """An empty ship with its shadow on the water, and its bridge windows, which light up at night."""
+    cv.blit_pixels(ship_pixels(x, y, player), shadow=((1, 1), (1, 2)))
+    for dy in (5, 8):
+        cv.tag[y + dy, x + 3] = looks.WINDOW
 
 
 def hold_pixels(x0, y0, hold, colour):

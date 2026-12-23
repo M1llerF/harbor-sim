@@ -2,6 +2,7 @@
 import numpy as np
 from . import container_island as ci
 from . import frames as fr
+from . import looks
 from .container_island import dilate, erode, shift
 from .master import MASTER as M
 from .offshore_bank import raised, rect, text
@@ -61,8 +62,9 @@ def drive(cv, th, x0, x1, y0):
 
 
 def windows(cv, xs, y0, y1, w=2):
-    for x in xs:
-        cv.paint(rect(cv, x, y0, x + w, y1), "asphalt_dk")
+    with cv.tagged(looks.WINDOW):
+        for x in xs:
+            cv.paint(rect(cv, x, y0, x + w, y1), "asphalt_dk")
 
 
 def factory(cv, x0, y0, color, th):
@@ -81,7 +83,8 @@ def factory(cv, x0, y0, color, th):
         cv.paint(rect(cv, x0 + 24, y0 + 13, x0 + 27, y0 + 15), "steel")
         gable(cv, x0 + 2, x0 + 24, y0 + 6, y0 + 9, y0 + 12, foot, o, d, wall, lt)
         cv.paint(rect(cv, x0 + 4, y0 + 15, x0 + 9, foot), "ink")
-        cv.paint(rect(cv, x0 + 5, y0 + 16, x0 + 8, foot), "red_dk")
+        with cv.tagged(looks.LAMP):
+            cv.paint(rect(cv, x0 + 5, y0 + 16, x0 + 8, foot), "red_dk")
         cv.paint(rect(cv, x0 + 4, y0 + 14, x0 + 9, y0 + 15), canopy)            # its lintel
     elif color == "blue":         # chemical works: tanks piped into the filling shed
         cylinder(cv, x0 + 7, y0 + 1, 5, 11, o, lt, d, o)
@@ -111,7 +114,8 @@ def factory(cv, x0, y0, color, th):
     else:                         # white: assembly plant, flat roof with skylights and a fan unit
         raised(cv, x0 + 2, y0 + 2, x0 + 31, y0 + 13, foot, "white", wall)
         for sx, sy in fr.SKYLIGHTS:
-            cv.paint(rect(cv, x0 + sx, y0 + sy, x0 + sx + 5, y0 + sy + 7), "crest")
+            with cv.tagged(looks.WINDOW):
+                cv.paint(rect(cv, x0 + sx, y0 + sy, x0 + sx + 5, y0 + sy + 7), "crest")
             cv.paint(rect(cv, x0 + sx, y0 + sy, x0 + sx + 5, y0 + sy + 1), "shallow_lt")
         raised(cv, x0 + 21, y0 + 4, x0 + 28, y0 + 8, y0 + 10, "grey1", "steel")
         cv.paint(rect(cv, x0 + 23, y0 + 5, x0 + 26, y0 + 7), "asphalt")
@@ -119,6 +123,7 @@ def factory(cv, x0, y0, color, th):
     dx, dy, w, h = fr.DOORS[color]
     loading_door(cv, x0 + dx, y0 + dy, w, h, canopy)
     drive(cv, th, x0 + dx - 1, x0 + 33, foot + 1)
+    cv.pool(x0 + dx + w / 2, foot + 2, w / 2 + 5, 4)
 
 
 def loading_dock(cv, th, x0, y0, bumpers, doors, w):
@@ -129,6 +134,8 @@ def loading_dock(cv, th, x0, y0, bumpers, doors, w):
     for bx in bumpers:
         cv.paint(rect(cv, bx, y0, bx + 1, y0 + 1), "yellow")
     cv.paint(rect(cv, x0, y0 + 1, x0 + 29, y0 + 3), th["road"][0])
+    for dx in doors:
+        cv.pool(dx + w / 2, y0 + 1, w / 2 + 3, 3)
 
 
 def plot(cv, x0, y0, x1, y1, cost):
@@ -142,8 +149,9 @@ def plot(cv, x0, y0, x1, y1, cost):
     tw = len(s) * 6 - 1
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
     bx0, by0 = cx - tw // 2 - 3, cy - 7
-    raised(cv, bx0, by0, bx0 + tw + 5, by0 + 10, by0 + 11, "white", "grey3")
-    text(cv, s, bx0 + 3, by0 + 2, "ink")
+    with cv.tagged(looks.SIGN):
+        raised(cv, bx0, by0, bx0 + tw + 5, by0 + 10, by0 + 11, "white", "grey3")
+        text(cv, s, bx0 + 3, by0 + 2, "ink")
     for px in (bx0 + 2, bx0 + tw + 2):
         cv.blit(px, by0 + 12, ["w", "w"], {"w": "wood_dk"})
 
@@ -171,7 +179,8 @@ def warehouse(cv, x0, y0, th):
     elif style == "glass":        # dark parapet roof, skylight ribbon, full glass curtain front, purple fin
         raised(cv, x0 + 2, y0 + 2, x0 + 30, y0 + 9, y0 + 17, dark, "crest")
         cv.paint(rect(cv, x0 + 2, y0 + 2, x0 + 30, y0 + 3), ridge)
-        cv.paint(rect(cv, x0 + 5, y0 + 5, x0 + 27, y0 + 7), "shallow")
+        with cv.tagged(looks.WINDOW):
+            cv.paint(rect(cv, x0 + 5, y0 + 5, x0 + 27, y0 + 7), "shallow")
         for gx in range(x0 + 4, x0 + 30, 4):
             cv.paint(rect(cv, gx, y0 + 9, gx + 1, y0 + 17), "deep")
         cv.paint(rect(cv, x0 + 2, y0 + 12, x0 + 30, y0 + 13), "deep")
@@ -212,7 +221,8 @@ def warehouse(cv, x0, y0, th):
         for wx in range(x0 + 2, x0 + 30):
             cv.a[y0 + 1 + (wx % 2), wx] = M["steel"]
         for lx in (x0 + 2, x0 + 29):
-            cv.paint(rect(cv, lx, y0 + 3, lx + 1, y0 + 4), ridge)
+            with cv.tagged(looks.LAMP):
+                cv.paint(rect(cv, lx, y0 + 3, lx + 1, y0 + 4), ridge)
         loading_door(cv, x0 + 11, y0 + 13, 10, 4)
         cv.paint(rect(cv, x0 + 11, y0 + 12, x0 + 21, y0 + 13), "red")
         loading_dock(cv, th, x0, y0 + 17, (), (x0 + 11,), 10)

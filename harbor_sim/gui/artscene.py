@@ -22,6 +22,7 @@ from .art_layout import SIZE, TRAY_PITCH, ArtLayout
 from .pixels import pixels
 from .sprites import Layer, Sprite
 from .tools.pixel.art import container_island as ci
+from .tools.pixel.art import looks
 from .tools.pixel.art import offshore_bank as ob
 from .tools.pixel.art import table as at
 
@@ -46,6 +47,8 @@ class ArtScene(ArtLayout):
         self.table = table
         self.assets: dict[str, np.ndarray] = {"coin": pixels(COIN, {"k": "yellow_dk", "y": "yellow", "w": "white"})}
         self._names: dict = {}
+        self.look = "day"
+        self.pictures: dict[str, tuple] = {}          # every piece by day, with its tags, to dress it for another look
 
     def layout(self, state: GameState, draft=None, sealed_bidders: Iterable[int] = ()) -> list[Sprite]:
         """Everything to draw for this state: the backdrop, then every piece. `draft` (a running flow)
@@ -59,7 +62,7 @@ class ArtScene(ArtLayout):
 
         sprites = [Sprite(SIZE[0] / 2, SIZE[1] / 2, SIZE[0], SIZE[1], Layer.SURFACE, BACKDROP)]
         if BACKDROP not in self.assets:
-            self.assets[BACKDROP] = np.dstack([self.table.a, np.full(self.table.a.shape[:2], 255, np.uint8)])
+            self._show(BACKDROP, np.dstack([self.table.a, np.full(self.table.a.shape[:2], 255, np.uint8)]), self.table.tag)
         ships = self._ship_load(state, held)
         for seat in self.positions:
             sprites += self._board(state, seat, held, ships)
@@ -74,8 +77,17 @@ class ArtScene(ArtLayout):
         name = self._names.get(ident)
         if name is None:
             name = self._names[ident] = f"art-{len(self._names)}"
-            self.assets[name] = piece.rgba
+            self._show(name, piece.rgba, piece.tag)
         return name
+
+    def _show(self, name: str, rgba: np.ndarray, tag: np.ndarray) -> None:
+        self.pictures[name] = rgba, tag
+        self.assets[name] = self.dressed(name, self.look)
+
+    def dressed(self, name: str, look: str) -> np.ndarray:
+        """A piece's picture in a look (looks.py)."""
+        rgba, tag = self.pictures[name]
+        return looks.apply(rgba, look, tag)
 
     def _sprite(self, ident, piece, layer: int, token: Optional[Token] = None, zone: Optional[ZoneId] = None,
                 carrier: Optional[Token] = None, approach=None) -> Sprite:
@@ -173,7 +185,7 @@ class ArtScene(ArtLayout):
             cargo = self._staged_bid(state, held, draft)
         bank_state = dict(lots_cargo=tuple(colours(held(bank_lot(i))) for i in range(C.BANK_LOT_COUNT)),
                           holding={c: colours(held(holding(i))) for c, i in seated.items()},
-                          cash=tuple(bank.cash_lots), money=money, cargo=cargo)
+                          cash=tuple(bank.cash_lots), money=money, cargo=cargo, bidding=draft is not None)
         bidder = {LotKind.CONTAINER: None, LotKind.CASH: None}
         for auction in bank.auctions:
             bidder[auction.kind] = auction.bidder

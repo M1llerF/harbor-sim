@@ -39,7 +39,7 @@ from .master import snap
 from .moorings import gangway, gangway_top, moor, quay_fittings
 from .offshore_bank import rect
 from .ship import L as SHIP_L
-from .ship import hold_pixels, ship_pixels
+from .ship import draw as draw_ship, hold_pixels
 
 START = dict(factories=("red",), warehouses=1, factory={2: ("red",)}, harbor={}, cash=20, loans=0)
 MIDGAME = dict(factories=("red", "blue", "yellow", "green"), warehouses=3,
@@ -118,18 +118,28 @@ def steps(player, state, ships=(), quay="top"):
                             compound_floor(cv, th, x0, w, head, yard, price), log="game"))
             for k, c in enumerate(state[side].get(price, ())):
                 out.append(Step(name, lambda cv, x0=x0, yard=yard, slot=slots[k], c=c: lot_container(cv, x0, yard, slot, c),
-                                live=("lot", side, price, k, c), log="game"))
+                                live=("lot", side, price, k, c), sign=True, log="game"))
     out += [Step("fence", lambda cv: fences(cv, th, g), log="decor"),
             Step("landmarks", lambda cv: landmarks(cv, th, g), log="decor"),
+            Step("lamps", lambda cv: lamps(cv, th, g)),
             *(Step(f"prop {n}", lambda cv, n=n: prop(cv, th, g, n), live=("prop", n), group="props") for n in PROPS[th["name"]]),
-            Step("panel", lambda cv: panel_base(cv, player, th, g))]
+            Step("panel", lambda cv: panel_base(cv, player, th, g), sign=True)]
     f_use = (sum(len(v) for v in state["factory"].values()), 2 * len(built))
     h_use = (sum(len(v) for v in state["harbor"].values()), state["warehouses"])
     out.append(Step("panel values", lambda cv: panel_values(cv, state["cash"], state["loans"], f_use, h_use, g),
-                    live=("panel", state["cash"], state["loans"], f_use, h_use)))
+                    live=("panel", state["cash"], state["loans"], f_use, h_use), sign=True))
     for b, (p, load) in berths(ships):
         out += berth_steps(b, SHIP_X[b], p, load, g)
     return out
+
+
+def lamps(cv, th, g):
+    """Lamp light on the ground: where the lanes meet the road and on the quay's two corners."""
+    mid = (g.ROAD[0] + g.ROAD[1]) / 2
+    for x in (41.5, 173.5):
+        cv.pool(x, mid, 15, 9)
+    cv.pool(13, g.AL + 3, 15, 9)
+    cv.pool(191, g.AR + 5, 17, 7)
 
 
 def berths(ships):
@@ -141,7 +151,7 @@ def berth_steps(b, sx, player, load, g):
     """A docked ship: the gangway under it, the ship, its holds, then the mooring lines and the ramp's top."""
     group = f"berth {b}"
     out = [Step(f"gangway {sx}", lambda cv: gangway(cv, sx, g), live=("gangway", b), group=group, log="infra"),
-           Step(f"ship {b}", lambda cv: cv.blit_pixels(ship_pixels(sx, g.SHIP_Y, player), shadow=((1, 1), (1, 2))),
+           Step(f"ship {b}", lambda cv: draw_ship(cv, sx, g.SHIP_Y, player),
                 live=("ship", b, player), group=group)]
     out += hold_steps(sx, g.SHIP_Y, load, ("hold", b), group)
     out.append(Step(f"mooring lines {sx}", lambda cv: (moor(cv, sx, g), gangway_top(cv, sx, g)),
@@ -152,7 +162,7 @@ def berth_steps(b, sx, player, load, g):
 def hold_steps(x, y, load, key, group=None):
     """A ship's cargo, one container per hold section, each its own piece."""
     return [Step(f"{key} hold {h}", lambda cv, h=h, c=c: cv.blit_pixels(hold_pixels(x, y, h, c), shadow=()),
-                 live=(*key, h, c), group=group) for h, c in load]
+                 live=(*key, h, c), group=group, sign=True) for h, c in load]
 
 
 def factory_cell(cv, th, g, i, colour):

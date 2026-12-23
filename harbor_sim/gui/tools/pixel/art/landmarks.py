@@ -1,5 +1,6 @@
 """The company's landmarks and goods on the two corners of its quay, and the props among them that come to life."""
 from . import frames as fr
+from . import looks
 from .container_island import dilate
 from .offshore_bank import raised, rect
 
@@ -71,12 +72,17 @@ def landmarks(cv, th, g):
             cv.paint(rect(cv, 6, y, 21, y + 1), "deep")
         for x in (9, 13, 17):
             cv.paint(rect(cv, x, A - 13, x + 1, A + 4), "deep")
+        for j, y in enumerate(range(A - 9, A + 3, 3)):              # who works late
+            for i, x in enumerate((6, 10, 14, 18)):
+                if (3 * i + 5 * j) % 4 != 1:
+                    cv.tag[y:y + 2, x:x + 3] = looks.WINDOW
         for k in range(5):
             cv.paint(rect(cv, 7 + k, A - 11 + k * 2, 8 + k, A - 9 + k * 2), "shallow_lt")
         cv.paint(rect(cv, 6, A - 13, 21, A - 11), "purple")
         cv.paint(rect(cv, 10, A - 1, 17, A + 5), "ink")
-        cv.paint(rect(cv, 11, A, 16, A + 5), "yellow")
-        cv.paint(rect(cv, 13, A, 14, A + 5), "yellow_dk")
+        with cv.tagged(looks.LAMP):
+            cv.paint(rect(cv, 11, A, 16, A + 5), "yellow")
+            cv.paint(rect(cv, 13, A, 14, A + 5), "yellow_dk")
         raised(cv, 186, R + 5, 200, R + 6, R + 7, "grey1", "grey3")             # the octopus's plinth
     elif n == "PORT N STUFF":
         cv.blit(4, A - 4, STALL, {"k": "ink", "a": "teal", "b": "white", "d": "teal_dk", "g": "crest",
@@ -104,6 +110,7 @@ def landmarks(cv, th, g):
         for y in range(A - 7, A + 4, 2):
             cv.paint(rect(cv, 12, y, 14, y + 1), "grey2")
         raised(cv, 6, A - 16, 19, A - 13, A - 8, "ink", "asphalt_dk")
-        cv.paint(rect(cv, 8, A - 12, 17, A - 10), "red")
+        with cv.tagged(looks.LAMP):
+            cv.paint(rect(cv, 8, A - 12, 17, A - 10), "red")
         for x in (182, 187, 192):
             cv.blit(x, R + 2, DRUM, {"k": "ink", "r": "red", "d": "red_dk"})

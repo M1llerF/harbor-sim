@@ -16,7 +16,7 @@ from .ground import DEEP, RNG, fbm, water
 from .master import MASTER as M
 from .master import snap
 from . import layers
-from .ship import ship_pixels
+from .ship import draw as draw_ship
 
 ROW_H, STRAIT = 148, 36
 BOTTOM = ROW_H + STRAIT                                   # 184
@@ -105,14 +105,14 @@ class Table:
     strip's ground), and the pieces any game state puts on it, lifted from the same steps and cached.
     seats: {'P1': player colour or None (open sea), ...}; every piece is at table coordinates."""
 
-    def __init__(self, seats, seed=1, a=None, backs=None):
+    def __init__(self, seats, seed=1, a=None, backs=None, tag=None):
         self.seats = {k: seats.get(k) for k in QUAY}
         self.seated = tuple(p for p in self.seats.values() if p)
         self.seed = seed
         self.cache = {}
         if a is None:
-            a, backs = self._draw()
-        self.a, self.backs = a, backs
+            a, backs, tag = self._draw()
+        self.a, self.backs, self.tag = a, backs, tag
 
     def _static(self, key):
         if key == "bank":
@@ -123,23 +123,24 @@ class Table:
 
     def _draw(self):
         table = calm_water(self.seed)
-        backs = {}
+        backs, tag = {}, np.zeros((360, 640), np.uint8)
         for key in self.cells():
             x, y = CELLS[key]
             w = 213 if key.startswith("P") else 214
             back = layers.Backdrop.draw(table[y:y + ROW_H, x:x + w].copy(), self._static(key))
             table[y:y + ROW_H, x:x + w] = _snapped(back.a)
+            tag[y:y + ROW_H, x:x + w] = back.tag
             backs[key] = back
         table = depth(table, self.seed)
         table[STRIP:360] = STRIP_RGB
         for key, back in backs.items():                  # pieces cast their shadows on the finished water
             x, y = CELLS[key]
             back.a = table[y:y + ROW_H, x:x + back.a.shape[1]].copy()
-        return table, backs
+        return table, backs, tag
 
     def save(self, path):
         """The backdrop and what each static step painted, so a later game of this seating starts at once."""
-        arrays = {"table": self.a}
+        arrays = {"table": self.a, "tag": self.tag}
         for key, back in self.backs.items():
             for i, (m, d) in enumerate(zip(back.painted, back.shaded)):
                 arrays[f"{key}/{i}"] = np.packbits(m)
@@ -149,7 +150,7 @@ class Table:
     @classmethod
     def load(cls, path, seats, seed=1):
         with np.load(path) as f:
-            a = f["table"]
+            a, tag = f["table"], f["tag"]
             backs = {}
             for key in cls(seats, seed, a=a, backs={}).cells():
                 x, y = CELLS[key]
@@ -159,8 +160,9 @@ class Table:
                 def mask(name):
                     return np.unpackbits(f[name], count=ROW_H * w).reshape(ROW_H, w).astype(bool)
                 backs[key] = layers.Backdrop(a[y:y + ROW_H, x:x + w].copy(), [mask(f"{key}/{i}") for i in range(n)],
-                                             [f[f"{key}/{i}/shaded"] for i in range(n)])
-        return cls(seats, seed, a=a, backs=backs)
+                                             [f[f"{key}/{i}/shaded"] for i in range(n)],
+                                             tag[y:y + ROW_H, x:x + w].copy())
+        return cls(seats, seed, a=a, backs=backs, tag=tag)
 
     def cells(self):
         return [k for k in ("P1", "bank", "P3", "P2", "island", "P4") if k in ("bank", "island") or self.seats[k]]
@@ -197,7 +199,7 @@ class Table:
         if ident not in self.cache:
             back = self.backs[cell]
             x, y = CELLS[cell]
-            p = layers.lift(back, [layers.Step("on top", draw, live=key)], 0, after=len(back.painted))
+            p = layers.lift(back, [layers.Step("on top", draw, live=key, sign=True)], 0, after=len(back.painted))
             self.cache[ident] = None if p is None else _snapped_piece(p.moved(x, y))
         return ident, self.cache[ident]
 
@@ -206,7 +208,7 @@ class Table:
         ident = ("sea", x, y, player)
         x0, y0 = x - SEA_SHIP[0], y - SEA_SHIP[1]
         patch = self.a[y0:y0 + 22, x0:x0 + 49].copy()
-        steps = [layers.Step("ship", lambda cv: cv.blit_pixels(ship_pixels(*SEA_SHIP, player), shadow=((1, 1), (1, 2))),
+        steps = [layers.Step("ship", lambda cv: draw_ship(cv, *SEA_SHIP, player),
                              live=("ship", player), group="ship")]
         steps += b3.hold_steps(*SEA_SHIP, cargo, ("hold",), "ship")
         back = layers.Backdrop(patch, [], [])
@@ -257,7 +259,7 @@ def _snapped(a):
 
 
 def _snapped_piece(p):
-    return layers.Piece(p.x, p.y, np.array(snap(Image.fromarray(p.rgba, "RGBA"))))
+    return layers.Piece(p.x, p.y, np.array(snap(Image.fromarray(p.rgba, "RGBA"))), p.tag)
 
 
 def compose(seats, bank_state, island_cargo, island_ships, bank_ships, at_anchor=(), under_way=None, seed=1):

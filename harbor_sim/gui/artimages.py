@@ -92,8 +92,12 @@ class ArtImages:
                 self.cache[asset] = None
                 self.missing.add(asset)
             else:
-                s = self.scale
-                big = np.repeat(np.repeat(rgba, s, axis=0), s, axis=1) if s > 1 else rgba
-                self.cache[asset] = ImageTk.PhotoImage(Image.fromarray(np.ascontiguousarray(big), "RGBA"),
-                                                       master=self.master)
+                self.cache[asset] = self.photo(rgba)
         return self.cache[asset]
+
+    def photo(self, rgba: np.ndarray) -> tk.PhotoImage:
+        """A 1x picture at the current scale."""
+        h, w = rgba.shape[:2]
+        solid = bool(rgba[..., 3].all())                 # (without its alpha the backdrop is ready sooner)
+        image = Image.fromarray(rgba[..., :3].copy() if solid else rgba, "RGB" if solid else "RGBA")
+        return ImageTk.PhotoImage(image.resize((w * self.scale, h * self.scale), Image.Resampling.NEAREST), master=self.master)

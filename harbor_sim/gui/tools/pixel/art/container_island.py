@@ -3,10 +3,11 @@ shore facing the strait (art approved by the user 2026-12-21; quay moved from th
 Perspective: top-down oblique -- tops seen from above, south faces visible, light from the top-left,
 one shadow cast down-right (made by darkening the ground through the palette, so no new colours)."""
 import numpy as np
+from contextlib import contextmanager
 from PIL import Image
 
 from ..font import GLYPHS, draw_text
-from . import layers
+from . import layers, looks
 from .ground import DEEP, RNG, fbm, water
 from .layers import Step
 from .master import MASTER as M
@@ -46,11 +47,28 @@ def shift(m, dx, dy):
 class Canvas:
     def __init__(self, rgb):
         self.a = rgb
+        self.tag = np.zeros(rgb.shape[:2], np.uint8)       # what each pixel is to the time of day (looks.py)
+        self.brush = 0
         self.h, self.w = rgb.shape[:2]
         self.yy, self.xx = np.mgrid[0:self.h, 0:self.w] + 0.5
 
     def paint(self, mask, name):
         self.a[mask] = M[name]
+        self.tag[mask] = self.brush
+
+    @contextmanager
+    def tagged(self, tag):
+        """What is painted inside is a sign, a window or a lamp (looks.py)."""
+        old, self.brush = self.brush, tag
+        yield
+        self.brush = old
+
+    def pool(self, cx, cy, rx, ry):
+        """Lamp light on the ground, brighter in the middle."""
+        d = ((self.xx - cx) / rx) ** 2 + ((self.yy - cy) / ry) ** 2
+        ground = np.isin(self.tag, (looks.SCENE, looks.POOL))
+        self.tag[(d <= 1) & ground] = looks.POOL
+        self.tag[(d <= .3) & ground] = looks.POOL_IN
 
     def shade(self, mask):
         """Darken the shade-able colours under the mask one step (SHADE), each pixel once."""
@@ -81,6 +99,7 @@ class Canvas:
         for px, py, c in pix:
             if 0 <= px < self.w and 0 <= py < self.h:
                 self.a[py, px] = M[c] if isinstance(c, str) else c
+                self.tag[py, px] = self.brush
 
     def hexd(self, cx, cy):
         """Flat-top hexagon 'radius': equals R on the edge of a hexagon of circumradius R."""
@@ -310,7 +329,8 @@ def pad(cv, k, open_=True):
     cv.paint((cv.hexd(cx, cy - RAISE) <= R - 2.3) & ~(cv.hexd(cx, cy - RAISE) <= R - 3.5), inner if k == "black" else PLAYER[k][1])
     tx, ty = pad_top(k)
     from .emblems import badge
-    badge(cv, tx + PAD_BADGE[0], ty + PAD_BADGE[1], k)
+    with cv.tagged(looks.SIGN):
+        badge(cv, tx + PAD_BADGE[0], ty + PAD_BADGE[1], k)
 
 
 def pad_top(k):
@@ -363,6 +383,8 @@ def scenery(cv, land, grass, paved, quay):
         cv.a[by + 13, bx + i] = M["yellow"]; cv.a[by + 15, bx + i] = M["yellow"]
     for lx in (bx + 8, bx + bw // 2, bx + bw - 9):        # lamps on top
         cv.blit(lx - 1, by - 2, ["kyk", ".k."], {"k": "ink", "y": "yellow"}, shadow=())
+        cv.tag[by - 2, lx] = looks.LAMP
+    cv.tag[by:by + bh, bx:bx + bw] = looks.SIGN                # floodlit from above
     # lighthouse on its headland, rocks along the east and north-east shore
     rng = RNG(7)
     coast = land & ~erode(land, 2)
@@ -370,7 +392,9 @@ def scenery(cv, land, grass, paved, quay):
     for py, px in pts[rng.choice(len(pts), min(6, len(pts)), replace=False)]:
         cv.blit(px - 2, py - 2, ROCK_BIG if rng.random() < 0.6 else ROCK_SMALL, ROCK_C)
     cv.blit(204, 42, ROCK_SMALL, ROCK_C)
+    cv.pool(202, 40, 13, 8)
     cv.blit(198, 28, LIGHTHOUSE, LIGHTHOUSE_C, shadow=((1, 1), (2, 1), (3, 1)))
+    cv.tag[29, 201:203] = looks.LAMP
     # trees, bushes and the photo's quirks, on free grass only
     free = grass & ~dilate(paved, 2) & ~dilate(quay, 2)
     free &= ~((xx >= bx - 2) & (xx < bx + bw + 4) & (yy < by + bh + 10)) & ~((xx > 190) & (yy < 46))
@@ -404,10 +428,10 @@ def steps(cargo, seated=tuple(HEXES), ctx=None):
                 for c in STACK_AT:
                     if c in load:
                         out.append(Step(f"pad {k} {c}", lambda cv, k=k, c=c, n=load.count(c): pad_stack(cv, k, c, n),
-                                        live=("stack", k, c, load.count(c))))
+                                        live=("stack", k, c, load.count(c)), sign=True))
                 continue
             for i, c in enumerate(load):
-                out.append(Step(f"pad {k} {i}", lambda cv, k=k, i=i, c=c: pad_container(cv, k, i, c), live=("pad", k, i, c)))
+                out.append(Step(f"pad {k} {i}", lambda cv, k=k, i=i, c=c: pad_container(cv, k, i, c), live=("pad", k, i, c), sign=True))
     out.append(Step("scenery", lambda cv: scenery(cv, **ctx)))
     out.append(Step("duck", lambda cv: cv.blit(*QUIRKS[-1]), live=("prop", "duck")))
     return out
@@ -429,11 +453,11 @@ DEMO_CARGO = {"orange": ("red", "white", "yellow"), "purple": ("green", "green")
 def dock_steps(ships):
     """Ships moored at the berths, west to east: (player, cargo) each; the ship and each hold are pieces."""
     from .board import berths, hold_steps
-    from .ship import ship_pixels as ship2
+    from .ship import draw as draw_ship
     out = []
     for b, (player, load) in berths(ships):
         sx = SHIP_X[b]
-        out.append(Step(f"ship {b}", lambda cv, sx=sx, p=player: cv.blit_pixels(ship2(sx, SHIP_Y, p), shadow=((1, 1), (1, 2))),
+        out.append(Step(f"ship {b}", lambda cv, sx=sx, p=player: draw_ship(cv, sx, SHIP_Y, p),
                         live=("ship", b, player), group=f"berth {b}"))
         out += hold_steps(sx, SHIP_Y, load, ("hold", b), f"berth {b}")
     return out

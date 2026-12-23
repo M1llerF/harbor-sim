@@ -2,6 +2,7 @@
 import numpy as np
 from . import container_island as ci
 from . import frames as fr
+from . import looks
 from .board_layout import LANE_L, LANE_R, LOTS_X, H, W
 from .container_island import erode, shift
 from .ground import RNG
@@ -172,8 +173,9 @@ def compound_floor(cv, th, x0, w, head, yd, price):
     s = f"${price}"
     tw = len(s) * 6 - 1
     bx0 = x0 + (w - tw - 6) // 2 + 1
-    raised(cv, bx0, head[0], bx0 + tw + 5, head[1] - 1, head[1], "asphalt_dk", "ink")
-    text(cv, s, bx0 + 3, head[0] + 1, "yellow")
+    with cv.tagged(looks.SIGN):
+        raised(cv, bx0, head[0], bx0 + tw + 5, head[1] - 1, head[1], "asphalt_dk", "ink")
+        text(cv, s, bx0 + 3, head[0] + 1, "yellow")
 
 
 def lot_container(cv, x0, yd, slot, colour):

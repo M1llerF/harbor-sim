@@ -31,6 +31,7 @@ class Step:
     draw: Callable                       # draw(canvas)
     live: Optional[Hashable] = None      # the piece's key; None for a step of the backdrop
     group: Optional[str] = None
+    sign: bool = False                   # keeps its day colours at any time of day
     log: Optional[str] = None            # the overlap check's kind ("game", "decor", "infra"), if it checks it
 
 
@@ -40,6 +41,7 @@ class Piece:
     x: int
     y: int
     rgba: np.ndarray
+    tag: Optional[np.ndarray] = None
 
     @property
     def w(self) -> int:
@@ -50,7 +52,7 @@ class Piece:
         return self.rgba.shape[0]
 
     def moved(self, dx: int, dy: int) -> "Piece":
-        return Piece(self.x + dx, self.y + dy, self.rgba)
+        return Piece(self.x + dx, self.y + dy, self.rgba, self.tag)
 
 
 def record(cv, name, kind, fn):
@@ -80,8 +82,9 @@ class Backdrop:
     """The static steps drawn alone, with what each paints and what it only shades, so a live piece knows
     what covers it (a later step's paint hides it, a later step's shadow darkens it)."""
 
-    def __init__(self, a: np.ndarray, painted: list[np.ndarray], shaded: list[np.ndarray]):
+    def __init__(self, a: np.ndarray, painted: list[np.ndarray], shaded: list[np.ndarray], tag=None):
         self.a = a
+        self.tag = np.zeros(a.shape[:2], np.uint8) if tag is None else tag
         self.painted = painted                 # per static step, in drawing order: the pixels it paints
         self.shaded = shaded                   # and how many times it darkens each pixel it does not paint
         self._covers: dict[int, tuple[np.ndarray, np.ndarray]] = {}
@@ -101,12 +104,13 @@ class Backdrop:
                     dark[mask] += 1
                     shade(mask)
                 cv.shade = counted
-                s.draw(cv)
+                with cv.tagged(int(s.sign)):
+                    s.draw(cv)
                 dark[own] = 0
                 painted.append(own)
                 shaded.append(dark)
         cv.shade = shade
-        return cls(cv.a, painted, shaded)
+        return cls(cv.a, painted, shaded, cv.tag)
 
     def covers(self, n: int) -> tuple[np.ndarray, np.ndarray]:
         """What the static steps from the n-th on do to a piece drawn after n static steps: the pixels they
@@ -137,12 +141,14 @@ def lift(back: Backdrop, steps, index: int, after: Optional[int] = None) -> Opti
     `after` overrides how many static steps it is drawn after (all of them, for a piece on top)."""
     s = steps[index]
     cv = _ci().Canvas(back.a.copy())
+    cv.tag = back.tag.copy()
     for t in steps[:index]:
         if t.live is not None and s.group is not None and t.group == s.group:
             t.draw(cv)
     own = _own(s, back.a.shape)
     before = cv.a.copy()
-    s.draw(cv)
+    with cv.tagged(int(s.sign)):
+        s.draw(cv)
     over, dark = back.covers(sum(t.live is None for t in steps[:index]) if after is None else after)
     mask = (own | np.any(before != cv.a, axis=-1)) & ~over
     for k in range(1, int(dark[mask].max(initial=0)) + 1):    # later shadows fall on the piece too
@@ -154,7 +160,7 @@ def lift(back: Backdrop, steps, index: int, after: Optional[int] = None) -> Opti
     rgba = np.zeros((y1 - y0, x1 - x0, 4), np.uint8)
     rgba[..., :3] = cv.a[y0:y1, x0:x1]
     rgba[..., 3] = np.where(mask[y0:y1, x0:x1], 255, 0)
-    return Piece(int(x0), int(y0), rgba)
+    return Piece(int(x0), int(y0), rgba, cv.tag[y0:y1, x0:x1].copy())
 
 
 def under(steps, index: int) -> tuple:

@@ -20,8 +20,8 @@ from PIL import Image
 from ..font import draw_text, text_size
 from . import container_island as ci
 from .emblems import badge
-from .ship import ship_pixels as ship2
-from . import layers
+from .ship import draw as draw_ship
+from . import layers, looks
 from .layers import Step
 from .ground import DEEP, RNG, fbm, water
 from .master import MASTER as M
@@ -60,6 +60,7 @@ def text(cv, s, x, y, color, anchor="lt", scale=1):
     for j, i in np.argwhere(np.array(img)[..., 3] > 0):
         if 0 <= int(y) + j < cv.h and 0 <= int(x) + i < cv.w:
             cv.a[int(y) + j, int(x) + i] = M[color]
+            cv.tag[int(y) + j, int(x) + i] = cv.brush
 
 
 def rect(cv, x0, y0, x1, y1):
@@ -212,7 +213,8 @@ def bay_base(cv, x0, y0, player):
     mark, accent = owner(player)
     box = rect(cv, x0, y0, x0 + BAY_W, y0 + BAY_H)
     cv.paint(box & ~erode(box, 1), "white")
-    cv.paint(rect(cv, x0 - 3, y0, x0, y0 + BAY_H), mark)
+    with cv.tagged(looks.SIGN):
+        cv.paint(rect(cv, x0 - 3, y0, x0, y0 + BAY_H), mark)
     if player == "black":
         cv.paint(rect(cv, x0 - 2, y0 + 1, x0 - 1, y0 + BAY_H - 1), accent)
 
@@ -328,20 +330,24 @@ def headquarters(cv):
     _, face_t, face_b = block(cv, x0 + 7, x1 - 7, 44, 9, 21)
     cv.paint(rect(cv, x0 + 7, face_t, x1 - 7, face_t + 9), "asphalt_dk")             # the frieze
     cv.paint(rect(cv, x0 + 7, face_t + 9, x1 - 7, face_t + 10), "yellow_dk")
-    text(cv, "OFF-SHORE", x0 + 10, face_t + 1, "yellow")                      # a narrow gap, so the name fits
-    text(cv, "BANK", x0 + 67, face_t + 1, "yellow")
+    with cv.tagged(looks.LAMP):
+        text(cv, "OFF-SHORE", x0 + 10, face_t + 1, "yellow")                  # a narrow gap, so the name fits
+        text(cv, "BANK", x0 + 67, face_t + 1, "yellow")
     for x in range(x0 + 9, x1 - 8, 4):                                         # piers and deep windows
         if cx - 23 < x < cx + 21:                                              # none cut by the portico
             continue
-        cv.paint(rect(cv, x, face_t + 11, x + 2, face_b - 1), "asphalt")
+        with cv.tagged(looks.WINDOW if (x // 4) % 3 else looks.SCENE):
+            cv.paint(rect(cv, x, face_t + 11, x + 2, face_b - 1), "asphalt")
         cv.paint(rect(cv, x + 2, face_t + 11, x + 3, face_b - 1), "sand_dk")
     # corner piers, taller than the block, each with a lit west face and a shaded east edge
     for px0, px1 in ((x0, x0 + 7), (x1 - 7, x1)):
         t, f, bt = block(cv, px0, px1, 45, 9, 26)
         cv.paint(rect(cv, px1 - 2, f, px1, bt), "sand_dk")
         for y in range(f + 3, bt - 2, 4):
-            cv.paint(rect(cv, px0 + 2, y, px1 - 3, y + 2), "asphalt")
-        cv.paint(rect(cv, px0 + 2, t + 2, px1 - 2, t + 4), "yellow_dk")             # lamp on top
+            with cv.tagged(looks.WINDOW if y % 3 else looks.SCENE):
+                cv.paint(rect(cv, px0 + 2, y, px1 - 3, y + 2), "asphalt")
+        with cv.tagged(looks.LAMP):
+            cv.paint(rect(cv, px0 + 2, t + 2, px1 - 2, t + 4), "yellow_dk")             # lamp on top
     # stepped crown set back on the roof
     t1 = block(cv, cx - 16, cx + 17, 28, 4, 5, 9)
     t2 = block(cv, cx - 8, cx + 9, 26, 3, 4, 14)
@@ -359,11 +365,13 @@ def headquarters(cv):
         cv.paint(rect(cv, x, pf + 2, x + 3, pb), "white")
         cv.paint(rect(cv, x + 2, pf + 2, x + 3, pb), "sand_dk")
     cv.paint(rect(cv, cx - 4, pf + 4, cx + 5, pb), "ink")
-    cv.paint(rect(cv, cx - 3, pf + 5, cx + 4, pb), "yellow")
-    cv.paint(rect(cv, cx, pf + 5, cx + 1, pb), "yellow_dk")
+    with cv.tagged(looks.LAMP):
+        cv.paint(rect(cv, cx - 3, pf + 5, cx + 4, pb), "yellow")
+        cv.paint(rect(cv, cx, pf + 5, cx + 1, pb), "yellow_dk")
     cv.paint(rect(cv, cx - 5, pf + 2, cx + 6, pf + 4), "yellow_dk")                  # a gold canopy over the door
     cv.paint(rect(cv, cx - 5, pf + 2, cx + 6, pf + 3), "yellow")
     cv.paint(rect(cv, px0 - 1, pb, px1 + 1, pb + 1), "white")                          # the top step
+    cv.pool(cx + .5, pb + 2, 24, 6)
     return cx
 
 
@@ -372,10 +380,11 @@ def tree(cv, tx, ty):
 
 
 # --- build ---------------------------------------------------------------------------------------
-def steps(lots_cargo, holding, cash=(1, 2, 3), money=None, cargo=None, seated=BAY_ORDER):
+def steps(lots_cargo, holding, cash=(1, 2, 3), money=None, cargo=None, bidding=False, seated=BAY_ORDER):
     """The Bank in drawing order. money: (player, amount, lot index) for a container-lot auction; cargo:
     (player, lot index, factory colours, harbor colours) for a cash-lot auction. Live steps: the stored,
-    lot and bid containers, the money tag, the vaults' amounts and lines, the cargo counter."""
+    lot and bid containers, the money tag, the vaults' amounts and lines, the cargo counter. The counter is
+    lit while somebody is bidding or choosing a bid."""
     ctx = {}
     out = [Step("ground", lambda cv: ctx.update(land=ground(cv))),
            Step("quay", quay),
@@ -386,32 +395,39 @@ def steps(lots_cargo, holding, cash=(1, 2, 3), money=None, cargo=None, seated=BA
             out.append(Step(f"bay {player}", lambda cv, x0=x0, y0=y0, p=player: bay_base(cv, x0, y0, p)))
             for k, c in enumerate(holding.get(player, ())[:len(BAY_SLOTS)]):
                 out.append(Step(f"bay {player} {k}", lambda cv, x0=x0, y0=y0, k=k, c=c: bay_container(cv, x0, y0, BAY_SLOTS[k], c),
-                                live=("bay", player, k, c)))
+                                live=("bay", player, k, c), sign=True))
     out += [Step("crane", lambda cv: crane(cv, *BAY_POS[5])),
             Step("trolley", lambda cv: trolley(cv, *BAY_POS[5]), live=("prop", "trolley")),
             Step("headquarters", headquarters),
             Step("trees", lambda cv: trees(cv, ctx["land"])),
-            Step("lighthouse", lambda cv: cv.blit(196, 8, ci.LIGHTHOUSE, ci.LIGHTHOUSE_C, shadow=((1, 1), (2, 1), (3, 1))))]
+            Step("lighthouse", lighthouse)]
     for i, (x0, num) in enumerate(zip(COLS, ("I", "II", "III"))):
         out.append(Step(f"lot {num}", lambda cv, x0=x0, num=num: lot_base(cv, x0, num)))
         for k, c in enumerate(lots_cargo[i][:len(LOT_SLOTS)]):
             out.append(Step(f"lot {num} {k}", lambda cv, x0=x0, k=k, c=c: lot_container(cv, x0, LOT_SLOTS[k], c),
-                            live=("lot", i, k, c)))
+                            live=("lot", i, k, c), sign=True))
         if money and money[2] == i:
             out.append(Step(f"tag {num}", lambda cv, x0=x0: lot_tag(cv, x0, money[0], money[1]),
-                            live=("tag", i, money[0], money[1])))
+                            live=("tag", i, money[0], money[1]), sign=True))
         out.append(Step(f"vault {num}", lambda cv, x0=x0, num=num: cash_base(cv, x0, num)))
         bidder = cargo[0] if cargo and cargo[1] == i else None
         out.append(Step(f"vault {num} values", lambda cv, x0=x0, i=i, b=bidder: cash_values(cv, x0, cash[i], b),
-                        live=("cash", i, cash[i], bidder)))
+                        live=("cash", i, cash[i], bidder), sign=True))
     leader = cargo[0] if cargo else None
-    out.append(Step("counter", lambda cv: cargo_counter(cv, (leader, (), ()) if leader else None), live=("counter", leader), group="counter"))
+    out.append(Step("counter", lambda cv: cargo_counter(cv, (leader, (), ()) if leader else None), live=("counter", leader, bidding),
+                    sign=bool(leader) or bidding, group="counter"))
     if cargo:
         for side, load in (("factory", cargo[2]), ("harbor", cargo[3])):
             for k, c in enumerate(load[:8]):
                 out.append(Step(f"counter {side} {k}", lambda cv, side=side, k=k, c=c: counter_container(cv, side, k, c),
-                                live=("bid", side, k, c), group="counter"))
+                                live=("bid", side, k, c), sign=True, group="counter"))
     return out
+
+
+def lighthouse(cv):
+    cv.pool(200, 20, 13, 8)
+    cv.blit(196, 8, ci.LIGHTHOUSE, ci.LIGHTHOUSE_C, shadow=((1, 1), (2, 1), (3, 1)))
+    cv.tag[9, 199:201] = looks.LAMP
 
 
 def trees(cv, land):
@@ -426,14 +442,14 @@ def dock_steps(ships):
     out = []
     for b, (player, load) in berths(ships):
         sx = SHIP_X[b]
-        out.append(Step(f"ship {b}", lambda cv, sx=sx, p=player: cv.blit_pixels(ship2(sx, SHIP_Y, p), shadow=((1, 1), (1, 2))),
+        out.append(Step(f"ship {b}", lambda cv, sx=sx, p=player: draw_ship(cv, sx, SHIP_Y, p),
                         live=("ship", b, player), group=f"berth {b}"))
         out += hold_steps(sx, SHIP_Y, load, ("hold", b), f"berth {b}")
     return out
 
 
 def build(bg, lots_cargo, holding, cash=(1, 2, 3), money=None, cargo=None, seated=BAY_ORDER):
-    return layers.run(Canvas(bg), steps(lots_cargo, holding, cash, money, cargo, seated))
+    return layers.run(Canvas(bg), steps(lots_cargo, holding, cash, money, cargo, seated=seated))
 
 
 SAMPLE = dict(lots_cargo=(("red", "blue"), ("yellow",), ()),

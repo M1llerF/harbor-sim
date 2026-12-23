@@ -9,6 +9,7 @@ from harbor_sim.gui.artimages import load_table
 from harbor_sim.components import PLAYER_COLORS
 from harbor_sim.gui.artscene import BACKDROP, ArtScene
 from harbor_sim.gui.sprites import Layer
+from harbor_sim.gui.tools.pixel.art.looks import LOOKS, SIGN
 from harbor_sim.gui.tools.pixel.art.master import MASTER
 from harbor_sim.interact.pieces import PIECE_KINDS
 from harbor_sim.interact.session import GameConfig, GameSession
@@ -90,6 +91,19 @@ def test_a_drawn_table_uses_only_the_master_palette(scenes, states, players, foc
         picture[y0:y0 + sprite.h, x0:x0 + sprite.w][on] = rgba[..., :3][on]
     colours = {tuple(int(v) for v in rgb) for rgb in np.unique(picture[:scene.controls.y0].reshape(-1, 3), axis=0)}
     assert colours <= PALETTE, colours - PALETTE
+
+
+def test_crates_and_the_company_panels_keep_their_day_colours_in_every_look(scenes, states):
+    scene = scenes[4, 0]
+    kept = [s.asset for state in states[4] for s in scene.layout(state)
+            if s.token is not None and s.token.piece is Piece.CONTAINER or s.zone is not None and s.zone.kind is K.PURSE]
+    assert kept
+    for look in LOOKS[1:]:
+        assert not np.array_equal(scene.dressed(BACKDROP, look), scene.dressed(BACKDROP, "day"))
+        for name in set(kept):
+            day, now = scene.dressed(name, "day"), scene.dressed(name, look)
+            assert np.array_equal(day[scene.pictures[name][1] == SIGN], now[scene.pictures[name][1] == SIGN])
+            assert (scene.pictures[name][1] == SIGN).sum() >= 40
 
 
 def test_movable_pieces_name_their_zone(scenes, states):
