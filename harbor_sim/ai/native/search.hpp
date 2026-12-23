@@ -1,0 +1,193 @@
+// Root search: list wide candidates, sample worlds from the card belief, play every candidate out in
+// the same worlds, and give the thinking time to the best ones (sequential halving).
+#pragma once
+#include "policy.hpp"
+#include "net.hpp"
+#include "rivals.hpp"
+#include <chrono>
+#include <vector>
+
+inline double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+// ---- root candidates ------------------------------------------------------------------------------
+inline bool sameMove(const Move& a, const Move& b) { return !memcmp(&a, &b, sizeof(Move)); }
+inline void addUnique(std::vector<Move>& v, const Move& m) { for (const Move& x : v) if (sameMove(x, m)) return; v.push_back(m); }
+
+inline void rootMoves(const State& s, const Mind& mind, int bidRoom, std::vector<Move>& out) {
+  const int me = mind.me; const PlayerS& q = s.p[me];
+  MoveList base;
+  if (s.pend == P_OUTCOME) outcomeMoves(s, base);
+  else if (s.pend == P_BID || s.pend == P_RUNOFF) {
+    float worth = mind.gain(s, me, s.p[s.deliverer].cargo);
+    int top = std::min<int>(q.cash, std::max(3 + bidRoom, (int)(1.1f * worth) + bidRoom - (s.runoff ? s.bids[me] : 0)));
+    int step = top > 24 ? 2 : 1;
+    for (int a = 0; a <= top; a += step) base.add(M_BID).amt = a;
+    if (canLoan(s, me)) for (int a = q.cash + 1; a <= std::min<int>(q.cash + LOAN, (int)worth); a += 2) { Move& m = base.add(M_BID); m.amt = a; m.loans = 1; }
+  } else if (s.pend >= P_RESHELVE) base.m[base.n++] = policyChore(s, mind);
+  else policyMoves(s, mind, base);
+  for (int k = 0; k < base.n; k++) addUnique(out, base.m[k]);
+  if (s.pend != P_ACTION || s.used >= ACTIONS) return;
+
+  MoveList more; float gains[160]; const float lt = mind.late(s);
+  if (!s.produced && q.cash >= WAGE) for (int row = 0; row < FP; row++) produceMoves(s, me, row, more);
+  if (fStored(q)) for (int row = 0; row < FP; row++) { Move& m = more.add(M_REPRICE); gatherAt(m.g1, q.fd, FP, row); if (!memcmp(m.g1, q.fd, sizeof q.fd)) more.n--; }
+  if (hStored(q)) for (int row = 0; row < HP; row++) { Move& m = more.add(M_REPRICE); m.a = 1; gatherAt(m.g1, q.hd, HP, row); if (!memcmp(m.g1, q.hd, sizeof q.hd)) more.n--; }
+  for (int k = 0; k < base.n; k++) if (base.m[k].type == M_FBUY)      // the good purchases at other harbor prices
+    for (int row = 0; row < HP && more.n < 150; row++) {
+      Move m = base.m[k]; memset(m.g2, 0, sizeof m.g2);
+      gatherAt(m.g2, q.hd, HP, row); gatherAt(m.g2, m.g1, FP, row); more.m[more.n++] = m;
+    }
+  if (q.nfac < MAX_FAC && FAC_COST[q.nfac] <= q.cash)
+    for (int c = 0; c < NC; c++) if (!(q.fac >> c & 1) && s.supFac[c] && more.n < 150) more.add(M_BUILD_F).a = c;
+  for (int k = 0; k < more.n; k++) addUnique(out, more.m[k]);
+  if (q.loc == OCEAN) {
+    MoveList sail;
+    for (int o = 0; o < s.n; o++) if (o != me) {
+      if (shipSpace(q)) harborCandidates(s, mind, o, false, sail, gains, lt);
+      Move& m = sail.add(M_SAIL); m.a = HARBOR; m.b = o;
+    }
+    for (int k = 0; k < sail.n; k++) addUnique(out, sail.m[k]);
+  }
+}
+
+// ---- search ---------------------------------------------------------------------------------------
+struct SearchConfig {
+  double seconds = 0.2;              // thinking time; ignored when sims > 0
+  int sims = 0;                      // total playouts, for reproducible runs
+  int arms = 16;                     // candidates kept after the one-ply screening
+  int maxExtraTurns = 200;           // a playout longer than this counts as a loss for everyone
+  float marginWeight = 0.002f;       // worth of a dollar of final margin, as win probability
+  float priorWeight = 16;            // playouts the one-ply opinion counts for
+  float priorSlope = 0.006f;         // win probability per dollar of one-ply value
+  int horizon = 0;                   // > 0: stop a playout at the first turn start this many turns on, and
+                                     // ask the value network; 0: play to the end
+  int net = 0;                       // which loaded network
+  int plans = 1;                     // how many styles (the population's first sets) we consider for our own future turns
+  float explore = 0.25f;             // how eagerly plans that look worse are still tried
+  int bidRoom = 1;                   // dollars above the cargo's worth to us now that we may still consider bidding
+  float bidBoost = 0;                // raises every positive bid by this share
+  float idleCost = 0.015f;           // win probability a pure price change must gain to be worth an action
+};
+
+constexpr int MAX_PLANS = 8;
+struct Arm {                         // a move, and how it does under each plan for our later turns
+  Move m; float prior; double sum = 0; int n = 0;
+  double planSum[MAX_PLANS] = {}; int planN[MAX_PLANS] = {};
+  double best(int* which = nullptr) const {   // the mean of the plan tried most: the one we would follow
+    int b = 0; for (int k = 1; k < MAX_PLANS; k++) if (planN[k] > planN[b]) b = k;
+    if (which) *which = b;
+    return planN[b] ? planSum[b] / planN[b] : 0;
+  }
+  int pick(int plans, float explore) const {
+    int b = 0; double top = -1e9, l = std::log(n + 1.0);
+    for (int k = 0; k < plans; k++) { double u = planN[k] ? planSum[k] / planN[k] + explore * std::sqrt(l / planN[k]) : 1e6 - k; if (u > top) { top = u; b = k; } }
+    return b;
+  }
+  void add(int plan, double v) { sum += v; n++; planSum[plan] += v; planN[plan]++; }
+};
+struct SearchResult { std::vector<Arm> arms; int best = 0, sims = 0; };
+
+inline double outcome(const State& s, int me, float marginWeight) {
+  if (!s.over) return 0;
+  double w[MAXP]; winShares(s, w);
+  int best = -100000; for (int i = 0; i < s.n; i++) if (i != me) best = std::max(best, finalScore(s, i).total);
+  int margin = std::max(-60, std::min(60, finalScore(s, me).total - best));
+  return w[me] + marginWeight * margin;
+}
+
+// Plays on until the game ends or, with a network, until a turn starts `horizon` turns after `from`.
+inline double rollout(State& s, Table& t, Rng& rng, int from, const SearchConfig& cfg, int me) {
+  const bool cut = cfg.horizon > 0 && NETS[cfg.net][s.n].ready();
+  while (!s.over && s.turn <= from + cfg.maxExtraTurns) {
+    if (cut && s.turn >= from + cfg.horizon && s.pend == P_ACTION && s.used == 0) {
+      float win[MAXP], margin[MAXP]; NETS[cfg.net][s.n].eval(s, win, margin);
+      return win[me] + cfg.marginWeight * margin[me];
+    }
+    Move m = policyMove(s, t, rng); apply(s, m);
+  }
+  return outcome(s, me, cfg.marginWeight);
+}
+
+// The moves worth searching here, best one-ply opinion first; prior is dollars below the best.
+inline std::vector<Arm> screen(const State& s, Table& t, int me, int keep, int bidRoom, Rng& rng) {
+  Mind mind(s, t, me); std::vector<Move> moves; std::vector<Arm> out;
+  rootMoves(s, mind, bidRoom, moves);
+  if (moves.size() == 1) { out.push_back({moves[0], 0}); return out; }
+  std::vector<float> values(moves.size());
+  if (s.pend == P_BID || s.pend == P_RUNOFF) {
+    Move p = policyBid(s, mind, rng);
+    for (size_t k = 0; k < moves.size(); k++) values[k] = -std::abs(moves[k].amt - p.amt) - 3 * moves[k].loans;
+  } else {
+    MoveList list; size_t done = 0; float buf[160];
+    float saved = t.par[me].noise; t.par[me].noise = 0;
+    while (done < moves.size()) {     // END leads each batch, so the turn-start effect is always taken out
+      list.n = 0; bool lead = moves[0].type == M_END && done > 0; if (lead) list.m[list.n++] = moves[0];
+      size_t from = done; while (done < moves.size() && list.n < 150) list.m[list.n++] = moves[done++];
+      valueMoves(s, mind, list, buf, rng);
+      for (size_t k = from; k < done; k++) values[k] = std::max(buf[k - from + lead], -1e5f);
+    }
+    t.par[me].noise = saved;
+  }
+  std::vector<int> order(moves.size()); for (size_t k = 0; k < order.size(); k++) order[k] = (int)k;
+  std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return values[a] > values[b]; });
+  keep = std::min<int>(keep, (int)order.size());
+  float top = std::min(values[order[0]], 1e4f);
+  for (int k = 0; k < keep; k++) out.push_back({moves[order[k]], std::max(-40.f, std::min(0.f, values[order[k]] - top))});
+  return out;
+}
+
+inline SearchResult search(const State& s, const Rivals& rivals, const Table& base, const Population& pop,
+                           const SearchConfig& cfg, Rng& rng) {
+  SearchResult r; const int me = s.actor; const double start = now();
+  Table t = base; rivals.cards.marginals(t.bel[me]); t.par[me] = pop.sets[0];
+  for (int i = 0; i < s.n; i++) if (i != me) t.mem[i] = rivals.mem[i];   // what they have publicly lived through, never their own notes
+  remember(s, t.mem[me], me);
+  r.arms = screen(s, t, me, cfg.arms, cfg.bidRoom, rng);
+  if (r.arms.size() == 1) return r;
+  const int plans = std::max(1, std::min({cfg.plans, pop.count, MAX_PLANS}));
+  const int keep = (int)r.arms.size();
+  std::vector<int> live(keep); for (int k = 0; k < keep; k++) live[k] = k;
+  int rounds = 1; while ((1 << rounds) < keep) rounds++;
+  auto score = [&](int k) {           // the playout mean, pulled towards the one-ply opinion
+    double centre = 0; int c = 0; for (int j : live) { centre += r.arms[j].sum; c += r.arms[j].n; }
+    centre = c ? centre / c : 0;
+    const Arm& a = r.arms[k];
+    return (a.n * a.best() + cfg.priorWeight * (centre + cfg.priorSlope * a.prior)) / (a.n + cfg.priorWeight) - (a.m.type == M_REPRICE ? cfg.idleCost : 0);
+  };
+  for (int round = 0; round < rounds; round++) {
+    int target = cfg.sims > 0 ? std::max(1, cfg.sims / rounds / (int)live.size()) : 1 << 30;
+    double stop = start + cfg.seconds * (round + 1) / rounds;
+    for (int k = 0; k < target; k++) {
+      uint64_t seed = rng.next(); Rng w(seed);
+      const uint8_t* cards = rivals.cards.sample(w);
+      State world = s; for (int i = 0; i < s.n; i++) world.p[i].card = cards[i];
+      Table wt = t;
+      for (int i = 0; i < s.n; i++) if (i != me) { uniformBelief(world, i, wt.bel[i]); wt.par[i] = pop.sets[rivals.style(i, w)]; }
+      for (int j : live) {
+        State g = world; Table gt = wt; Rng pr(seed ^ 0xABCDEF); Arm& a = r.arms[j];
+        const int plan = a.pick(plans, cfg.explore);
+        gt.par[me] = pop.sets[plan]; noteLoan(gt.mem[me], s, a.m); apply(g, a.m);
+        a.add(plan, rollout(g, gt, pr, s.turn, cfg, me)); r.sims++;
+      }
+      if (cfg.sims <= 0 && now() > stop) break;
+    }
+    std::vector<std::pair<double, int>> ranked; for (int j : live) ranked.push_back({-score(j), j});
+    std::sort(ranked.begin(), ranked.end());
+    live.resize(std::max<size_t>(1, (live.size() + 1) / 2));
+    for (size_t k = 0; k < live.size(); k++) live[k] = ranked[k].second;
+    if (live.size() == 1) break;
+  }
+  r.best = live[0];
+  Move& chosen = r.arms[r.best].m;
+  if (chosen.type == M_BID && !chosen.loans) chosen.amt = std::min<int>(s.p[me].cash, (int)std::lround(chosen.amt * (1 + cfg.bidBoost)));
+  return r;
+}
+
+// Takes back other seats' sealed bids, as the Python view does, so a searcher sees only its own.
+inline void withdrawSealed(State& s, int viewer) {
+  if (!s.dOn) return;
+  for (int i = 0; i < s.n; i++) if (i != viewer && (s.sealed >> i & 1)) {
+    s.p[i].cash += s.sealedAmt[i] - LOAN * s.sealedLoans[i]; s.p[i].loans -= s.sealedLoans[i]; s.loanCards += s.sealedLoans[i];
+    s.bids[i] -= s.sealedAmt[i]; s.sealedAmt[i] = s.sealedLoans[i] = 0; s.sealed &= ~(1 << i); s.wait[s.nWait++] = i;
+  }
+}

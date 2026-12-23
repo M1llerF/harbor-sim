@@ -1,0 +1,138 @@
+// What a player learns about its rivals during a game: which scoring card each one holds, and which of
+// the known playing styles (parameter sets) each one resembles. Both are updated from every public move.
+#pragma once
+#include "policy.hpp"
+
+inline void noteLoan(Memory& mem, const State& s, const Move& m) {
+  if (m.type == M_LOAN || m.type == M_REPAY) { mem.loanTurn = s.turn; mem.loanMove = m.type; }
+}
+
+struct Population { const Params* sets; int count; };   // playing styles; set 0 also plays our own seat in playouts
+
+struct CardBelief {                  // every deal of the unseen cards to the opponents, with its weight
+  int me = 0, n = 0, deals = 0;
+  uint8_t card[24][MAXP];
+  double w[24];
+  void init(const State& s, int seat) {
+    me = seat; n = s.n; deals = 0;
+    uint8_t pick[MAXP]; pick[me] = s.p[me].card;
+    deal(0, 1 << pick[me], pick);
+    for (int d = 0; d < deals; d++) w[d] = 1.0 / deals;
+  }
+  void deal(int seat, int used, uint8_t* pick) {
+    if (seat == n) { memcpy(card[deals++], pick, MAXP); return; }
+    if (seat == me) { deal(seat + 1, used, pick); return; }
+    for (int c = 0; c < 5; c++) if (!(used >> c & 1)) { pick[seat] = c; deal(seat + 1, used | 1 << c, pick); }
+  }
+  void update(int seat, const double* likelihood) {
+    double z = 0; for (int d = 0; d < deals; d++) z += w[d] *= likelihood[card[d][seat]];
+    if (z <= 0) { for (int d = 0; d < deals; d++) w[d] = 1.0 / deals; return; }
+    for (int d = 0; d < deals; d++) w[d] /= z;
+  }
+  void marginals(Belief& b) const {
+    memset(b, 0, sizeof(Belief));
+    for (int d = 0; d < deals; d++) for (int i = 0; i < n; i++) b[i][card[d][i]] += (float)w[d];
+  }
+  const uint8_t* sample(Rng& r) const {
+    double u = r.uni(); int d = 0; while (d < deals - 1 && (u -= w[d]) > 0) d++;
+    return card[d];
+  }
+};
+
+// A first-round delivery bid of `amount`, given the state just before the auction's bids: bidders offer a
+// share f ~ U[lo, hi] of what the cargo adds to their island, as far as their cash goes, or something odd.
+inline void bidLikelihood(const State& s, int bidder, int amount, double* out) {
+  const double lo = 0.2, hi = 1.05, odd = 0.1;
+  const PlayerS& q = s.p[bidder]; const uint8_t* cargo = s.p[s.deliverer].cargo;
+  for (int c = 0; c < 5; c++) {
+    uint8_t after[NC]; for (int k = 0; k < NC; k++) after[k] = q.island[k] + cargo[k];
+    double worth = islandValue(c, after) - islandValue(c, q.island), p;
+    if (worth <= 0) p = amount == 0;
+    else {
+      p = std::max(0.0, std::min(hi, (amount + 1) / worth) - std::max(lo, amount / worth)) / (hi - lo);
+      if (amount >= q.cash) p += std::max(0.0, hi - std::max(lo, q.cash / worth)) / (hi - lo);
+      p = std::min(1.0, p);
+    }
+    out[c] = (1 - odd) * p + odd / (q.cash + LOAN + 1);
+  }
+}
+
+// Two moves that say the same about the player: prices and exact splits are ignored.
+inline bool alike(const Move& a, const Move& b) {
+  if (a.type != b.type || a.c != b.c) return false;
+  auto colours = [](const void* g, int rows, int* n) { for (int c = 0; c < NC; c++) { n[c] = 0; for (int i = 0; i < rows; i++) n[c] += flat(g)[i * NC + c]; } };
+  int x[NC], y[NC];
+  switch (a.type) {
+    case M_BUILD_F: case M_ACCEPT: return a.a == b.a;
+    case M_FBUY: colours(a.g1, FP, x); colours(b.g1, FP, y); return a.a == b.a && !memcmp(x, y, sizeof x);
+    case M_HBUY: colours(a.g1, HP, x); colours(b.g1, HP, y); return !memcmp(x, y, sizeof x);
+    case M_SAIL: colours(a.g1, HP, x); colours(b.g1, HP, y); return a.a == b.a && a.b == b.b && !memcmp(x, y, sizeof x) && !memcmp(a.bag, b.bag, NC);
+    case M_LOAD: return !memcmp(a.bag, b.bag, NC);
+    case M_START: return a.a == b.a;
+    case M_REPRICE: return a.a == b.a;
+    default: return true;
+  }
+}
+
+constexpr int MAX_STYLES = 48;
+struct RivalConfig { float temperature = 3, odd = 0.15f, forget = 0.98f; bool styles = true, cardsFromMoves = true; };
+
+struct Rivals {
+  CardBelief cards;
+  int styles = 0;
+  float weight[MAXP][MAX_STYLES];
+  Memory mem[MAXP];
+
+  void init(const State& s, int seat, int count) {
+    cards.init(s, seat); styles = std::min(count, MAX_STYLES);
+    for (auto& row : weight) for (int k = 0; k < MAX_STYLES; k++) row[k] = k < styles ? 1.f / styles : 0;
+    for (Memory& m : mem) m = Memory();
+  }
+  int style(int seat, Rng& r) const {
+    float u = (float)r.uni(); int k = 0; while (k < styles - 1 && (u -= weight[seat][k]) > 0) k++;
+    return k;
+  }
+
+  // Learns from `m`, played by `seat` in state `s`. A sealed bid is learnt once it is revealed, from the
+  // state before the auction's first bid.
+  void observe(const State& s, int seat, const Move& m, const Population& pop, const RivalConfig& cfg) {
+    if (seat == cards.me) return;
+    remember(s, mem[seat], seat);
+    noteLoan(mem[seat], s, m);
+    const bool bid = m.type == M_BID;
+    if (bid ? s.runoff : (s.pend != P_ACTION && s.pend != P_OUTCOME)) return;
+    if (!bid && s.pend == P_ACTION && s.used >= ACTIONS) return;
+    Belief now; cards.marginals(now);
+    double generic[5]; if (bid) bidLikelihood(s, seat, m.amt, generic);
+    static thread_local Table t; t.mem[seat] = mem[seat];
+    float like[MAX_STYLES][5]; Rng rng(1);
+    for (int c = 0; c < 5; c++) {
+      if (now[seat][c] < 1e-4f) { for (int k = 0; k < styles; k++) like[k][c] = 0; continue; }
+      for (int i = 0; i < s.n; i++) for (int d = 0; d < 5; d++) t.bel[seat][i][d] = i == seat ? d == c : d == c ? 0.f : 0.25f;
+      for (int k = 0; k < styles; k++) {
+        t.par[seat] = pop.sets[k]; t.par[seat].noise = t.par[seat].bidNoise = 0;
+        Mind mind(s, t, seat);
+        if (bid) {
+          int guess = policyBid(s, mind, rng).amt; float spread = 1 + 0.15f * guess;
+          like[k][c] = 0.5f * (float)generic[c] + 0.5f * std::exp(-std::abs(guess - m.amt) / spread) / (2 * spread);
+          continue;
+        }
+        MoveList list; if (s.pend == P_OUTCOME) outcomeMoves(s, list); else policyMoves(s, mind, list);
+        float v[160]; valueMoves(s, mind, list, v, rng);
+        float top = -1e9; for (int j = 0; j < list.n; j++) top = std::max(top, v[j]);
+        float z = 0, hit = 0;
+        for (int j = 0; j < list.n; j++) { float e = std::exp((v[j] - top) / cfg.temperature); z += e; if (alike(list.m[j], m)) hit += e; }
+        like[k][c] = (1 - cfg.odd) * hit / z + cfg.odd / 12;
+      }
+    }
+    double byCard[5] = {0};
+    for (int c = 0; c < 5; c++) for (int k = 0; k < styles; k++) byCard[c] += weight[seat][k] * like[k][c];
+    float total = 0;
+    for (int k = 0; k < styles; k++) {
+      float l = 0; for (int c = 0; c < 5; c++) l += now[seat][c] * like[k][c];
+      total += weight[seat][k] = std::pow(weight[seat][k], cfg.forget) * l;   // old evidence fades, so a change of style shows
+    }
+    for (int k = 0; k < styles; k++) weight[seat][k] = cfg.styles && total > 0 ? weight[seat][k] / total : 1.f / styles;
+    if (bid || cfg.cardsFromMoves) cards.update(seat, byCard);
+  }
+};
