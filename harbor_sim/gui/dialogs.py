@@ -1,5 +1,5 @@
-"""The setup dialog (players, length, seat, bots, seed), the turn's confirm dialog and the
-end-of-game score table."""
+"""The setup dialog (players, length, seat, bots, seed), the turn's confirm dialog, the
+end-of-game score table and the list of keyboard shortcuts."""
 
 from __future__ import annotations
 
@@ -16,6 +16,22 @@ LENGTHS = tuple(C.CONTAINERS_PER_COLOR)
 SPECTATE = "None (watch the bots)"
 # Who sits at a new table, seat by seat after yours: one house bot, as several of them can stall a game.
 TABLE = ("heuristic", "house", "heuristic", "evolved", "heuristic")
+SHORTCUTS = (
+    ("Space", "Next: on to the rivals' next move"),
+    ("Shift+Space", "On to the end of this rival's turn"),
+    ("B  P  F  H  S  R  C  L", "Build, Produce, Factory buy, Harbor buy, Sail, Reprice, Call the Bank, Load"),
+    ("+  /  -", "Take a loan  /  repay one"),
+    ("E", "End the turn"),
+    ("Backspace", "Undo (inside an action: back a step)"),
+    ("Esc", "Cancel the action; close the log"),
+    ("1-9,  Up/Down,  Enter", "Choose an option"),
+    ("Digits,  Up/Down,  Enter", "Type an amount"),
+    ("1-9 (picking)", "Select the container with that number; Enter takes the selected ones"),
+    ("Left/Right,  Tab,  Space", "Move between containers, to the next place; select one"),
+    ("Shift+Left/Right,  Ctrl+A", "Select more; all of them here"),
+    ("F11", "Full screen on or off"),
+    ("?", "This list"),
+)
 
 
 class SetupDialog(tk.Toplevel):
@@ -216,3 +232,19 @@ class EndDialog(tk.Toplevel):
         x = master.winfo_rootx() + (master.winfo_width() - self.winfo_reqwidth()) // 3
         y = master.winfo_rooty() + (master.winfo_height() - self.winfo_reqheight()) // 2
         self.geometry(f"+{max(0, x)}+{max(0, y)}")
+
+
+def show_shortcuts(root: tk.Misc) -> None:
+    """The keyboard shortcuts, in a small window (Esc or any click on Close shuts it)."""
+    window = tk.Toplevel(root)
+    window.title("Keyboard shortcuts")
+    window.transient(root)
+    frame = ttk.Frame(window, padding=12)
+    frame.pack(fill="both", expand=True)
+    for row, (keys, what) in enumerate(SHORTCUTS):
+        ttk.Label(frame, text=keys, font=("Segoe UI", 10, "bold")).grid(row=row, column=0, sticky="w", padx=(0, 16))
+        ttk.Label(frame, text=what).grid(row=row, column=1, sticky="w")
+    ttk.Button(frame, text="Close", command=window.destroy).grid(row=len(SHORTCUTS), column=1, sticky="e",
+                                                                   pady=(10, 0))
+    window.bind("<Escape>", lambda _: window.destroy())
+    window.focus_set()

@@ -2,8 +2,8 @@
 gull now and then. A company that has just made goods is the exception: its chimneys and machines (a conveyor,
 a roof fan, pipes) run for as long as that turn is on show, so movement says who is at work.
 
-A new movement is a row in `LOOPS` (frames of pixels and how long each shows) and its place in the scene's
-`workings`; only smoke, which drifts, has code of its own.
+A new movement is a row in `LOOPS` (frames of pixels and how long each shows) and its place in
+workings.py; only smoke, which drifts, has code of its own.
 
 Everything moves in whole logical pixels, in the master palette, a few steps a second, like the rest of the
 pixel table. It only decorates: it reads the drawn state, moves canvas items by a pixel or draws its own, and
@@ -16,10 +16,7 @@ import random
 from dataclasses import dataclass
 from typing import Optional
 
-
-from .artscene import _pixels
-from .talk import photo
-from .tools.pixel.art.master import MASTER
+from .pixels import hex_colour, photo, pixels
 
 TICK_MS = 110
 PUFFS, PUFF_LIFE = 3, 33           # puffs in the air over a chimney, and how many ticks each lasts
@@ -227,7 +224,7 @@ class Ambience:
             long = (1, 3, 4, 3, 1)[min(4, age * 5 // GLINT_LIFE)]
             x0, y0 = renderer.to_canvas(x - long // 2 + age // 5, y)
             canvas.coords(item, x0, y0, x0 + long * self.scale, y0 + self.scale)
-            canvas.itemconfigure(item, fill=_hex("foam" if long == 4 else "crest"), state="normal")
+            canvas.itemconfigure(item, fill=hex_colour("foam" if long == 4 else "crest"), state="normal")
 
     def _glint(self) -> tuple[int, int, int]:
         """When and where the next glint shows."""
@@ -252,9 +249,5 @@ class Ambience:
 
     def _picture(self, key, rows, colours):
         if key not in self.pictures:
-            self.pictures[key] = photo(self.app.root, _pixels(rows, colours), self.scale)
+            self.pictures[key] = photo(self.app.root, pixels(rows, colours), self.scale)
         return self.pictures[key]
-
-
-def _hex(name: str) -> str:
-    return "#%02x%02x%02x" % MASTER[name]

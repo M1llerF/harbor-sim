@@ -27,8 +27,11 @@ from ..interact.catalog import ActionCatalog, Availability, Entry
 from ..interact.flow_run import CardAction
 from ..state import GameState, Location, Stage
 from ..zones import Piece
+from .geometry import Rect
+from .photo_assets import AID_DIM_ASSET
+from .photo_layout import TABLE_SCALE, piece_size
 from .renderer import FAMILY, HIGHLIGHT, Renderer
-from .scene import AID_DIM_ASSET, FONT, TABLE_SCALE, Layer, Rect, Sprite, piece_size
+from .sprites import FONT, Layer, Sprite
 
 A = CardAction
 AID_SIZE = (1774, 887)  # instruction_graphic.png

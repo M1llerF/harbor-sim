@@ -5,7 +5,7 @@ The table is drawn in a skin (skins.py), centred in the window at the largest sc
   whole-number scale, full screen, with the control strip along its bottom (strip.py): the
   actions, the running action's step, the supply, the scoring card, Undo, End turn, the log and
   the menu. It seats three or four players.
-- `photo`: the component photos (scene.py), with the player-aid card under the human's board,
+- `photo`: the component photos (photo_scene.py), with the player-aid card under the human's board,
   the move panel beside it and the log at the bottom left (legacy.py); also any five-player game.
 The window talks to either set of controls (its "chrome") through one face: sprites to draw,
 what to place after drawing, hotspots, messages and the log.
@@ -18,92 +18,48 @@ session's ActionCatalog:
 - drags (drag.py);
 - the keyboard (keys.py): one key table over the same flow steps ("?" lists them).
 Mouse and keyboard share one selection of containers (select.py), so several move together.
-A turn stays undoable until it is confirmed in a dialog at a commit point; the bots wait for that."""
+A turn stays undoable until it is confirmed in a dialog at a commit point; the bots wait for that.
+
+The window is put together from parts: `HumanPlay` (human_play.py) for the human's moves, `Pacing`
+(pacing.py) for the rivals' and `Highlights` (highlights.py) for the marks on the table. This file
+keeps the window itself, the start of a game, the drawing order and the log. launch.py starts it."""
 
 from __future__ import annotations
 
-import argparse
 import sys
-import threading
 import tkinter as tk
 import traceback
 from tkinter import messagebox, ttk
-from typing import Optional, Sequence
+from typing import Optional
 
 from ..components import PLAYER_COLORS
-from ..decisions import ChooseAction
-from ..events import ShipMoved
 from ..interact import describe
-from ..interact.catalog import Entry
-from ..interact.draft import Verdict
-from ..interact.flow_run import CardAction, Choose
-from ..interact.bots import BOT_KINDS, load_evolved_params
+from ..interact.bots import load_evolved_params
 from ..interact.game_record import GAMES_DIR
 from ..interact.session import GameConfig, GameSession
 from ..state import GameState
-from .aid import menu_label
+from .ambient import Ambience
 from .animate import PAYMENT, plan
 from .artimages import ArtImages, load_table
 from .artscene import ArtScene
-from .dialogs import ConfirmDialog, EndDialog, SetupDialog
+from .dialogs import ConfirmDialog, EndDialog, SetupDialog, show_shortcuts
 from .drag import DragController, Selected
-from .keys import KeyboardController, Mode
+from .highlights import Highlights
+from .human_play import HumanPlay
+from .keys import KeyboardController
 from .legacy import LegacyChrome
-from .renderer import HIGHLIGHT, Renderer
-from .scene import Rect, TableScene
-from .select import Item, Selection
-from .skins import DEFAULT_SKIN, SKINS, resolve
-from .strip import SHORTCUTS, StripChrome
-from .ambient import Ambience
 from .marks import TurnMarks
-from .talk import TalkBubbles, WhosWho
-
-DEMO_DELAY_MS = 15
-MAX_ANIMATION_MS = 600
-SHIP_ANIMATION_MS = 1600  # a sail turns and docks, so it may take longer, so the next move waits for it
-HUMAN_ANIMATION_MS = 350
-HUMAN_SHIP_MS = 1100
-FLOW_DASH = (6, 4)
-CURSOR = "#ffffff"
-THINK_POLL_MS = 15
-MIN_DELAY = 300                        # below this bot delay the game is being skimmed: turns do not wait to be read
-# How long a move stays on show when rivals play on by themselves: a moment to find it on the board, more for
-# every letter to read, and as long as a speech bubble needs, up to a limit; times the menu's pace.
-READ_MS, READ_LETTER_MS, READ_MAX_MS = 1500, 50, 9000
-CHOSEN = "#3fd0ff"
-CTRL, SHIFT = 0x4, 0x1
+from .pacing import Pacing, Thought
+from .photo_scene import TableScene
+from .renderer import Renderer
+from .select import Selection
+from .skins import resolve
+from .strip import StripChrome
+from .talk import TalkBubbles
+from .whos_who import WhosWho
 
 
-class Thought:
-    """A slow bot's thinking on its own thread, for one position."""
-
-    def __init__(self, session: GameSession):
-        self.session, self.played = session, session.moves_played
-        self.answer: dict = {}
-        choice = session.bot_choice()
-
-        def run() -> None:
-            try:
-                self.answer["move"] = choice()
-            except Exception as error:  # raised again by `move`, on the display thread
-                self.answer["error"] = error
-        self.thread = threading.Thread(target=run, daemon=True)
-        self.thread.start()
-
-    def fits(self, session: GameSession) -> bool:
-        return session is self.session and session.moves_played == self.played
-
-    @property
-    def ready(self) -> bool:
-        return not self.thread.is_alive()
-
-    def move(self):
-        if "error" in self.answer:
-            raise self.answer["error"]
-        return self.answer["move"]
-
-
-class HarborApp:
+class HarborApp(HumanPlay, Pacing, Highlights):
     def __init__(self, root: tk.Tk, *, delay_ms: int = 600, auto_close: bool = False,
                  postscript: Optional[str] = None, skin: Optional[str] = None, stepping: str = "off",
                  lively: bool = False):
@@ -228,23 +184,11 @@ class HarborApp:
         if self.session is not None and self.session.over:
             EndDialog(self.root, self.session, self.new_game)
 
+    def show_shortcuts(self) -> None:
+        show_shortcuts(self.root)
+
     def toggle_full_screen(self) -> None:
         self.root.attributes("-fullscreen", not self.root.attributes("-fullscreen"))
-
-    def show_shortcuts(self) -> None:
-        """The keyboard shortcuts, in a small window (Esc or any click on Close shuts it)."""
-        window = tk.Toplevel(self.root)
-        window.title("Keyboard shortcuts")
-        window.transient(self.root)
-        frame = ttk.Frame(window, padding=12)
-        frame.pack(fill="both", expand=True)
-        for row, (keys, what) in enumerate(SHORTCUTS):
-            ttk.Label(frame, text=keys, font=("Segoe UI", 10, "bold")).grid(row=row, column=0, sticky="w", padx=(0, 16))
-            ttk.Label(frame, text=what).grid(row=row, column=1, sticky="w")
-        ttk.Button(frame, text="Close", command=window.destroy).grid(row=len(SHORTCUTS), column=1, sticky="e",
-                                                                       pady=(10, 0))
-        window.bind("<Escape>", lambda _: window.destroy())
-        window.focus_set()
 
     def show_who(self) -> None:
         """The Who's who panel, once; it follows the game while it is open."""
@@ -346,9 +290,7 @@ class HarborApp:
         state = self.drawn_state
         self.chrome.draw(catalog, None if state.game_over or state.pending is None else state.turn_state.stage)
         if catalog is not None and flow is not None:
-            zones = catalog.flow_zones()
-            self.renderer.highlight([quad for zone, quad, _ in self.scene.zone_rects(self.drawn_state, zones)
-                                     if zone in zones], tag="flow", dash=FLOW_DASH)
+            self.show_places(catalog.flow_zones())
         self.selection.refresh(self.renderer.sprites, flow if catalog is not None else None)
         chosen = self.selection.chosen
         if chosen:
@@ -380,356 +322,6 @@ class HarborApp:
         if self.who is not None and self.who.winfo_exists():
             self.who.update_rows()
         self._refresh_confirm()
-
-    def _start_answer(self) -> None:
-        """An answer to another player's decision (a bid, reshelving...) opens its flow at once,
-        unless it would finish without the human choosing anything."""
-        session = self.session
-        if (not session.human_to_move or session.pending_commit or session.flow is not None
-                or isinstance(session.state.pending, ChooseAction)):
-            return
-        catalog = session.catalog()
-        entries = [entry for entry in catalog.entries() if entry.flow is not None]
-        if len(entries) == 1 and not catalog.run(entries[0]).complete:
-            session.start_flow(entries[0])
-
-    def picked_text(self) -> str:
-        """The selection, for the controls: how many containers, and what buying them costs."""
-        chosen = self.selection.chosen
-        if not chosen:
-            return ""
-        flow = self.session.flow if self.session else None
-        cost = 0
-        if flow is not None and not self.selection.pricing():
-            cost = sum(item.zone.key for item in chosen if isinstance(item.zone.key, int)
-                       and item.zone.owner != self.session.human)
-        return f"{len(chosen)} selected" + (f" (${cost})" if cost else "")
-
-    def show_keys(self, panel: bool = True) -> None:
-        """Draws the keyboard's and the selection's marks: the highlighted container (white), the
-        selected ones (blue), where they may go (yellow, each price lot with its key), or the
-        highlighted option's places; then the panel's prompt, options and key hint."""
-        canvas = self.canvas
-        canvas.delete("keys")
-        mode = self.keys.mode()
-        selection = self.selection
-        ui = self.renderer.ui
-        if mode is Mode.PICK:                  # each container a number: its digit selects it
-            for number, item in enumerate(selection.items[:10], start=1):
-                self._badge(item, str(number % 10))
-        if mode in (Mode.PRICE, Mode.PICK):
-            for item in selection.chosen:
-                self._mark(item, CHOSEN, ui(3), max(2, round(ui(3))))
-            if selection.cursor is not None:
-                self._mark(selection.cursor, CURSOR, ui(6), max(2, round(ui(3))))
-            targets = selection.all_targets()
-            me = self.session.human
-            badge = max(14, ui(20))
-            for zone, quad, _ in self.scene.zone_rects(self.drawn_state, targets):
-                if zone not in targets:
-                    continue
-                canvas.create_polygon(*self.renderer._points(quad), fill="", outline=HIGHLIGHT,
-                                      width=max(2, round(ui(3))), tags=("keys",))
-                if mode is Mode.PRICE and zone.owner == me and isinstance(zone.key, int):
-                    x, y = self.renderer.to_canvas(quad.bbox.x0, quad.bbox.y0)
-                    canvas.create_rectangle(x, y, x + badge, y + badge, fill=HIGHLIGHT, outline="", tags=("keys",))
-                    canvas.create_text(x + badge / 2, y + badge / 2, text=str(zone.key), font=self.renderer.font(17),
-                                       fill="#1d2a38", tags=("keys",))
-        elif mode is Mode.CHOOSE:
-            flow = self.session.flow
-            options = list(flow.options())
-            if options:
-                value = options[min(self.keys.option, len(options) - 1)]
-                zones = set(flow.step.zones(flow, value))
-                for zone, quad, _ in self.scene.zone_rects(self.drawn_state, zones):
-                    if zone in zones:
-                        canvas.create_polygon(*self.renderer._points(quad), fill="", outline=CURSOR,
-                                              width=max(2, round(ui(4))), tags=("keys",))
-        if panel and self.session is not None:
-            self.chrome.refresh()
-
-    def _badge(self, item: Item, text: str) -> None:
-        """A small number plate on a container's top-left corner."""
-        index = self.selection.sprite_of.get(item)
-        if index is None:
-            return
-        box = self.renderer.sprites[index].quad.bbox
-        x, y = self.renderer.to_canvas(box.x0, box.y0)
-        size = max(12, self.renderer.ui(16))
-        self.canvas.create_rectangle(x - size / 2, y - size / 2, x + size / 2, y + size / 2, fill=HIGHLIGHT,
-                                     outline="#1d2a38", tags=("keys",))
-        self.canvas.create_text(x, y, text=text, font=self.renderer.font(13), fill="#1d2a38", tags=("keys",))
-
-    def _mark(self, item: Item, colour: str, pad: float, width: int) -> None:
-        index = self.selection.sprite_of.get(item)
-        if index is None:
-            return
-        box = self.renderer.sprites[index].quad.bbox
-        x0, y0 = self.renderer.to_canvas(box.x0, box.y0)
-        x1, y1 = self.renderer.to_canvas(box.x1, box.y1)
-        self.canvas.create_rectangle(x0 - pad, y0 - pad, x1 + pad, y1 + pad, outline=colour, width=width,
-                                     tags=("keys",))
-
-    def start_action(self, action: CardAction) -> Verdict:
-        """Starts an action by name (a key; the same entries as the card's panel)."""
-        catalog = self.session.catalog()
-        found = catalog.by_action().get(action)
-        if found is not None and not found.available:
-            self.message(f"{action.value}: {found.reason}.")
-            return Verdict(False, found.reason)
-        if action is CardAction.END_TURN:
-            return self.end_turn()
-        entries = [entry for entry in catalog.entries() if entry.action is action]
-        if not entries:
-            self.message(f"{action.value}: not possible now.")
-            return Verdict(False, "not possible now")
-        return self.start_entry(entries[0])
-
-    def move_selection(self, dst=None, price: Optional[int] = None) -> Verdict:
-        """Moves the selected containers (else the highlighted one) to a place, or each onto the
-        lot of `price` in its own store, as one step; refused as a whole, with the reason."""
-        selection = self.selection
-        items = selection.moving()
-        if not items:
-            self.message("Nothing to move here now.")
-            return Verdict(False, "nothing to move")
-        if price is not None and price not in set(selection.prices()) | {item.zone.key for item in items}:
-            reason = (f"no ${price} lot for {'these containers' if len(items) > 1 else 'this container'}: "
-                      f"use {_spans(selection.prices())}")
-            self.message(reason[:1].upper() + reason[1:] + ".")
-            return Verdict(False, reason)
-        return self.flow_op("group", selection.moves(items, dst, price))
-
-    def done(self) -> Verdict:
-        """The Done button: in a picking step the selection is the pick, so it is taken first."""
-        if self.keys.mode() is Mode.PICK and self.selection.chosen:
-            return self.take_selection()
-        return self.flow_op("done")
-
-    def drop_group(self, dst) -> Verdict:
-        return self.move_selection(dst)
-
-    def take_selection(self) -> Verdict:
-        """Enter in a picking step: takes the selected containers (or, if nothing is selected and
-        the step still needs one, the highlighted one) to where they go, then finishes the step."""
-        flow = self.session.flow
-        selection = self.selection
-        items = list(selection.chosen)
-        minimum = flow.step.minimum(flow) if callable(flow.step.minimum) else flow.step.minimum
-        if not items and flow.moved < minimum and selection.cursor is not None:
-            items = [selection.cursor]
-        if items:
-            verdict = self.flow_op("group", selection.moves(items))
-            if not verdict or self.session.flow is not flow:
-                return verdict
-        return self.flow_op("done")
-
-    def band(self, x0: float, y0: float, x1: float, y1: float, state: int = 0) -> None:
-        """A box drawn on empty table selects the movable containers whose centres lie in it
-        (with Ctrl, adds them to the selection)."""
-        box = Rect(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-        inside = [item for item, k in self.selection.sprite_of.items()
-                  if box.contains(self.renderer.sprites[k].x, self.renderer.sprites[k].y)]
-        if not state & CTRL:
-            self.selection.clear()
-        self.selection.add(inside)
-        if inside:
-            self.selection.set_cursor(inside[0])
-        self.sync_held()
-
-    def sync_held(self) -> None:
-        """Keeps click-to-place's held piece in step with the selection, and redraws the marks."""
-        chosen = self.selection.chosen
-        self.drag.select(Selected(chosen[0].token, chosen[0].zone, tuple(self.selection.all_targets()))
-                         if chosen else None)
-        self.show_keys()
-
-    def start_entry(self, entry: Entry) -> Verdict:
-        """Starts an entry from the card, a board menu or the panel (a free move plays at once)."""
-        session = self.session
-        played = session.moves_played
-        if session.flow is not None and session.flow._history and not entry.current:
-            verdict = Verdict(False, "finish or cancel the current action first")
-        else:
-            verdict = session.start_flow(entry)
-        self._after_human(verdict, played)
-        return verdict
-
-    def flow_op(self, op: str, *args) -> Verdict:
-        played = self.session.moves_played
-        verdict = self.session.flow_step(op, *args)
-        self._after_human(verdict, played)
-        return verdict
-
-    def end_turn(self) -> Verdict:
-        """End turn: always confirmed in the dialog that follows."""
-        played = self.session.moves_played
-        verdict = self.session.request_end_turn()
-        self._after_human(verdict, played)
-        return verdict
-
-    def confirm(self) -> Verdict:
-        """Confirms the turn at a commit point; the bots then carry on."""
-        if self.session is None:
-            return Verdict(False, "no game")
-        verdict = self.session.confirm_commit()
-        self._after_human(verdict, self.session.moves_played)
-        return verdict
-
-    def back(self) -> Verdict:
-        """The confirm dialog's Back: reopens the latest action at its last step."""
-        verdict = self.session.back()
-        self._after_human(verdict, self.session.moves_played)
-        return verdict
-
-    def drop(self, token, src, dst) -> Verdict:
-        """A piece placed by click-to-place: the same drop as a drag."""
-        played = self.session.moves_played
-        verdict = self.session.drop(token, src, dst)
-        self._after_human(verdict, played)
-        return verdict
-
-    def _after_human(self, verdict: Verdict, played: int) -> None:
-        self.holding = False
-        if not verdict:
-            self.message(verdict.reason[:1].upper() + verdict.reason[1:] + ".")
-            self.refresh()
-            return
-        self.message("")
-        self.selection.clear()  # what was selected has moved
-        self._hold()                                          # your answer may have moved a rival's turn on
-        animate = self.delay.get() > 0
-        self.refresh(self.session.last_events if self.session.moves_played > played else (),
-                     animation_ms=HUMAN_ANIMATION_MS if animate else 0, ship_ms=HUMAN_SHIP_MS if animate else 0)
-        self._go_on()
-
-    def after_drop(self, played: int) -> None:
-        self._after_human(Verdict(True), played)
-
-    def undo(self) -> None:
-        """Cancels the running action, or takes back the turn's latest move (also the dialog's Undo last)."""
-        if self.session and self.session.undo():
-            self.message("")
-            self.refresh()
-
-    def _refresh_confirm(self) -> None:
-        """Opens the confirm dialog at a commit point, and closes it once the turn is confirmed or undone."""
-        session = self.session
-        if not session.pending_commit:
-            self._close_confirm()
-            return
-        if self.confirm_dialog is not None:
-            return
-        shown = session.display_state()
-        actions = [describe.option_text(move, shown, session.human, session.names) for move in session.turn_moves()]
-        self.confirm_dialog = ConfirmDialog(self.root, session.pending_commit, actions, self.confirm,
-                                            self.undo, self.back if session.can_back else None)
-
-    def _close_confirm(self) -> None:
-        dialog, self.confirm_dialog = self.confirm_dialog, None
-        if dialog is not None:
-            dialog.destroy()
-
-    def click(self, x: float, y: float, piece: Optional[int], state: int = 0) -> None:
-        """A click on the table (no drag): the card, a piece to place, an option's place, or a
-        board place's menu of what can be done there. Ctrl+click adds a container to the
-        selection or takes it out; Shift+click selects the run from the highlighted one."""
-        session = self.session
-        if session is None:
-            return
-        hotspot = self.chrome.hotspot_at(x, y)
-        on_piece = piece is not None and self.renderer.sprites[piece].token is not None
-        if hotspot is not None and not on_piece:
-            self.chrome.click(hotspot, (x, y))
-            return
-        if getattr(self.scene, "controls", None) is not None and self.scene.controls.contains(x, y) and not on_piece:
-            return                                   # the strip, between its buttons
-        if self.holding:                             # a click anywhere on the table goes on, like Space
-            self.next()
-            return
-        if not session.human_to_move:
-            self.message("Watching the bots." if session.spectating else "Wait for your turn.")
-            return
-        if session.pending_commit:
-            self.message("Confirm or undo your turn first.")
-            return
-        sprite = self.renderer.sprites[piece] if piece is not None else None
-        item = self.selection.item_at(piece)
-        if item is not None and state & (CTRL | SHIFT):
-            if state & CTRL:
-                self.selection.toggle(item)
-                self.selection.set_cursor(item)
-            else:
-                self.selection.range_to(item)
-            self.sync_held()
-            return
-        selected = self.drag.selected
-        group = len(self.selection.chosen) > 1
-        if selected is not None:
-            self.drag.select(None)
-            zones = self.scene.zones_at(x, y, self.drawn_state, selected.targets)
-            dst = next((zone for zone in zones if zone in selected.targets), None)
-            if dst is not None:
-                if group:
-                    self.move_selection(dst)
-                else:
-                    self.drop(selected.token, selected.src, dst)
-                return
-            self.selection.clear()
-            if sprite is not None and (sprite.token, sprite.zone) == (selected.token, selected.src):
-                self.message("")
-                self.show_keys()
-                return
-        flow = session.flow
-        if sprite is not None and flow is not None and flow.targets(sprite.token, sprite.zone):
-            self._select(sprite, flow.targets(sprite.token, sprite.zone), item)
-            return
-        zone = sprite.zone if sprite is not None else self.scene.zone_at(
-            x, y, self.drawn_state, list(flow.staged) if flow is not None else ())
-        if zone is None:
-            return
-        if flow is not None and isinstance(flow.step, Choose) and not isinstance(flow.options(), range):
-            step = flow.step
-            options = [value for value in flow.options() if zone in step.zones(flow, value)]
-            if options:
-                self.offer([(step.text(flow, v), lambda v=v: self.flow_op("choose", v)) for v in options], (x, y))
-                return
-        if flow is not None and flow._history:
-            self.message("Finish or cancel the current action first, or click a piece to place it.")
-            return
-        entries = [entry for entry in session.catalog().at_zone(zone) if not entry.current]
-        if not entries and sprite is not None:
-            targets = session.drag_targets(sprite.token, sprite.zone)
-            if targets:
-                self._select(sprite, targets)
-                return
-        if not entries:
-            self.message("Nothing to do there now.")
-            return
-        self.offer([(menu_label(entry), lambda e=entry: self.start_entry(e)) for entry in entries], (x, y))
-
-    def _select(self, sprite, targets, item: Optional[Item] = None) -> None:
-        self.selection.only(item)
-        self.drag.select(Selected(sprite.token, sprite.zone, tuple(targets)))
-        self.message("Now click where it goes.")
-        if item is not None:
-            self.show_keys()
-
-    def offer(self, rows: list, at: tuple[float, float], force_menu: bool = False) -> None:
-        """Runs a single choice at once, or pops up a menu of (label, command) rows at a table point."""
-        if len(rows) == 1 and not force_menu:
-            rows[0][1]()
-            return
-        menu = tk.Menu(self.root, tearoff=0)
-        for label, command in rows:
-            menu.add_command(label=label, command=command)
-        self.menu, self.menu_entries = menu, rows
-        x, y = self.renderer.to_canvas(*at)
-        self.post_menu(menu, self.canvas.winfo_rootx() + int(x - self.canvas.canvasx(0)),
-                       self.canvas.winfo_rooty() + int(y - self.canvas.canvasy(0)))
-
-    def post_menu(self, menu: tk.Menu, x: int, y: int) -> None:
-        menu.tk_popup(x, y)
 
     def _hover(self, event) -> None:
         if self.chrome is None or self.drag.drag is not None:
@@ -770,145 +362,6 @@ class HarborApp:
         session = self.session
         return session.names[session.human] if session.human is not None else "\0"
 
-    def toggle_pause(self) -> None:
-        self.paused.set(not self.paused.get())
-        if self.chrome is not None:
-            self.chrome.paused_changed()
-        if self.paused.get():
-            self._cancel_tick()
-        elif self.holding:
-            self._go_on()                                   # (what is on show gets its reading time again)
-        else:
-            self._schedule_tick(0)
-
-    def _schedule_tick(self, delay: Optional[int] = None) -> None:
-        self._cancel_tick()
-        self.after_id = self.root.after(self.delay.get() if delay is None else delay, self._tick)
-
-    def _cancel_tick(self) -> None:
-        if self.after_id is not None:
-            self.root.after_cancel(self.after_id)
-            self.after_id = None
-
-    # --- turn by turn ----------------------------------------------------------------------------
-    @property
-    def watching(self) -> bool:
-        """Whether a rival's turn is on show: one is being played, or has ended and waits to be read."""
-        session = self.session
-        return session is not None and not session.over and (self.holding or not session.human_to_move)
-
-    @property
-    def recap(self):
-        """The rival's turn on show, or None."""
-        if not self.watching:
-            return None
-        return self.held if self.holding else self.session.recaps.current
-
-    def _hold(self) -> None:
-        """What a rival has just done stays on show until Next: every move, or the whole turn once it is over.
-        If rivals play on by themselves every move stays too, long enough to read (`_reading_ms`); only at a
-        very short bot delay is the game being skimmed, and nothing waits."""
-        session, last, now = self.session, self.session.recaps.last, self.session.recaps.current
-        skimming = self.stepping.get() == "off" and self.delay.get() < MIN_DELAY
-        by_move = self.stepping.get() != "turn" and not skimming
-        if last is not None and last is not self.told:                     # a turn has just ended
-            self.skipping = False
-            if last.seat == session.human or session.over or skimming or by_move and last.steps and not self._news(last):
-                self.told = last
-                self.rushing = False
-            else:
-                self._show_until_next(last)
-        elif (by_move and not self.skipping and not session.over and not session.human_to_move
-              and now.seat != session.human and self._news(now)):
-            self._show_until_next(now)
-
-    def _news(self, recap) -> list:
-        """The steps that no stop has shown yet."""
-        return [step for step in recap.steps if step.number > self.seen_step]
-
-    def _show_until_next(self, recap) -> None:
-        news = self._news(recap)
-        self.holding, self.rushing = True, False
-        self.held, self.fresh = recap, len(recap.steps) - len(news)
-        self.seen_step = max([self.seen_step, *(step.number for step in news)])
-
-    def _go_on(self, wait: Optional[int] = None) -> None:
-        """After a move is shown: the next bot starts thinking at once, and plays when this has been seen."""
-        session, delay = self.session, self.delay.get()
-        self._think_ahead()
-        if not self.holding:
-            if session.over or session.bots_may_act:
-                self._schedule_tick(0 if self.rushing else delay if wait is None else wait)
-        elif self.stepping.get() == "off" and not self.paused.get():
-            self._cancel_tick()
-            self.after_id = self.root.after((wait or 0) + self._reading_ms(), self.next)
-
-    def _reading_ms(self) -> int:
-        """How long what is on show takes to read, with what is being said about it."""
-        words = sum(len(step.text(self.session.names)) for step in self.held.steps[self.fresh:])
-        return int(self.pace.get() * min(READ_MAX_MS, max(READ_MS + READ_LETTER_MS * words, self.bubbles.time_left())))
-
-    def next(self, whole_turn: bool = False) -> None:
-        """The Next key or button: on from what is on show; while a rival is playing, straight to the next stop.
-        `whole_turn`: no stop before the turn is over."""
-        session = self.session
-        if session is None or not self.watching:
-            return
-        if self.paused.get():
-            self.paused.set(False)
-        self.skipping = whole_turn and self.recap is session.recaps.current
-        if not self.holding:
-            self.rushing = True
-            self.animator.finish()
-            self._schedule_tick(0)
-            return
-        self.holding, self.told = False, session.recaps.last      # (what a turn's end shows ends that turn)
-        self.rushing = self.skipping
-        self.bubbles.silence()
-        self.animator.finish()
-        self.refresh()
-        if session.bots_may_act:
-            self._schedule_tick(0)
-
-    def stepping_changed(self) -> None:
-        """The menu's choice: what is already on show goes on once rivals no longer wait."""
-        if self.holding:
-            self._go_on()
-
-    def _think_ahead(self) -> None:
-        session = self.session
-        if not session.over and session.bot_is_slow and (self.thought is None or not self.thought.fits(session)):
-            self.thought = Thought(session)
-
-    def _tick(self) -> None:
-        self.after_id = None
-        session = self.session
-        if session is None:
-            return
-        if session.over:
-            self._finish()
-            return
-        if self.paused.get() or self.holding or not session.bots_may_act:
-            return
-        if session.bot_is_slow:                               # it thinks while the window keeps running
-            self._think_ahead()
-            if not self.thought.ready:
-                self.after_id = self.root.after(THINK_POLL_MS, self._tick)
-                return
-            thought, self.thought = self.thought, None
-            session.bot_play(thought.move())
-        else:
-            session.bot_step()
-        self._after_bot()
-
-    def _after_bot(self) -> None:
-        self._hold()
-        delay = 0 if self.rushing else self.delay.get()
-        ship_ms = min(SHIP_ANIMATION_MS, int(delay * 1.4))
-        sailed = any(isinstance(event, ShipMoved) for event in self.session.last_events)
-        self.refresh(self.session.last_events, animation_ms=min(MAX_ANIMATION_MS, int(delay * 0.8)), ship_ms=ship_ms)
-        self._go_on(max(delay, ship_ms + 80) if sailed and delay else delay)
-
     def _finish(self) -> None:
         if self.end_shown:
             return
@@ -940,46 +393,3 @@ class HarborApp:
             self.root.destroy()
         else:
             messagebox.showerror("Harbor Sim error", str(value), parent=self.root)
-
-
-def _spans(prices: list[int]) -> str:
-    return "/".join(f"${p}" for p in prices) if prices else "another lot"
-
-
-def parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="python -m harbor_sim.gui", description="Play Harbor Sim against bots.")
-    parser.add_argument("--demo", action="store_true", help="all seats are bots; play to the end automatically")
-    parser.add_argument("--auto-close", action="store_true", help="close the window when the game ends")
-    parser.add_argument("--players", type=int, default=4, choices=(3, 4, 5), help="players in a --demo game")
-    parser.add_argument("--seed", type=int, default=None, help="seed for a --demo game")
-    parser.add_argument("--bot", choices=tuple(BOT_KINDS), default="heuristic", help="who plays a --demo game")
-    parser.add_argument("--delay", type=int, default=None, help="bot delay in ms (default 450, or 15 with --demo)")
-    parser.add_argument("--postscript", help="save the table as PostScript at the end of the game")
-    parser.add_argument("--skin", choices=tuple(SKINS), default=DEFAULT_SKIN,
-                        help=f"the table's look (default {DEFAULT_SKIN}; photo if its images are not built)")
-    return parser.parse_args(argv)
-
-
-def use_screen_pixels() -> None:
-    """On Windows, draw at the screen's real resolution instead of being scaled up and blurred."""
-    try:
-        import ctypes
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)
-    except (AttributeError, OSError):
-        pass
-
-
-def main(argv: Optional[Sequence[str]] = None) -> int:
-    args = parse_args(argv)
-    use_screen_pixels()
-    root = tk.Tk()
-    delay = args.delay if args.delay is not None else (DEMO_DELAY_MS if args.demo else 450)
-    app = HarborApp(root, delay_ms=delay, auto_close=args.auto_close, postscript=args.postscript, skin=args.skin,
-                    stepping="off" if args.demo else "move", lively=True)
-    if args.demo:
-        config = GameConfig(players=args.players, human_seat=None, bots=[args.bot] * args.players, seed=args.seed)
-        root.after(50, lambda: app.start(config))
-    else:
-        root.after(50, app.new_game)
-    root.mainloop()
-    return 1 if app.errors else 0

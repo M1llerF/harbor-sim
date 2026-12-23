@@ -24,11 +24,16 @@ from typing import Callable, Collection, NamedTuple, Optional, Sequence
 from ..events import Built, CashPaid, ContainersMoved, Event, ShipMoved
 from ..interact.pieces import Token, container, ship_token
 from ..zones import SUPPLY, ZoneId
-from .scene import HEADINGS, OVERLAY_SIZES, Layer, Sprite, heading_to, rotate
+from .geometry import Point, heading_to, rotate
+from .photo_layout import HEADINGS, OVERLAY_SIZES
+from .sprites import Layer, Sprite
 
 FRAME_MS = 16
+MAX_ANIMATION_MS = 600
+SHIP_ANIMATION_MS = 1600  # a sail turns and docks, so it may take longer, so the next move waits for it
+HUMAN_ANIMATION_MS = 350
+HUMAN_SHIP_MS = 1100
 TURN_COST = 0.6  # table units of travel that one degree of turning takes as long as
-Point = tuple[float, float]
 
 
 class Pose(NamedTuple):

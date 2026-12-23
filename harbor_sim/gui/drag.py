@@ -26,7 +26,8 @@ from ..state import GameState
 from ..zones import ZoneId
 from .animate import Animator
 from .renderer import Renderer
-from .scene import Sprite, TableScene
+from .photo_scene import TableScene
+from .sprites import Sprite
 
 RETURN_MS = 180
 CLICK_SLOP = 4  # screen pixels the pointer may wander between press and release of a click

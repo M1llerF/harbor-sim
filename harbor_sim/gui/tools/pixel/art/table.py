@@ -14,7 +14,7 @@ from . import container_island as ci
 from . import offshore_bank as ob
 from .ground import DEEP, RNG, fbm, water
 from .master import MASTER as M
-from .master import colours, snap
+from .master import snap
 from . import layers
 from .ship import ship_pixels
 

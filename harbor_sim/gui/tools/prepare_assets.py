@@ -3,7 +3,7 @@
     python -m harbor_sim.gui.tools.prepare_assets [--zip "Container Game Photos.zip"] [--aid instruction_graphic.png]
 
 For the photo skin (the pixel table is drawn in memory and needs nothing prepared). The zip holds one zip per kind of piece. Each photo is trimmed to its visible pixels and
-written at every size and angle the scene draws it (scene.asset_requests()), once per display
+written at every size and angle the scene draws it (photo_assets.asset_requests()), once per display
 scale in SCALES, because tkinter's PhotoImage can neither scale by fractions nor rotate at
 runtime. Boards and the pieces on them are turned by quarter turns; ships and their cargo by
 the 24 headings. The player-aid card comes from instruction_graphic.png, plus a darkened,
@@ -24,7 +24,7 @@ from PIL import Image, ImageEnhance
 
 from ...components import COLORS, PLAYER_COLORS
 from ..assets_index import ASSETS_DIR, SCALES, asset_file
-from ..scene import AID_ASSET, AID_DIM_ASSET, asset_requests
+from ..photo_assets import AID_ASSET, AID_DIM_ASSET, asset_requests
 from ..skins import PHOTO
 
 PHOTO_COLORS = PHOTO.piece_names

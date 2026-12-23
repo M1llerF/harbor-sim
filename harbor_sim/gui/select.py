@@ -18,7 +18,7 @@ from typing import NamedTuple, Optional, Sequence
 from ..interact.flow_run import FlowRun, Place
 from ..interact.pieces import Token
 from ..zones import Piece, ZoneId, ZoneKind
-from .scene import Sprite
+from .sprites import Sprite
 
 K = ZoneKind
 PRICED = (K.FACTORY_LOT, K.HARBOR_LOT)

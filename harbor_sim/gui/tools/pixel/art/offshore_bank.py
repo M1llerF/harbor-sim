@@ -205,14 +205,6 @@ def bay_base(cv, x0, y0, player):
 LOT_SLOTS = [(3 + c * 11, 1 + r * 7) for r in range(2) for c in range(2)]
 
 
-def container_lot(cv, x0, numeral, cargo, bid=None):
-    lot_base(cv, x0, numeral)
-    for slot, c in zip(LOT_SLOTS, cargo):
-        lot_container(cv, x0, slot, c)
-    if bid:
-        lot_tag(cv, x0, *bid)
-
-
 def lot_base(cv, x0, numeral):
     raised(cv, x0, LOT_TOP[0], x0 + COL_W, LOT_TOP[1], LOT_FACE[1], "grey1", "grey3")
     cv.paint(rect(cv, x0, LOT_TOP[0], x0 + COL_W, LOT_TOP[0] + 1), "white")
@@ -234,11 +226,6 @@ def lot_tag(cv, x0, player, amount):
         cv.paint(rect(cv, x0 + 2, LOT_TAG[1] - 1, x0 + COL_W - 2, LOT_TAG[1]), accent)
     badge(cv, x0 + 2, LOT_TAG[0], player)                       # who is bidding
     text(cv, f"${amount}", x0 + 13, LOT_TAG[0] + 2, "white" if player != "black" else "red")
-
-
-def cash_lot(cv, x0, numeral, cash, bidder=None):
-    cash_base(cv, x0, numeral)
-    cash_values(cv, x0, cash, bidder)
 
 
 def cash_base(cv, x0, numeral):
@@ -322,7 +309,7 @@ def headquarters(cv):
     x0, x1 = HQ_X
     cx = (x0 + x1) // 2
     # main block: roof 14..23, facade 23..44
-    roof_t, face_t, face_b = block(cv, x0 + 7, x1 - 7, 44, 9, 21)
+    _, face_t, face_b = block(cv, x0 + 7, x1 - 7, 44, 9, 21)
     cv.paint(rect(cv, x0 + 7, face_t, x1 - 7, face_t + 9), "asphalt_dk")             # the frieze
     cv.paint(rect(cv, x0 + 7, face_t + 9, x1 - 7, face_t + 10), "yellow_dk")
     text(cv, "OFF-SHORE BANK", cx + 1, face_t + 1, "yellow", anchor="mt")

@@ -20,7 +20,9 @@ from typing import Iterable, Optional, Sequence
 
 from ..interact.pieces import PIECE_KINDS
 from .assets_index import ASSETS_DIR, SCALES, asset_file, best_scale
-from .scene import SEATINGS, Quad, Sprite
+from .geometry import Quad
+from .photo_layout import SEATINGS
+from .sprites import Sprite
 from .skins import PHOTO, Skin
 
 HIGHLIGHT = "#ffd23f"

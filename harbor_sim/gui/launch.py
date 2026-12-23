@@ -1,0 +1,53 @@
+"""The command line of `python -m harbor_sim.gui`: reads the options, opens the window, starts the game."""
+
+from __future__ import annotations
+
+import argparse
+import tkinter as tk
+from typing import Optional, Sequence
+
+from ..interact.bots import BOT_KINDS
+from ..interact.session import GameConfig
+from .app import HarborApp
+from .skins import DEFAULT_SKIN, SKINS
+
+DEMO_DELAY_MS = 15
+
+
+def parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="python -m harbor_sim.gui", description="Play Harbor Sim against bots.")
+    parser.add_argument("--demo", action="store_true", help="all seats are bots; play to the end automatically")
+    parser.add_argument("--auto-close", action="store_true", help="close the window when the game ends")
+    parser.add_argument("--players", type=int, default=4, choices=(3, 4, 5), help="players in a --demo game")
+    parser.add_argument("--seed", type=int, default=None, help="seed for a --demo game")
+    parser.add_argument("--bot", choices=tuple(BOT_KINDS), default="heuristic", help="who plays a --demo game")
+    parser.add_argument("--delay", type=int, default=None, help="bot delay in ms (default 450, or 15 with --demo)")
+    parser.add_argument("--postscript", help="save the table as PostScript at the end of the game")
+    parser.add_argument("--skin", choices=tuple(SKINS), default=DEFAULT_SKIN,
+                        help=f"the table's look (default {DEFAULT_SKIN}; photo if its images are not built)")
+    return parser.parse_args(argv)
+
+
+def use_screen_pixels() -> None:
+    """On Windows, draw at the screen's real resolution instead of being scaled up and blurred."""
+    try:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except (AttributeError, OSError):
+        pass
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    args = parse_args(argv)
+    use_screen_pixels()
+    root = tk.Tk()
+    delay = args.delay if args.delay is not None else (DEMO_DELAY_MS if args.demo else 450)
+    app = HarborApp(root, delay_ms=delay, auto_close=args.auto_close, postscript=args.postscript, skin=args.skin,
+                    stepping="off" if args.demo else "move", lively=True)
+    if args.demo:
+        config = GameConfig(players=args.players, human_seat=None, bots=[args.bot] * args.players, seed=args.seed)
+        root.after(50, lambda: app.start(config))
+    else:
+        root.after(50, app.new_game)
+    root.mainloop()
+    return 1 if app.errors else 0

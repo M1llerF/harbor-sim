@@ -14,9 +14,10 @@ import numpy as np
 
 from ..zones import SUPPLY, Piece, ZoneId, ZoneKind, purse
 from . import lettering
-from .artscene import SHIP_H, SHIP_L
-from .scene import Rect
-from .talk import PLATE, photo
+from .art_layout import SHIP_H, SHIP_L
+from .geometry import Rect
+from .pixels import photo
+from .talk import PLATE
 from .tools.pixel.art.master import MASTER
 
 DOT, GAP = 2, 5                    # a trail's dots and their spacing

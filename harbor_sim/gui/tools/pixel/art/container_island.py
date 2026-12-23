@@ -179,11 +179,6 @@ CX, CY = 136, 84
 DX, DY = 1.5 * RS, SQ3 * RS / 2
 HEXES = {"orange": (CX - DX, CY - DY), "pink": (CX - DX, CY + DY), "purple": (CX, CY),
          "teal": (CX + DX, CY - DY), "black": (CX + DX, CY + DY)}
-# Container slots on a pad, in fill order (offsets from the pad's top-face centre): the rows above and
-# below the logo first, then rows across it -- the logo stays visible longest, then is covered (user, 2026-12-21).
-ROW_A, ROW_B = (-11, 1), (-16, -5, 6)
-SLOTS = ([(x, -18) for x in ROW_A] + [(x, 10) for x in ROW_A] + [(x, -11) for x in ROW_B]
-         + [(x, 3) for x in ROW_B] + [(x, -4) for x in ROW_B])
 QUAY = (4, 19, 210, 26)                     # apron x0, y0, x1, y1 (edge row 19); fenders hang above it
 SHIP_X, SHIP_Y = (24, 70, 116, 162), 1      # the berths, in line with every board's
 BOLLARDS = [sx - 3 for sx in SHIP_X] + [SHIP_X[-1] + 44]
@@ -246,7 +241,7 @@ def base(cv):
     # hex yard and roads
     hexd = {k: cv.hexd(cx, cy) for k, (cx, cy) in HEXES.items()}
     dpx = np.sort(np.stack([(d - R) * SQ3 / 2 for d in hexd.values()]), axis=0)
-    d1, d2 = dpx[0], dpx[1]
+    d1 = dpx[0]
     yard = d1 <= 4.5
     road = (np.abs(xx - CX) <= 3.5) & (yy >= qy1 - 1) & (yy < CY - DY)
     paved = yard | road

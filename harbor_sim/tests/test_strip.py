@@ -4,7 +4,7 @@ log panel; and pixels only from the master palette."""
 
 import numpy as np
 
-from harbor_sim.gui.strip import BLOCKS, CONTEXT, TOOLBAR, StripPainter
+from harbor_sim.gui.strip_painter import BLOCKS, CONTEXT, TOOLBAR, StripPainter
 from harbor_sim.gui.tools.pixel.art.master import MASTER
 from harbor_sim.interact.flow_run import CardAction
 from harbor_sim.zones import SUPPLY
@@ -99,7 +99,7 @@ def test_log_opens_over_the_table_and_esc_closes_it(window):
 
 
 def test_a_delivery_shows_its_bids_once_placed():
-    from harbor_sim.gui.strip import revealed_bids
+    from harbor_sim.gui.strip_view import revealed_bids
     from harbor_sim.state import DeliveryAuction
     state = game(4, first=0)
     state.delivery = DeliveryAuction(0, bids={1: 9, 2: 12, 3: 0}, waiting=[3], candidates=(2,))

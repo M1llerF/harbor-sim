@@ -31,7 +31,8 @@ from ...movegen import legal_moves
 from ...state import Location
 from ...view import observe
 from ...zones import ZoneKind as Z
-from ..app import HarborApp, use_screen_pixels
+from ..app import HarborApp
+from ..launch import use_screen_pixels
 
 SIZE = (1920, 1080)
 ACTIONS = {mv.BuildFactory: "build factory", mv.BuildWarehouse: "build warehouse", mv.Produce: "produce",

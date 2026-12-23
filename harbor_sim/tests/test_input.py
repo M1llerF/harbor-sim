@@ -10,7 +10,7 @@ from harbor_sim.agents import RandomAgent
 from harbor_sim.components import COLORS
 from harbor_sim.decisions import ChooseAction
 from harbor_sim.gui.aid import AID_HOTSPOTS, TURN_STEPS, availability, hotspot_entries, menu_label
-from harbor_sim.gui.scene import Rect
+from harbor_sim.gui.geometry import Rect
 from harbor_sim.interact.catalog import ActionCatalog
 from harbor_sim.interact.flow_run import CardAction
 from harbor_sim.interact.pieces import container, factory, ship_token

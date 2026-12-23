@@ -14,10 +14,11 @@ from harbor_sim.engine import apply_events
 from harbor_sim.events import ShipMoved
 from harbor_sim.gui.animate import plan, pose_at, snap
 from harbor_sim.gui.assets_index import ASSETS_DIR, SCALES, asset_file, best_scale
-from harbor_sim.gui.scene import (BANK_BAY, CONTAINER_BAY, HEADINGS, HOLD_SECTIONS, NOTCHES, SCENE, SEATINGS,
-                                  SHIP_LENGTH, SHIP_SCALE, SURFACE_SIZES, Mount, Placement, Rect, SlotLayout, Surface,
-                                  TableScene, asset_requests, box, direction, inverse, region_of, ship_pose,
-                                  transform)
+from harbor_sim.gui.geometry import Mount, Placement, Rect, box, direction, inverse, transform
+from harbor_sim.gui.photo_assets import asset_requests
+from harbor_sim.gui.photo_layout import (BANK_BAY, CONTAINER_BAY, HEADINGS, HOLD_SECTIONS, NOTCHES, SCENE, SEATINGS,
+                                         SHIP_LENGTH, SHIP_SCALE, SURFACE_SIZES, SlotLayout, Surface, region_of, ship_pose)
+from harbor_sim.gui.photo_scene import TableScene
 from harbor_sim.interact.draft import Draft
 from harbor_sim.interact.pieces import PIECE_KINDS, container, ship_token
 from harbor_sim.interact.specs import BOUGHT, tray

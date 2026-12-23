@@ -8,7 +8,7 @@ import pytest
 from harbor_sim.gui.artimages import load_table
 from harbor_sim.components import PLAYER_COLORS
 from harbor_sim.gui.artscene import BACKDROP, ArtScene
-from harbor_sim.gui.scene import Layer
+from harbor_sim.gui.sprites import Layer
 from harbor_sim.gui.tools.pixel.art.master import MASTER
 from harbor_sim.interact.pieces import PIECE_KINDS
 from harbor_sim.interact.session import GameConfig, GameSession
@@ -109,7 +109,7 @@ def test_a_sideways_sail_keeps_its_heading_and_a_ship_in_its_way_makes_room():
     ship under that berth slides aside while the hull passes and back after; they never overlap."""
     from harbor_sim.events import ShipMoved
     from harbor_sim.gui.animate import plan
-    from harbor_sim.gui.scene import Sprite
+    from harbor_sim.gui.sprites import Sprite
     from harbor_sim.interact.pieces import ship_token
     from harbor_sim.state import Location
     from harbor_sim.zones import dock
