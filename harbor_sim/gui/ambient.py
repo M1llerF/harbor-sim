@@ -47,6 +47,7 @@ SLOW = {"flare_red": 2, "embers_red": 4}     # how many times slower than other 
 CLEAR = (                          # who is easy to see at night, by how their pictures' names begin
     "person", "guard", "robot", "fisher", "angler", "crab", "suit", "porter", "mouse", "gull", "duck_walk", "drone", "feathers",
     "tentacle", "parcel_walk", "parcel_shut", "fin")
+FOAM = {"dusk": "shallow_lt", "dawn": "shallow_lt"}     # the light on the waves then, as foam itself turns pink
 OPEN_WATER = ("deep", "crest", "deep_dk")
 
 PUFF_ROWS = (                      # a light top left, b body, c shaded underside
@@ -230,10 +231,14 @@ class Ambience:
         self._show()
 
     def _picture(self, key, rows, colours, tag=looks.SCENE, clear=False):
-        """In the table's look. Who should stay `clear` to see by night is as light as at dawn."""
+        """In the table's look. Who should stay `clear` to see by night is as light as at dawn, but foam always has
+        the tone of the water around it."""
         if key not in self.pictures:
             look = self.app.scene.look
-            picture = looks.apply(pixels(rows, colours), "dawn" if clear and look == "night" else look, tag)
+            day = pixels(rows, colours)
+            picture = looks.apply(day, "dawn" if clear and look == "night" else look, tag)
+            foam = np.all(day[..., :3] == MASTER["foam"], axis=-1)
+            picture[foam, :3] = looks.tone(FOAM.get(look, "foam"), look)
             self.pictures[key] = photo(self.app.root, picture, self.scale)
         return self.pictures[key]
 
