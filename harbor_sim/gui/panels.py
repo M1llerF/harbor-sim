@@ -295,7 +295,8 @@ class Button:
         return self.command()
 
 
-KEY_NAMES = {"Enter": ("Return", "KP_Enter"), "Esc": ("Escape",), "Backspace": ("BackSpace",)}
+KEY_NAMES = {"Enter": ("Return", "KP_Enter"), "Esc": ("Escape",), "Backspace": ("BackSpace",),
+             "Left": ("Left",), "Right": ("Right",)}
 
 
 @dataclass(eq=False)

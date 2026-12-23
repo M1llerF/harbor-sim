@@ -25,7 +25,7 @@ The New game panel comes first. Change a line with its arrows (Up, Down, Left an
   - **Random**: picks a random legal move.
 - a seed (type its digits), to replay the same deal. Leave it blank for a random one.
 
-Who goes first is drawn at random.
+Who goes first is drawn at random. New to the game? **Rules** (or **F1**) explains it in nine short pages.
 
 ## The window
 The table is pixel art on a 640 x 360 grid, shown full screen at a whole-number scale, so every pixel is a square: 3x on a 1080p screen, 2x at 720p, 4x at 1440p and 6x at 4K. **F11** turns full screen off and on. The first game at a new seating takes a few seconds to prepare the table. Later games start at once. Five-player games use the photo table (see "The photo table" below). `--skin photo` asks for the photo table at any player count.
@@ -86,7 +86,7 @@ The table is pixel art on a 640 x 360 grid, shown full screen at a whole-number 
   - the speech bubbles, and the smoke, trucks and gulls, on or off,
   - Time of day: Cycle (a day of about ten minutes), Always day or Always night. It is only for show.
 
-  Below them are New game, Who's who, the rules, the keyboard shortcuts (also **?**) and Quit. Click one or press its number.
+  Below them are New game, Who's who, the rules (also **F1**), the keyboard shortcuts (also **?**) and Quit. Click one or press its number.
 
 When something is refused, a note above the strip says why, for example "Your harbor store is full (3 of 3)". It goes away after a few seconds.
 
@@ -165,6 +165,7 @@ You can play a whole game without the mouse. The keys follow the action that is 
 | **Backspace** | Take back the last choice or placement (a group move counts as one). With no action running, **Undo** |
 | **Esc** | Close a panel or the log, else clear the selection, else cancel the action |
 | **G**, **M** | The game log, the menu |
+| **F1** | The rules: **Left** and **Right** turn the pages, **Esc** closes them |
 | **F11** | Full screen off and on |
 | **?** | The keyboard shortcuts |
 

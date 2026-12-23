@@ -44,7 +44,7 @@ from .animate import play_events
 from .art_layout import SEATS, SEATS_ONLY
 from .artimages import ArtImages, load_table
 from .artscene import ArtScene
-from .dialogs import Setup, final_scores, message, question, rules, shortcuts
+from .dialogs import Setup, final_scores, message, question, shortcuts
 from .drag import DragController, Selected
 from .highlights import Highlights
 from .hours import Hours
@@ -56,6 +56,7 @@ from .pacing import Pacing, Thought
 from .panels import Panel, Panels, Words
 from .photo_scene import TableScene
 from .renderer import Renderer
+from .rules_page import rules
 from .select import Selection
 from .skins import resolve
 from .strip import StripChrome
@@ -102,6 +103,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.talking = tk.BooleanVar(value=True)            # whether the rivals' speech bubbles show
         self.bubbles = TalkBubbles(self)
         self.who: Optional[Panel] = None
+        self.rules: Optional[Panel] = None
         self.stepping = tk.StringVar(value=stepping)        # rivals wait for Next: after each "move", each "turn", or "off"
         self.holding = False                                # a rival's move or turn stays on show until Next
         self.pace = tk.DoubleVar(value=1.0)                 # reading time when rivals play on by themselves
@@ -182,7 +184,11 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         return self.chrome.message_text if self.chrome is not None else ""
 
     def _key(self, event) -> Optional[str]:
-        """Keys: an open panel first, Esc then closes the log or the Who's who. The rest go to the key table."""
+        """Keys: F1 opens the rules at any time. Then an open panel comes first, and Esc closes the log or the
+        Who's who. The rest go to the key table."""
+        if event.keysym == "F1":
+            self.show_rules()
+            return "break"
         if self.panels.key(event.keysym, bool(getattr(event, "state", 0) & 0x1)):
             return "break"
         if event.keysym == "question":
@@ -210,7 +216,11 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.panels.open(shortcuts())
 
     def show_rules(self) -> None:
-        self.panels.open(rules())
+        """The rules, over whatever is open. Again closes them. A piece in the hand is put down first."""
+        if self.rules is not None and self.rules.open:
+            self.rules.close()
+        elif self.drag.pressed_at is None:
+            self.rules = self.panels.open(rules())
 
     def quit(self) -> None:
         self.root.destroy()
@@ -242,7 +252,8 @@ class HarborApp(HumanPlay, Pacing, Highlights):
             self.start(config)
         first = self.session is None
         setup = Setup(self.evolved is not None, self.evolved_note, self.config, self.setup)
-        panel = self.panels.open(setup.panel(begin, self.quit if first else lambda: None, leaving=first))
+        panel = self.panels.open(setup.panel(begin, self.quit if first else lambda: None, leaving=first,
+                                              rules=self.show_rules))
 
         def look_again() -> None:                 # the house bot may need a while to get ready
             waiting = HOUSE_BOT.preparing

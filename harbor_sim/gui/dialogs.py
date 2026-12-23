@@ -1,10 +1,9 @@
 """The window's questions and lists as panels (panels.py): a new game's settings, the turn to confirm, the
-final scores, the rules, the keyboard shortcuts, and a plain question or message."""
+final scores, the keyboard shortcuts, and a plain question or message."""
 
 from __future__ import annotations
 
 import random
-from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional
 
 from .. import components as C
@@ -19,7 +18,6 @@ from .panels import Button, Entry, Panel, Pick, Row, Table, Told, Two, Words
 
 STORE = {ZoneKind.FACTORY_LOT: "factory store", ZoneKind.HARBOR_LOT: "harbor store"}
 LENGTHS = tuple(C.CONTAINERS_PER_COLOR)
-RULES = Path(__file__).resolve().parents[1] / "HOW_TO_PLAY.md"
 # Who sits at a new table, seat by seat after yours: one house bot, as several of them can stall a game.
 TABLE = ("heuristic", "house", "heuristic", "evolved")
 SHORTCUTS = (
@@ -39,6 +37,7 @@ SHORTCUTS = (
     ("Shift+arrow, Ctrl+A", "Select more, select all of them here"),
     ("Enter", "Take what is selected, or finish"),
     ("G, M", "The game log, the menu"),
+    ("F1", "The rules"),
     ("F11", "Full screen on or off"),
     ("?", "This list"),
 )
@@ -137,8 +136,10 @@ class Setup:
                 rows.append(Words(f"{bot} bot: not available ({problem})", "grey2", gap=3))
         return rows
 
-    def panel(self, start: Callable[[GameConfig], object], cancel: Callable[[], object], leaving: bool = False) -> Panel:
-        """The settings' panel. It closes when a game starts. `leaving`: there is no game to go back to."""
+    def panel(self, start: Callable[[GameConfig], object], cancel: Callable[[], object], leaving: bool = False,
+              rules: Callable[[], object] = lambda: None) -> Panel:
+        """The settings' panel. It closes when a game starts. `leaving`: there is no game to go back to.
+        `rules` opens the rules over it."""
         def begin() -> None:
             panel.close()
             start(self.config())
@@ -147,7 +148,8 @@ class Setup:
             panel.close()
             cancel()
         panel = Panel("HARBOR SIM  New game", self.rows,
-                      [Button("Start", begin, "Enter", go=True), Button("Quit" if leaving else "Cancel", stop, "Esc")],
+                      [Button("Start", begin, "Enter", go=True), Button("Rules", rules, "F1"),
+                       Button("Quit" if leaving else "Cancel", stop, "Esc")],
                       escape=(lambda: None) if leaving else stop)
         return panel
 
@@ -214,24 +216,4 @@ def message(title: str, text: str) -> Panel:
 def shortcuts() -> Panel:
     panel = Panel("Keyboard shortcuts", [Table([((keys, "yellow"), (what, "white")) for keys, what in SHORTCUTS])],
                   lambda: [Button("Close", panel.close, "Esc", go=True)])
-    return panel
-
-
-def rules() -> Panel:
-    """The rules of the game, from the player's guide."""
-    rows: list[Row] = []
-    text = RULES.read_text(encoding="utf-8") if RULES.is_file() else "HOW_TO_PLAY.md is missing."
-    _, _, told = text.partition("## The rules as implemented")
-    for line in (told or text).strip().splitlines():
-        words = line.replace("**", "").replace("`", "").strip()
-        if not words:
-            continue
-        indent = 8 * ((len(line) - len(line.lstrip())) // 2)
-        listed = words[:2] == "- "
-        topic, _, rest = line[2:].partition("**") if line.startswith("**") else ("", "", words)
-        if topic:
-            rows.append(Words(topic.rstrip("."), "yellow", gap=6))
-        if rest.strip():
-            rows.append(Words(rest.strip(), "white", indent + (6 if listed else 0), gap=1 if listed or indent or topic else 4))
-    panel = Panel("The rules", rows, lambda: [Button("Close", panel.close, "Esc", go=True)], room=330, tall=230)
     return panel
