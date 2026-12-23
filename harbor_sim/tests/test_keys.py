@@ -9,6 +9,7 @@ import pytest
 from harbor_sim import components as C
 from harbor_sim.containers import Lots
 from harbor_sim.engine import apply
+from harbor_sim.gui.panels import Table
 from harbor_sim.interact.pieces import container
 from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.interact.specs import tray
@@ -178,6 +179,19 @@ def test_end_turn_by_keys_asks_for_confirmation(window):
     press(app, "Return")
     assert app.session.turn is None and app.confirm_panel is None
     assert repr(app.session.committed) == reference(stocked(), Produce(lots((1, W), (2, G), (3, R))), EndTurn())
+
+
+def test_the_confirm_panel_names_what_the_game_priced_and_leads_back_to_it(window):
+    app = window
+    seat(app, stocked())
+    press(app, "f", "1", "2", "3", "Return", "6", "e")           # blue goes to $6, yellow stays in the tray
+    assert [(g.token.color, g.dst.key) for g in app.session.filled()] == [(Y, 4)]
+    assert any(isinstance(row, Table) and "$4 in your harbor store" in str(row.rows) for row in app.confirm_panel.rows)
+    press(app, "p")
+    assert app.confirm_panel is None and +app.session.flow.staged[tray(0, Side.HARBOR)] == Counter({Y: 1})
+    press(app, "5", "e")
+    assert not app.session.filled() and "Set prices" not in app.confirm_panel.footer
+    assert app.session.turn_moves()[0] == FactoryPurchase(1, lots((2, B), (3, Y)), lots((3, B), (4, Y), (5, Y), (6, B)))
 
 
 PRODUCED = [Produce(lots((2, W), (2, G), (2, R)))]

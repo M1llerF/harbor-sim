@@ -35,7 +35,7 @@ from ..zones import ZoneId
 from . import describe
 from .bots import make_bot
 from .catalog import ActionCatalog, Entry
-from .draft import Verdict
+from .draft import Gesture, Verdict
 from .flow_run import CardAction, FlowRun
 from .game_record import GameRecord
 from .pieces import Token
@@ -346,6 +346,19 @@ class GameSession:
         flow.back()
         self.flow = flow
         return Verdict(True)
+
+    def filled(self) -> list[Gesture]:
+        """What the game priced by itself in the open turn, for the confirmation to say so."""
+        flows = [applied.note[2] for applied in self.turn.applied] if self.turn is not None else []
+        return [gesture for flow in flows if flow is not None for gesture in flow.filled]
+
+    def back_to_prices(self) -> Verdict:
+        """Takes the turn back to the latest action the game priced, with its goods in hand again."""
+        if not self.filled():
+            return Verdict(False, "you set every price")
+        while self.turn.applied[-1].note[2] is None or not self.turn.applied[-1].note[2].filled:
+            self.undo()
+        return self.back()
 
     def turn_moves(self) -> list[Move]:
         """The moves of the human's open turn."""

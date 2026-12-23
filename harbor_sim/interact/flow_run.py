@@ -25,7 +25,7 @@ from ..movegen import legal_moves
 from ..moves import Move
 from ..view import PlayerView
 from ..zones import Piece, ZoneId, ZoneKind
-from .draft import Draft, Verdict
+from .draft import Draft, Gesture, Verdict
 from .pieces import Token, count_in
 from .specs import FlowError, Pattern
 
@@ -130,6 +130,7 @@ class FlowRun:
         self.index = 0
         self.moved = 0  # pieces moved in the current Place step
         self.taken = 0  # of these, the ones that did not come out of a tray: what the step's limits count
+        self.filled: list[Gesture] = []  # what "Done" put on price lots by itself
         self.error: Optional[str] = None
         self._advance()
 
@@ -350,7 +351,9 @@ class FlowRun:
             return self._choose(step.default(self))
         patterns = self.patterns(step)
         if step.fill is not None:
+            placed = len(self.draft.gestures)
             step.fill(self, patterns)
+            self.filled += [g for g in self.draft.gestures[placed:] if g.dst.kind in (K.FACTORY_LOT, K.HARBOR_LOT)]
         sources = {p.src.keys for p in patterns if p.src.kind is K.IN_HAND}
         if any(self.draft.is_tray(zone) and zone.kind is K.IN_HAND and +pieces
                and any(keys is None or zone.key in keys for keys in sources)

@@ -120,9 +120,12 @@ class HumanPlay:
         return verdict
 
     def flow_op(self, op: str, *args) -> Verdict:
-        played = self.session.moves_played
+        played, flow = self.session.moves_played, self.session.flow
         verdict = self.session.flow_step(op, *args)
         self._after_human(verdict, played)
+        if verdict and flow.complete and flow.filled and not self.session.pending_commit:
+            self.message("You left it to the game: " + ", ".join(
+                f"{g.token.color.value} at ${g.dst.key}" for g in flow.filled) + ".")
         return verdict
 
     def end_turn(self) -> Verdict:
@@ -145,6 +148,12 @@ class HumanPlay:
         session = self.session
         verdict = session.undo() if self._ended_by_hand else session.back()
         self._after_human(verdict, session.moves_played)
+        return verdict
+
+    def set_prices(self) -> Verdict:
+        """The confirm panel's Set prices: back to the goods that the game priced."""
+        verdict = self.session.back_to_prices()
+        self._after_human(verdict, self.session.moves_played)
         return verdict
 
     def undo_last(self) -> None:
@@ -200,7 +209,8 @@ class HumanPlay:
             self.confirm_panel = None
         elif self.confirm_panel is None:
             back = self.back if session.can_back or self._ended_by_hand else None
-            self.confirm_panel = self.panels.open(confirm_turn(session, self.confirm, self.undo_last, back, self._confirm_place))
+            self.confirm_panel = self.panels.open(confirm_turn(session, self.confirm, self.undo_last, back,
+                                                                self.set_prices, self._confirm_place))
 
     def _confirm_place(self, size, edges) -> tuple[int, int]:
         """Beside the human's own board, which stays in sight, and above the controls."""

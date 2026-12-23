@@ -12,8 +12,11 @@ from ..interact import describe
 from ..interact.bots import BOT_KINDS, HOUSE_BOT
 from ..interact.recap import Goods, Recap
 from ..interact.session import GameConfig, GameSession
+from ..moves import EndTurn
+from ..zones import ZoneKind
 from .panels import Button, Entry, Panel, Pick, Row, Table, Told, Two, Words
 
+STORE = {ZoneKind.FACTORY_LOT: "factory store", ZoneKind.HARBOR_LOT: "harbor store"}
 LENGTHS = tuple(C.CONTAINERS_PER_COLOR)
 RULES = Path(__file__).resolve().parents[1] / "HOW_TO_PLAY.md"
 # Who sits at a new table, seat by seat after yours: one house bot, as several of them can stall a game.
@@ -148,7 +151,7 @@ class Setup:
 
 
 def confirm_turn(session: GameSession, confirm: Callable, undo_last: Callable, back: Optional[Callable],
-                 place: Optional[Callable] = None) -> Panel:
+                 set_prices: Callable, place: Optional[Callable] = None) -> Panel:
     """The human's turn before it becomes final: its steps, the change in cash, and what to do about it."""
     recap: Recap = session.turn_recap()
     state, me = session.turn.checkpoint, session.human
@@ -158,6 +161,13 @@ def confirm_turn(session: GameSession, confirm: Callable, undo_last: Callable, b
     rows: list[Row] = [Told(k, step.parts, colour_of, step.seat) for k, step in enumerate(recap.steps, start=1)]
     if not rows:
         rows = [Words("You did nothing this turn.", "white")]
+    filled = session.filled()
+    if filled:
+        later = session.turn.applied[-2 if isinstance(session.turn.applied[-1].move, EndTurn) else -1].note[2]
+        taken_back = "" if later is not None and later.filled else " Set prices takes back what you did after it."
+        rows += [Words(f"You set no price here, so the game did.{taken_back}", "orange", gap=4),
+                 Table([[Goods((g.token.color.value,) * g.count), (f"${g.dst.key} in your {STORE[g.dst.kind]}", "white")]
+                        for g in filled])]
     said = f"{'+' if change > 0 else '-'}${abs(change)}" if change else "no change"
     rows += [Words("", gap=-5), Table([[("Cash", "grey1"), (f"${then} before", "white"), (f"${now} now", "white"),
                                         (said, "green" if change > 0 else "orange" if change else "grey2")]])]
@@ -165,6 +175,8 @@ def confirm_turn(session: GameSession, confirm: Callable, undo_last: Callable, b
     buttons = [Button("Confirm", confirm, "Enter", go=True), Button("Undo last", undo_last, "Backspace")]
     if back is not None:
         buttons.append(Button("Back", back, "Esc"))
+    if filled:
+        buttons.append(Button("Set prices", set_prices, "P"))
     return Panel("Your turn: is this right?", rows, buttons, escape=back or undo_last, room=270, place=place)
 
 
