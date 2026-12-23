@@ -9,7 +9,7 @@ from typing import Callable, Iterable, Mapping, Optional
 
 from .. import components as C
 from ..interact import describe
-from ..interact.bots import BOT_KINDS, house_bot_problem
+from ..interact.bots import BOT_KINDS, HOUSE_BOT
 from ..interact.recap import Goods, Recap
 from ..interact.session import GameConfig, GameSession
 from .panels import Button, Entry, Panel, Pick, Row, Table, Told, Two, Words
@@ -48,24 +48,29 @@ def deal_companies(rng: random.Random, kept: Mapping[int, C.PlayerColor] = {}) -
 
 
 class Setup:
-    """A new game's settings: each choice, and the `GameConfig` they make. `kept`: the companies chosen by
-    hand for the game before, by seat; the other bots get new ones."""
+    """A new game's settings: each choice, and the `GameConfig` they make. `before`: the settings of the
+    game before; the bots and companies chosen by hand there stay, the other companies are dealt again."""
 
     def __init__(self, evolved_available: bool, evolved_note: str, previous: Optional[GameConfig] = None,
-                 kept: Mapping[int, C.PlayerColor] = {}):
-        self.house_problem = house_bot_problem()
+                 before: Optional["Setup"] = None):
+        HOUSE_BOT.start()
         self.evolved_problem = "" if evolved_available else evolved_note
-        self.kinds = [kind for kind in BOT_KINDS if (kind != "evolved" or evolved_available)
-                      and (kind != "house" or not self.house_problem)]
         previous = previous or GameConfig()
         self.players, self.length, self.human = previous.players, previous.length, previous.human_seat
         mine = previous.human_seat
-        self.kept = dict(kept)
+        self.kept = dict(before.kept) if before is not None else {}
         if mine is not None:
             self.kept[mine] = previous.colors[mine] if previous.colors else C.PLAYER_COLORS[0]
         self.companies = deal_companies(random.Random(), self.kept)
         self.seed = ""
-        self.bots: dict[int, str] = {seat: kind for seat, kind in enumerate(previous.bots) if kind in self.kinds}
+        self.bots: dict[int, str] = dict(before.bots) if before is not None else {      # those chosen by hand
+            seat: kind for seat, kind in enumerate(previous.bots) if kind in self.kinds}
+
+    @property
+    def kinds(self) -> list[str]:
+        """The bots that can play now; the house bot joins them once it is ready."""
+        missing = {"house": not HOUSE_BOT.ready, "evolved": self.evolved_problem}
+        return [kind for kind in BOT_KINDS if not missing.get(kind)]
 
     def set_company(self, seat: int, colour: C.PlayerColor) -> None:
         """A company chosen by hand; the seat that had it gets this one's."""
@@ -120,7 +125,9 @@ class Setup:
                 rows.append(Two(companies(seat, label, [c for c in C.PLAYER_COLORS if c is not mine]),
                                 Pick("", [(kind, BOT_KINDS[kind]) for kind in self.kinds], self.bot(seat),
                                      lambda kind, seat=seat: self.bots.__setitem__(seat, kind))))
-        for bot, problem in (("House", self.house_problem), ("Evolved", self.evolved_problem)):
+        if HOUSE_BOT.preparing:
+            rows.append(Words("House bot: getting ready, about 20 seconds the first time.", "grey2", gap=3))
+        for bot, problem in (("House", HOUSE_BOT.problem), ("Evolved", self.evolved_problem)):
             if problem:
                 rows.append(Words(f"{bot} bot: not available ({problem})", "grey2", gap=3))
         return rows

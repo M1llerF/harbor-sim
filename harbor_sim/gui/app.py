@@ -35,7 +35,7 @@ from typing import Optional
 
 from ..components import PLAYER_COLORS
 from ..interact import describe
-from ..interact.bots import load_evolved_params
+from ..interact.bots import HOUSE_BOT, load_evolved_params
 from ..interact.game_record import GAMES_DIR
 from ..interact.session import GameConfig, GameSession
 from ..state import GameState
@@ -62,6 +62,9 @@ from .talk import TalkBubbles
 from .whos_who import whos_who
 
 
+HOUSE_LOOK_MS = 300
+
+
 class HarborApp(HumanPlay, Pacing, Highlights):
     def __init__(self, root: tk.Tk, *, delay_ms: int = 600, auto_close: bool = False,
                  postscript: Optional[str] = None, skin: Optional[str] = None, stepping: str = "off",
@@ -78,7 +81,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.errors: list[str] = []
         self.session: Optional[GameSession] = None
         self.config: Optional[GameConfig] = None
-        self.kept_companies: dict = {}            # by seat, those chosen by hand for the last game
+        self.setup: Optional[Setup] = None        # the settings of the last game set up here
         self.scene = None                                   # a TableScene or an ArtScene
         self.chrome = None                                  # a LegacyChrome or a StripChrome
         self.chromes: dict[str, object] = {}
@@ -235,11 +238,20 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         def begin(config: GameConfig) -> None:
             if config.human_seat is not None and "house" in config.bots:
                 config.record_dir = GAMES_DIR
-            self.kept_companies = setup.kept
+            self.setup = setup
             self.start(config)
         first = self.session is None
-        setup = Setup(self.evolved is not None, self.evolved_note, self.config, self.kept_companies)
-        self.panels.open(setup.panel(begin, self.quit if first else lambda: None, leaving=first))
+        setup = Setup(self.evolved is not None, self.evolved_note, self.config, self.setup)
+        panel = self.panels.open(setup.panel(begin, self.quit if first else lambda: None, leaving=first))
+
+        def look_again() -> None:                 # the house bot may need a while to get ready
+            waiting = HOUSE_BOT.preparing
+            if panel in self.panels.stack:
+                panel.refresh()
+                if waiting:
+                    self.root.after(HOUSE_LOOK_MS, look_again)
+        if HOUSE_BOT.preparing:
+            self.root.after(HOUSE_LOOK_MS, look_again)
 
     def start(self, config: GameConfig) -> None:
         self._cancel_tick()

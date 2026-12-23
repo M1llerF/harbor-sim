@@ -382,5 +382,5 @@ def test_the_setup_dialog_lets_you_pick_your_colour_and_deals_the_others(window)
     assert window.session.state.players[2].color is P.BLACK and not window.errors
     setup = Setup(False, "", config)
     setup.set_company(0, P.PINK)                                     # by hand: it stays, the others are dealt again
-    deals = {Setup(False, "", setup.config(), setup.kept).config().colors for _ in range(40)}
+    deals = {Setup(False, "", setup.config(), setup).config().colors for _ in range(40)}
     assert len(deals) > 1 and all(deal[0] is P.PINK and deal[2] is P.BLACK and len(set(deal)) == 4 for deal in deals)

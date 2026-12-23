@@ -244,9 +244,10 @@ def test_the_harbor_lives_without_moving_the_game(window):
 
 def test_a_new_table_has_one_house_bot():
     from harbor_sim.gui.dialogs import Setup
+    from harbor_sim.interact.bots import HOUSE_BOT
     for players in (3, 4, 5):
         setup = Setup(True, "", GameConfig(players=players))
-        house = not setup.house_problem
+        house = HOUSE_BOT.ready
         config = setup.config()
         rivals = [kind for seat, kind in enumerate(config.bots) if seat != config.human_seat]
         assert len(rivals) == players - 1 and rivals.count("house") == house and "random" not in rivals

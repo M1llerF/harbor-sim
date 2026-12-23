@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import argparse
 import random
+import sys
 import tkinter as tk
 from typing import Optional, Sequence
 
-from ..interact.bots import BOT_KINDS
+from ..interact.bots import BOT_KINDS, house_bot_problem
 from ..interact.session import GameConfig
 from .app import HarborApp
 from .dialogs import deal_companies
@@ -45,6 +46,9 @@ def use_screen_pixels() -> None:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
+    if args.demo and args.bot == "house" and (problem := house_bot_problem()):
+        print(f"The house bot cannot play here: {problem.rstrip('.')}. Try --bot heuristic.", file=sys.stderr)
+        return 1
     use_screen_pixels()
     root = tk.Tk()
     delay = args.delay if args.delay is not None else (DEMO_DELAY_MS if args.demo else 450)
