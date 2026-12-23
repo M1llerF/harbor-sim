@@ -4,15 +4,21 @@ no single key press makes a sealed bid final."""
 
 from collections import Counter
 
+import pytest
+
 from harbor_sim import components as C
 from harbor_sim.containers import Lots
+from harbor_sim.engine import apply
+from harbor_sim.interact.pieces import container
 from harbor_sim.interact.session import GameConfig, GameSession
-from harbor_sim.moves import (Bid, ContainerBid, EndTurn, FactoryPurchase, HarborPurchase, Produce, Reprice, Sail,
-                              StartBankAuction)
+from harbor_sim.interact.specs import tray
+from harbor_sim.moves import (Bid, ContainerBid, EndTurn, FactoryPurchase, HarborPurchase, Produce, RaiseBankBid, Reprice,
+                              Sail, StartBankAuction)
 from harbor_sim.state import Location, Side
+from harbor_sim.zones import lot
 
-from .builders import B, G, R, W, Y, delivering_game, game, stock
-from .test_gui import seat_session, window
+from .builders import B, G, R, W, Y, begin_turn, delivering_game, game, stock
+from .test_gui import Pointer, seat_session, window  # noqa: F401  (a fixture)
 
 CTRL = 0x4
 MODIFIERS = {"Shift": 0x1, "Control": CTRL}
@@ -105,6 +111,50 @@ def test_key_only_turns_reach_the_states_of_session_moves(window):
         press(app, *keys)
         assert app.session.flow is None and app.session.turn_moves() == moves, (name, app.message_text)
         assert repr(app.session.state) == reference(make(), *moves), name
+
+
+def outbid():
+    """Player 0's blue container from the $3 lot comes back from a Bank bid. A red one stands there by now."""
+    state = stocked()
+    apply(state, StartBankAuction(0, ContainerBid(Lots.of({}), lots((3, B)))))
+    stock(state, state.players[0].board.harbor_district.lots[3], R)
+    apply(state, EndTurn())
+    stock(state, state.players[1].board.harbor_district.lots[2], R, 2)
+    begin_turn(state, 1)
+    apply(state, RaiseBankBid(ContainerBid(Lots.of({}), lots((2, R, 2)))))
+    return state
+
+
+@pytest.mark.parametrize("way", ["drag to the road", "drag to a lot", "click", "menu", "keys", "reshelve"])
+def test_a_digit_prices_the_container_that_just_came(window, way):
+    app, pointer = window, Pointer(window)
+    app.post_menu = lambda menu, at: None
+    state = stocked()
+    stock(state, state.players[2].board.factory_district.lots[2], G)
+    seat(app, state)
+    press(app, "f", "1", "2", "Return", "3")                    # the marker stays behind on the $3 lot
+    shelf, came = lot(Side.FACTORY, 2, 2), G
+    goods, road = pointer.sprite(shelf, container(G)), pointer.region(tray(0, Side.HARBOR))
+    if way.startswith("drag"):
+        pointer.drag(goods, road if way == "drag to the road" else pointer.region(lot(Side.HARBOR, 0, 6)))
+    elif way == "click":
+        pointer.click(goods)
+        app.menu.invoke(0)                        # (another purchase is open)
+        pointer.click(road)
+    elif way == "menu":
+        pointer.click(pointer.region(shelf))
+        app.menu.invoke(0)
+        press(app, "2", "Return")
+    elif way == "keys":
+        press(app, "Return", "f", "2", "2", "Return")
+    else:
+        app.session.state, came = outbid(), B     # (the same game, so the marker is remembered)
+        app.refresh()
+    old = Counter({(3, B): 2, (4, Y): 1} if came is G else {(3, R): 1, (4, Y): 1})
+    press(app, "5")
+    shown = app.session.flow.preview if app.session.flow else app.session.state
+    harbor = shown.players[0].board.harbor_district.lots
+    assert Counter({(p, c): n for p, held in harbor.items() for c, n in (+held).items()}) == old + Counter({(5, came): 1})
 
 
 def test_a_sealed_bid_is_never_final_on_one_enter(window):

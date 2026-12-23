@@ -162,6 +162,8 @@ class HumanPlay:
         """A piece placed by click-to-place: the same drop as a drag."""
         played = self.session.moves_played
         verdict = self.session.drop(token, src, dst)
+        if verdict:
+            self.selection.dropped(token, dst)
         self._after_human(verdict, played)
         return verdict
 
@@ -179,7 +181,8 @@ class HumanPlay:
                      animation_ms=HUMAN_ANIMATION_MS if animate else 0, ship_ms=HUMAN_SHIP_MS if animate else 0)
         self._go_on()
 
-    def after_drop(self, played: int) -> None:
+    def after_drop(self, played: int, token, dst) -> None:
+        self.selection.dropped(token, dst)
         self._after_human(Verdict(True), played)
 
     def undo(self) -> None:

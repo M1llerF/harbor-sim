@@ -40,13 +40,19 @@ class Selection:
         self._targets: dict[tuple[Token, ZoneId], list[ZoneId]] = {}
         self._where: tuple[Optional[ZoneId], int] = (None, 0)  # the cursor's place and position, to follow on
         self._landed: Optional[tuple[ZoneId, Token]] = None    # where the last moved piece went
-        self._took = False                                     # the last move took pieces without naming a place
+        self._dropped = False                                  # it was put there by hand
+        self._waiting = 0                                      # how many pieces stood in the trays
 
     def refresh(self, sprites: Sequence[Sprite], flow: Optional[FlowRun]) -> None:
-        """Rebuilds the movable pieces from a new drawing. The cursor stays on its piece, or
-        moves on to the piece now at its old position in the same place (the next one in a
-        tray after a placement). If that place is empty, it follows the piece just moved (so a
-        second digit corrects its price). Otherwise it goes to the first piece of the first place."""
+        """Rebuilds the movable pieces from a new drawing. New goods in a tray take the cursor, however
+        they came there, for a digit prices them next. A piece dropped by hand takes it when no tray
+        waits. Else the cursor stays on its piece, or moves on to the piece now at its old position in
+        the same place (the next one in a tray after a placement). If that place is empty, it follows
+        the piece just moved (so a second digit corrects its price). Otherwise it goes to the first
+        piece of the first place, as it does when an action starts."""
+        if flow is not self.flow:                      # the last action's places mean nothing in this one
+            self.cursor, self._where, self._waiting = None, (None, 0), 0
+            self._landed = self._landed if self._dropped else None
         self.flow = flow
         self.groups, self.sprite_of, self._targets = [], {}, {}
         if flow is None or not isinstance(flow.step, Place):
@@ -76,11 +82,15 @@ class Selection:
                                              z.key if isinstance(z.key, int) else 0, anchor[z]))
         self.groups = [(zone, found[zone]) for zone in order]
         self.chosen = [item for item in self.chosen if item in self.sprite_of]
-        if self._took and order and order[0].kind is K.IN_HAND:
-            self.cursor = found[order[0]][0]           # what was taken into the tray is priced next
+        waiting = sum(len(items) for zone, items in self.groups if zone.kind is K.IN_HAND)
+        if waiting and (waiting > self._waiting or self._dropped):
+            if self.cursor not in self.sprite_of or self.cursor.zone.kind is not K.IN_HAND:
+                self.cursor = found[order[0]][0]
+        elif self._dropped and self._landed_item() is not None:
+            self.cursor = self._landed_item()
         elif self.cursor not in self.sprite_of:
             self.cursor = self._follow()
-        self._landed, self._took = None, False
+        self._landed, self._dropped, self._waiting = None, False, waiting
         self._remember()
 
     def _follow(self) -> Optional[Item]:
@@ -88,11 +98,17 @@ class Selection:
         for place, items in self.groups:
             if place == zone and items:
                 return items[min(position, len(items) - 1)]
-        if self._landed is not None:
-            landed = [item for item in self.items_in(self._landed[0]) if item.token == self._landed[1]]
-            if landed:
-                return landed[-1]
-        return self.groups[0][1][0] if self.groups else None  # a tray first, when one has pieces
+        # What was just moved, else the first place (a tray, when one has pieces).
+        return self._landed_item() or (self.groups[0][1][0] if self.groups else None)
+
+    def _landed_item(self) -> Optional[Item]:
+        if self._landed is None:
+            return None
+        return next((item for item in reversed(self.items_in(self._landed[0])) if item.token == self._landed[1]), None)
+
+    def dropped(self, token: Token, dst: ZoneId) -> None:
+        """A piece was put down by hand, by a drag or a click."""
+        self._landed, self._dropped = (dst, token), True
 
     def _remember(self) -> None:
         if self.cursor is not None:
@@ -225,7 +241,6 @@ class Selection:
         """The pieces as one group of gestures: to `dst`, to the lot of `price` in each piece's
         own store, or (neither) each to the one place it may go."""
         counts: Counter = Counter()
-        self._took = dst is None and price is None
         for item in items:
             to = dst
             if price is not None:
