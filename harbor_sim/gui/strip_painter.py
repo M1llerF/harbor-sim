@@ -243,7 +243,7 @@ class StripPainter(Sheet):
             text(self.cv, v, x + 11, y, "ink")
             x += 11 + len(v) * 6 + 3
         self.spot(x0, 2, x1, 26, "Scoring card", tip="Your scoring card: what each colour on Container Island is "
-                  "worth at the end (the 10/5 colour is worth 5 if you hold the most of it).")
+                  "worth at the end (the 10/5 colour is worth 10 only if you have all five colours there).")
 
     def end(self, can_undo=True, can_end=True):
         x0, x1 = BLOCKS["end"]
