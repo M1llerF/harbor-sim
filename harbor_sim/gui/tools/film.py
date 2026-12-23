@@ -25,7 +25,6 @@ from ...moves import RepayLoan, Reprice, TakeLoan
 from ..app import HarborApp
 from ..scenes import SCENES
 from ..stage import PICTURES, STILL
-from .pixel.art.container_island import PLAYER
 from .pixel.art.frames import LEVIATHAN
 from .pixel.art.table import QUAY
 from .turn_exam import photograph
@@ -178,7 +177,8 @@ def moves(out: Path, seeds: list[int], players: int = 4) -> None:
 
 
 # Seats from the bottom left, clockwise. Each company has its quay on both sides once.
-TEAMS = ["orange", "purple", "teal", "pink"], ["black", "teal", "orange", "purple"], ["teal", "black", "pink", "orange"]
+TEAMS = (["orange", "purple", "teal", "pink"], ["black", "teal", "orange", "purple"], ["teal", "black", "pink", "orange"],
+         ["black", "pink", "teal", "purple"])
 
 
 def size(picture: str) -> tuple[int, int]:
@@ -203,7 +203,7 @@ def life(out: Path, only: list[str], time: str = "day", shots: int = 14) -> None
         for name in only:
             owner = SCENES[name].owner
             quay = QUAY[app.scene.cell_of[colours.index(owner)]] if owner in colours else ""
-            if owner in PLAYER and not quay or (name, quay) in done:
+            if not set(SCENES[name].needs) <= set(colours) or (name, quay) in done:
                 continue
             done.add((name, quay))
             ambience = app.ambience

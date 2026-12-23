@@ -41,9 +41,11 @@ PUFF_LIFE = 33                     # how many ticks a puff of smoke lasts
 PUFF_EVERY, BUSY_PUFF_EVERY = 33, 11     # ticks between a chimney's puffs
 RISE, DRIFT = 11, 6                # how far a puff climbs and is carried east
 GLINTS, GLINT_LIFE, GLINT_REST = 6, 14, 60
-SHINES = {name: looks.LAMP for name in ("flare_red", "embers_red", "loom_yellow", "weld_white", "lamp_black", "bank_door")}     # not dark at night
+SHINES = {name: looks.LAMP for name in (                                    # not dark at night
+    "flare_red", "embers_red", "loom_yellow", "weld_white", "lamp_black", "bank_door", "beam_n", "beam_s", "bolt", "gull_zap")}
 SLOW = {"flare_red": 2, "embers_red": 4}     # how many times slower than other machines these flicker
-CLEAR = ("person", "guard", "robot", "fisher", "angler", "crab", "suit", "porter", "mouse", "gull", "duck_walk", "drone")
+CLEAR = (                          # who is easy to see at night, by how their pictures' names begin
+    "person", "guard", "robot", "fisher", "angler", "crab", "suit", "porter", "mouse", "gull", "duck_walk", "drone", "feathers")
 OPEN_WATER = ("deep", "crest", "deep_dk")
 
 PUFF_ROWS = (                      # a light top left, b body, c shaded underside

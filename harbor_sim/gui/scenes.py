@@ -10,7 +10,7 @@ import random
 from typing import Callable, NamedTuple, Optional
 
 from ..components import PLAYER_COLORS, PlayerColor
-from .stage import PICTURES, STILL, Actor, Beat, Board, carried, height, path, role, ticks
+from .stage import LANE, PICTURES, STILL, Actor, Beat, Board, carried, height, path, role, ticks
 from .tools.pixel.art import board_layout as b3
 from .tools.pixel.art import container_island as ci
 from .tools.pixel.art import landmarks as lm
@@ -49,6 +49,15 @@ def from_stall(b: Board, picture: str, x: float) -> tuple[Way, Way]:
             (*path(picture, on[::-1], WALK), *path(picture, way[::-1], WALK, cut=stall)))
 
 
+def from_tower(b: Board, picture: str, x: float) -> tuple[Way, Way]:
+    """Someone's way down the ladder of the watch tower and along the quay to x, and their way back."""
+    cabin = "above", b.oy + b.g.AL - 7
+    ladder = b.left(9, -15), b.left(9, -1), b.left(16, -1), b.deck(16, picture)
+    on = ladder[-1], b.deck(x, picture)
+    return ((*path(picture, ladder, WALK, cut=cabin), *path(picture, on, WALK)),
+            (*path(picture, on[::-1], WALK), *path(picture, ladder[::-1], WALK, cut=cabin)))
+
+
 def truck(board: Board, rng: random.Random) -> tuple[Actor, ...]:
     """Out of one garage, past a factory and a warehouse, and down the other garage."""
     g, up = board.g, 1 if board.g.flip else -1
@@ -82,7 +91,7 @@ def truck(board: Board, rng: random.Random) -> tuple[Actor, ...]:
 
 def gull(_, rng: random.Random) -> tuple[Actor, ...]:
     """Across the strait from one side of the table to the other."""
-    y, west = rng.randrange(at.ROW_H + 2, at.BOTTOM - 10), rng.random() < 0.5
+    y, west = LANE + rng.randrange(-2, 4), rng.random() < 0.5
     ends = ((-11, y), (640, y))
     return (Actor(path("gull_fly", ends[::-1] if west else ends, FLY)),)
 
@@ -96,14 +105,15 @@ def sea_monster(*_) -> tuple[Actor, ...]:
 def fish_thief(b: Board, _) -> tuple[Actor, ...]:
     """A gull sits on the stall, steals a fish and leaves its mark on the deck. Someone comes out to mop it up."""
     _, x, dy = lm.PERCHES[0]
-    roof, box, away = b.left(x - 3, dy - 5), b.left(16, -6), b.apron(38, -16)
-    mark = b.apron(33, 3)
-    thief = (*path("gull_fly", (b.offstage(b.g.AL - 24), roof), FLY), Beat(28, "gull_perch", roof, pace=14),
-             *path("gull_fly", (roof, box), 1.5), Beat(14, "gull_perch", box, pace=3),
-             *path("gull_fish", (box, away, b.offstage(b.g.AL - 40)), FLY))
-    drops = ticks(thief[:5])
+    roof, box, away = b.left(x - 3, dy - 5), b.left(16, -6), b.apron(20, -9)
+    mark, lane = b.apron(26, 3), b.to_lane(6)
+    comes = path("gull_fly", (b.offstage(), *lane[::-1], roof), FLY)
+    steals = (Beat(28, "gull_perch", roof, pace=14), *path("gull_fly", (roof, box), 1.5), Beat(14, "gull_perch", box, pace=3),
+              *path("gull_fish", (box, away), FLY))
+    drops = ticks(comes, steals)
+    thief = (*comes, *steals, *path("gull_fish", (away, *lane, b.offstage()), FLY))
     falling = Beat(7, "drop", (away[0] + 3, away[1] + 6), (mark[0] + 2, mark[1]))
-    out, back = from_stall(b, "person_walk", 27)
+    out, back = from_stall(b, "person_walk", 20)
     came = drops + MARK_LIES + ticks(out)
     cleaner = (Beat(drops + MARK_LIES), *out, Beat(MOPPING, "person_mop", out[-1].end, pace=5), *back)
     return (Actor((Beat(drops), falling, Beat(came + MOPPING // 2 - drops - falling.ticks, "splat:0", mark),
@@ -231,7 +241,7 @@ def forklift(b: Board, rng: random.Random) -> tuple[Actor, ...]:
     truck_, stop = "forklift_e:0", b.deck(rng.randrange(70, 120), "forklift_e")
     y = b.g.W_CELLS[0][0] + 19 - height("forklift_e")
     wall = "right", b.ox + b3.W_TRACK[0] + 1
-    quay, corner, drive, inside = b.deck(24, "forklift_e"), b.deck(166, "forklift_e"), b.spot(166, y), b.spot(180, y)
+    quay, corner, drive, inside = b.deck(24, "forklift_e"), b.deck(168, "forklift_e"), b.spot(168, y), b.spot(180, y)
     loads = (Beat(22, truck_, home, west=True), Beat(8, truck_, home))
     to_stop = path(truck_, (home, quay, stop), LOADED)
     stands = Beat(30, truck_, stop)
@@ -250,8 +260,8 @@ def forklift(b: Board, rng: random.Random) -> tuple[Actor, ...]:
             riders.append(role(up, carried(trip, "parcel", dx, dy)))
             continue
         top, ground = (stop[0] + dx, stop[1] + dy), (stop[0] + dx + 9, stop[1] + 9)
-        riders.append(role(up, carried(to_stop, "parcel", dx, dy), path("parcel", (top, (top[0] + 6, top[1] - 1), ground), 1.6),
-                           Beat(24, "parcel", ground), path("parcel", (ground, (top[0] + 5, top[1] - 2), top), 1.6),
+        riders.append(role(up, carried(to_stop, "parcel", dx, dy), path("parcel", (top, (top[0] + 6, top[1]), ground), 1.6),
+                           Beat(24, "parcel", ground), path("parcel", (ground, (top[0] + 5, top[1]), top), 1.6),
                            carried(to_door, "parcel", dx, dy)))
     slip = ticks(riders[2].beats) - ticks(riders[1].beats)                      # its fall and rise take this much longer
     stands = stands._replace(ticks=stands.ticks + slip)
@@ -272,13 +282,68 @@ def drone(b: Board, _) -> tuple[Actor, ...]:
     return role(Beat(ticks(comes)), carried(brings, "parcel_small", 4, 7)), role(comes, brings)
 
 
+def zapped_gull(b: Board, _, port: Board) -> tuple[Actor, ...]:
+    """A gull from Port N Stuff comes too near to Blackreef. The turret zaps it, and it flutters home, sooty and annoyed."""
+    _, x, dy = lm.PERCHES[0]
+    roof = port.left(x - 3, dy - 5)
+    behind, hides = (roof[0], roof[1] + 7), ("below", roof[1] + 7)
+    way = roof, *port.to_lane(6), *b.to_lane(200)[::-1], b.right(200, -19)
+    near = way[-1]
+    comes = (*path("gull_perch:0", (behind, roof), 0.6, cut=hides), Beat(14, "gull_perch", roof, pace=7), *path("gull_fly", way, 5))
+    zap = Beat(12, "gull_zap", near, pace=2)
+    hit = ticks(comes) + 6
+    low = near[0], near[1] + 3
+    home = (*path("gull_soot", (near, low), 0.5), *path("gull_soot", (low, *way[-2::-1]), 4, pace=2),
+            *path("gull_soot", (roof, behind), 1, cut=hides))
+    gun = b.prop("turret", -10)
+    aims = Beat(hit - 22, "turret:0", gun), Beat(8, "turret:1", gun), Beat(14, "turret:2", gun)
+    rests = Beat(20, "turret:2", gun), Beat(8, "turret:1", gun), Beat(zap.ticks + ticks(home) - 36, "turret:0", gun)
+    high, half, down = ((near[0], near[1] + dy) for dy in (-1, 2, 7))
+    puff = Beat(5, "feathers:0", high), Beat(12, "feathers:1", high, half), Beat(20, "feathers:2", half, down)
+    return (role(Beat(hit), Beat(8, "bolt", b.right(200, -11), pace=2)), role(aims, Beat(8, "turret:3", gun), rests),
+            role(comes, Beat(6, "gull_fly", near), zap, home), role(Beat(hit + zap.ticks), puff))
+
+
+def delivery(b: Board, _, krill: Board) -> tuple[Actor, ...]:
+    """Saint Krill's drone brings Blackreef a parcel. The robot takes a look at it, a guard salutes and carries it in."""
+    lift = "below", krill.oy + krill.g.AR + 1
+    place, stand = b.deck(151, "parcel_small"), b.deck(139, "guard_walk")
+    above = place[0] - 4, b.apron(0, -4)[1]
+    land = above[0], place[1] - 7
+    nest, up = krill.right(192, 2), krill.right(192, -6)
+    way = up, krill.apron(200, -5), *krill.to_lane(200), *b.to_lane(200)[::-1], b.apron(200, -5), above
+    brings = (*path("drone", (nest, up), 0.6, pace=1, cut=lift), *path("drone", way, 4.5, pace=1), *path("drone", (above, land), 0.7, pace=1))
+    leaves = (*path("drone", (land, above), 0.7, pace=1), *path("drone", way[::-1], 4.5, pace=1),
+              *path("drone", (up, nest), 0.6, pace=1, cut=lift))
+    rolls, home = from_warehouse(b, "robot_roll", 158, 1.2)
+    walks, _ = from_tower(b, "guard_walk", 139)
+    _, carries = from_warehouse(b, "guard_walk", 139)
+    late = max(0, ticks(walks) - ticks(brings) - 6 - ticks(rolls) - 34)        # from close by the drone starts after the guard
+    since = late + ticks(brings) + 6
+    looks = since + ticks(rolls)
+    signed = looks + 34 + 22
+    return (role(Beat(since), rolls, Beat(34, "robot_scan", rolls[-1].end, pace=7, west=True), home),
+            role(Beat(max(0, looks + 34 - ticks(walks))), walks, Beat(22, "guard_salute", stand), carries),
+            role(Beat(late), carried(brings, "parcel_small", 4, 7), Beat(signed - late - ticks(brings), "parcel_small", place),
+                 carried(carries, "parcel_small", 8, 4)),
+            role(Beat(late), brings, Beat(6, "drone", land, pace=1), leaves))
+
+
+def searchlight(b: Board, rng: random.Random) -> tuple[Actor, ...]:
+    """The tower's light goes out over the water, stops for a look and comes back."""
+    beam, quay = ("beam_s", b.oy + b.g.FACE[1]) if b.g.flip else ("beam_n", b.oy + b.g.EDGE)
+    corner, cut = b.left(16, -11 if b.g.flip else -66), ("above" if b.g.flip else "below", quay)
+    stop = rng.randrange(1, 4)
+    sweep = (*range(5), *range(3, stop - 1, -1)), (*range(stop + 1, 5), *range(3, -1, -1))
+    first, then = ([Beat(9, f"{beam}:{angle}", corner, cut=cut) for angle in part] for part in sweep)
+    return (role(first, Beat(26, f"{beam}:{stop}", corner, cut=cut), then, under=True),)
+
+
 def guards(b: Board, _) -> tuple[Actor, ...]:
     """The watch changes: one guard climbs down the tower, the next comes from the warehouse, and they salute."""
-    cabin = "above", b.oy + b.g.AL - 7
-    ladder = b.left(9, -15), b.left(9, -1), b.left(16, -1), b.deck(16, "guard_walk")
     meet, across = b.deck(84, "guard_walk"), b.deck(94, "guard_walk")
-    down = (*path("guard_walk", ladder, WALK, cut=cabin), *path("guard_walk", (ladder[-1], meet), WALK))
-    up = (*path("guard_walk", (across, ladder[-1]), WALK), *path("guard_walk", ladder[::-1], WALK, cut=cabin))
+    down, _ = from_tower(b, "guard_walk", 84)
+    _, up = from_tower(b, "guard_walk", 94)
     out, _ = from_warehouse(b, "guard_walk", 94)
     _, back = from_warehouse(b, "guard_walk", 84)
     first, second = max(0, ticks(out) - ticks(down)), max(0, ticks(down) - ticks(out))
@@ -300,8 +365,8 @@ def robot(b: Board, rng: random.Random) -> tuple[Actor, ...]:
 
 def doze(b: Board, rng: random.Random) -> tuple[Actor, ...]:
     """A guard at the drums nods off, starts up and salutes nobody."""
-    out, back = from_warehouse(b, "guard_walk", 160)
-    post, asleep = b.deck(160, "guard_stand"), b.deck(160, "guard_doze")
+    out, back = from_warehouse(b, "guard_walk", 155)
+    post, asleep = b.deck(155, "guard_stand"), b.deck(155, "guard_doze")
     return (role(out, Beat(24, "guard_stand", post), Beat(rng.randrange(70, 110), "guard_doze", asleep, pace=12),
                  Beat(5, "guard_stand", (post[0], post[1] - 2)), Beat(34, "guard_salute", post), Beat(12, "guard_stand", post), back),)
 
@@ -353,11 +418,11 @@ def bottle(_, rng: random.Random) -> tuple[Actor, ...]:
     """A bottle with a note drifts in from the open sea, and a gull carries it off."""
     west = rng.random() < 0.5
     y, reach = at.PASSAGE_Y + rng.randrange(2, 8), rng.randrange(60, 110)
-    edge, spot = ((640, y), (640 - reach, y)) if west else ((-9, y), (reach, y))
+    edge, spot = ((640, y), (631 - reach, y)) if west else ((-9, y), (reach, y))
     drifts = path("bottle", (edge, spot), 0.6, pace=7)
-    out = (650, y - 40) if west else (-20, y - 40)
+    out, turn = ((642, LANE), (spot[0] - 45, LANE)) if west else ((-12, LANE), (spot[0] + 45, LANE))
     over = spot[0] - 1, spot[1] - 5
-    comes = path("gull_fly", ((300, at.ROW_H - 8), over), FLY)
+    comes = path("gull_fly", (out, turn, over), FLY)
     leaves = path("gull_fly", (over, out), 2.2)
     waits = max(0, ticks(drifts) - ticks(comes) + 12)
     return (role(drifts, Beat(waits + ticks(comes) + 4 - ticks(drifts), "bottle", spot, pace=7), carried(leaves, "bottle_up", 2, 4)),
@@ -402,6 +467,8 @@ SCENES = {                                   # by the names `Program.only` and `
     "parcels": Habit("pink", parcels, ("parcels",)), "forklift": Habit("pink", forklift, ("forklift",)),
     "drone": Habit("pink", drone),
     "guards": Habit("black", guards, ("lamp",)), "robot": Habit("black", robot), "doze": Habit("black", doze, hours=DARK),
+    "searchlight": Habit("black", searchlight, hours=("night",)),
+    "zapped gull": Habit("black", zapped_gull, ("turret",), guests=("teal",)), "delivery": Habit("black", delivery, guests=("pink",)),
     "truck": Habit(ANY, truck), "gull": Habit("", gull), "whale": Habit("", whale), "bottle": Habit("", bottle),
     "crane": Habit("", crane), "small customer": Habit("", small_customer), "swim": Habit("", swim),
     "dinosaur": Habit("", dinosaur, ("island dino",)),

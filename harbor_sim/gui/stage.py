@@ -17,6 +17,7 @@ from .tools.pixel.art.frames import FRAMES
 
 PICTURES = {**FRAMES, **CAST}                # name -> (frames, colours)
 PICTURES["bottle_up"] = (tuple(rows[:5] for rows in CAST["bottle"][0][:1]), CAST["bottle"][1])       # out of the water
+LANE = at.PASSAGE_Y + 3                      # the row where whoever flies over the strait meets no ship at anchor
 Cut = tuple[str, float]                      # what is past this line is out of sight: "below" or "above" a y, "left" or "right" of an x
 STILL = "prop "                              # a picture that starts so is a still piece's own, by its sprite's style
 
@@ -135,6 +136,15 @@ class Board:
         corner, x, down, *_ = props[name]
         return self.spot(*lm.spot(self.g, corner, x, down + dy))
 
-    def offstage(self, y: float) -> Point:
-        """Just past the nearest side of the table."""
-        return (-10 if self.ox < 320 else at.ANCHORAGE[-1] + 70), self.oy + y
+    def offstage(self) -> Point:
+        """Just past the nearest side of the table, in the free lane of the strait."""
+        return (-12 if self.ox < 320 else 641), LANE
+
+    def to_lane(self, x: float) -> tuple[Point, ...]:
+        """From the quay at x out to the free lane of the strait, for wings. They pass the ships at anchor over the
+        bow of one and the stern of the next, so x is left or right of the board's own ships."""
+        if not self.g.flip:
+            return (self.ox + x, LANE),
+        gaps = [min(max(self.ox + x, place - 10), place - 4) for place in (*at.ANCHORAGE, at.ANCHORAGE[-1] + 48)]
+        gap = min(gaps, key=lambda gap: abs(gap - self.ox - x))
+        return (self.ox + x, at.ROW_H - 5), (gap, at.ROW_H - 3), (gap, LANE)
