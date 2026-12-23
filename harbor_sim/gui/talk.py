@@ -84,10 +84,17 @@ class TalkBubbles:
         session = self.app.session
         speeches = [speech for _, speech in session.talk.speeches]
         new, self.heard = speeches[self.heard:], len(speeches)
-        if session.committed.delivery is None or not session.committed.delivery.waiting:
+        delivery = session.committed.delivery
+        mine = delivery is not None and delivery.deliverer == session.human
+        if delivery is None or not delivery.waiting and not mine:
             if any(speech.kind in ABOUT_BIDS for speech, *_ in self.showing.values()):
                 self.silence()
         if not new or not self.app.talking.get():
+            return
+        if mine:                                 # what is said about your own cargo is all there to read, line by line
+            self.waiting += new
+            if not self.showing:
+                self._speak()
             return
         openers = [k for k, speech in enumerate(new) if speech.beat == 0]
         first = next((k for k in reversed(openers) if new[k].kind in BIG), openers[-1] if openers else 0)
@@ -145,6 +152,8 @@ class TalkBubbles:
 
     def _end(self, seat: int) -> None:
         self.showing.pop(seat, None)
+        if self.waiting and self.next_line is None and not self.showing:
+            self._speak()
         self.place()
 
     def _arranged(self, lines: list[tuple[int, np.ndarray]]) -> list[tuple[int, int]]:
