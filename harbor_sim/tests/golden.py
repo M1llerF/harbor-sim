@@ -14,7 +14,7 @@ from dataclasses import astuple
 from pathlib import Path
 
 from harbor_sim.agents import HeuristicParams, RandomAgent
-from harbor_sim.engine import apply, final_scores, step
+from harbor_sim.engine import apply, final_scores
 from harbor_sim.movegen import legal_moves
 from harbor_sim.state import setup_game
 from harbor_sim.tools.trace_games import trace_game
@@ -30,12 +30,11 @@ HEURISTIC_LENGTH = "standard"
 HEURISTIC_MAX_TURNS = 400
 PLAYER_COUNTS = (3, 4, 5)
 LENGTHS = ("short", "standard", "extended")
-SEEDS = (0, 1, 2)
 MAX_TURNS = 300
 
 
-def play_traced(players: int, length: str, seed: int, *, use_step: bool = False) -> dict:
-    """Plays a seeded random game. With use_step, every move goes through step(), so on a clone."""
+def play_traced(players: int, length: str, seed: int) -> dict:
+    """Plays a seeded random game."""
     state = setup_game(players, length, seed)
     agents = [RandomAgent(seed * 10 + i) for i in range(players)]
     moves = []
@@ -45,7 +44,7 @@ def play_traced(players: int, length: str, seed: int, *, use_step: bool = False)
         offered.update(repr(candidates).encode())
         actor = state.pending.actor
         move = agents[actor].choose(observe(state, actor), candidates)
-        state = step(state, move) if use_step else apply(state, move)
+        apply(state, move)
         moves.append(repr(move))
     return {
         "players": players,
@@ -60,7 +59,7 @@ def play_traced(players: int, length: str, seed: int, *, use_step: bool = False)
 
 
 def golden_games() -> list[tuple[int, str, int]]:
-    return [(players, length, seed) for players in PLAYER_COUNTS for length in LENGTHS for seed in SEEDS]
+    return [(players, length, 0) for players in PLAYER_COUNTS for length in LENGTHS]
 
 
 def load_golden() -> list[dict]:

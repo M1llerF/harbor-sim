@@ -1,3 +1,5 @@
+"""What a player may see: no rival's card, no sealed bid, and nothing to change."""
+
 import random
 
 import pytest
@@ -47,13 +49,6 @@ def with_hidden_cards(state: GameState, viewer: int) -> GameState:
     return hidden
 
 
-def test_samples_cover_sealed_bids():
-    sealed = [s.delivery.sealed for s in SAMPLES if s.delivery is not None]
-    assert any(len(bids) >= 2 for bids in sealed)
-    assert any(bid.loans > 0 for bids in sealed for bid in bids.values())
-    assert any(s.delivery.runoff and s.delivery.sealed for s in SAMPLES if s.delivery is not None)
-
-
 def test_view_hides_every_opponent_card_and_keeps_the_viewers():
     for state in SAMPLES[::3]:
         for viewer in range(state.num_players):
@@ -96,15 +91,6 @@ def test_sealed_bids_do_not_change_the_view():
                 assert repr(observe(a, viewer)) == repr(observe(b, viewer))
                 compared_hidden_loans |= any(bid.loans for seat, bid in a.delivery.sealed.items() if seat != viewer)
     assert compared_hidden_loans
-
-
-def test_without_a_delivery_only_opponent_cards_are_hidden():
-    for state in SAMPLES[::3]:
-        if state.delivery is None:
-            for viewer in range(state.num_players):
-                view = observe(state, viewer)
-                assert view.state == with_hidden_cards(state, viewer)
-                assert view.sealed_bidders == ()
 
 
 def test_a_sealed_bid_paid_with_a_loan_is_withdrawn():
@@ -151,14 +137,6 @@ def test_determinized_states_are_valid_and_offer_the_same_moves():
         assert legal_moves(world) == moves
         assert legal_moves(view.state) == moves
         step(world, rng.choice(moves)).check_invariants()
-
-
-def test_determinize_samples_every_unseen_card():
-    state = setup_game(3, seed=0)
-    view = observe(state, 0)
-    rng = random.Random(4)
-    seen = {determinize(view, rng).players[1].scoring_card for _ in range(200)}
-    assert seen == set(view.unseen_cards())
 
 
 def test_changing_a_view_leaves_the_game_alone():

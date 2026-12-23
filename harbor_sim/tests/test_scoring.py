@@ -1,3 +1,5 @@
+"""What the containers on the island are worth, and the final score."""
+
 from collections import Counter
 
 from harbor_sim.engine.scoring import final_scores, island_value, winners
@@ -46,3 +48,12 @@ def test_final_scoring_example_page_19():
         (8, 46, 12, 11), (51, 5, 6, 0), (36, 26, 9, 0)]
     assert [sc.total for sc in scores] == [55, 62, 71]
     assert winners(scores) == [2]
+
+
+def test_a_tie_goes_to_more_containers_in_the_factory_stores_and_then_is_shared():
+    s = game(3)
+    for player, goods in zip(s.players, (1, 2, 2)):
+        player.board.factory_district.lots = {price: Counter() for price in (1, 2, 3, 4)}
+        stock(s, player.board.factory_district.lots[2], B, goods)
+    scores = final_scores(s)
+    assert len({score.total for score in scores}) == 1 and winners(scores) == [1, 2]

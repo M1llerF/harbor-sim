@@ -1,3 +1,5 @@
+"""Deliveries to Container Island: sealed bids, the runoff, the sale and the buy out."""
+
 from collections import Counter
 
 import pytest

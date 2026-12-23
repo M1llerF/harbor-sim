@@ -1,3 +1,5 @@
+"""Small positions and helpers that the tests share."""
+
 from collections import Counter
 
 import pytest

@@ -1,3 +1,5 @@
+"""The actions of a turn, legal and illegal, and how turns and the game end."""
+
 from collections import Counter
 
 import pytest

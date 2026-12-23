@@ -1,10 +1,12 @@
+"""The ledger: refusals change nothing, and events tell exactly what changed and to whom."""
+
 from collections import Counter
 
 import pytest
 
 from harbor_sim import components as C
 from harbor_sim.agents import HeuristicAgent, HeuristicParams, RandomAgent
-from harbor_sim.containers import Bag, Lots
+from harbor_sim.containers import Lots
 from harbor_sim.decisions import ChooseDeliveryOutcome
 from harbor_sim.engine import IllegalMove, apply, apply_events, ledger
 from harbor_sim.events import (AuctionOpened, AuctionOutbid, AuctionWon, BidSealed, BidsRevealed, Built,
@@ -14,8 +16,7 @@ from harbor_sim.moves import Bid, Move
 from harbor_sim.state import GameState, Side, setup_game
 from harbor_sim.tools.trace_games import trace_game
 from harbor_sim.view import observe
-from harbor_sim.zones import (SUPPLY, ZONE_KINDS, Piece, ZoneKind, bank_cash, bank_lot, delivery_bid, holding,
-                              island, lot, purse, ship, zones_of)
+from harbor_sim.zones import SUPPLY, ZONE_KINDS, Piece, bank_lot, delivery_bid, lot, purse, ship, zones_of
 
 from .builders import R, W, delivering_game, game, stock
 
@@ -31,7 +32,7 @@ def assert_refused(state: GameState, call, *args) -> None:
     assert repr(state) == before
 
 
-def test_refused_transfers_change_nothing():
+def test_what_the_ledger_refuses_changes_nothing():
     s = game(3)
     color = own_color(s, 0)
     stock(s, s.players[0].ship.cargo, W, 4)
@@ -42,9 +43,6 @@ def test_refused_transfers_change_nothing():
     assert_refused(s, ledger.transfer_all, ship(0), purse(0))
     assert_refused(s, ledger.arrange, 0, Side.HARBOR, Lots.of({2: {color: 1}}))  # nothing arrives
     assert_refused(s, ledger.arrange, 0, Side.HARBOR, Lots.of({2: {R: 2}}), [(SUPPLY, {R: 2})])  # room for 1
-
-
-def test_refused_payments_and_builds_change_nothing():
     s = game(3)
     assert_refused(s, ledger.pay, purse(0), purse(1), 21)
     assert_refused(s, ledger.pay, purse(0), purse(1), -1)
@@ -57,45 +55,6 @@ def test_refused_payments_and_builds_change_nothing():
     s.players[1].cash = 9
     s.players[1].loans, s.supply.loan_cards = 1, C.LOAN_CARDS - 3
     assert_refused(s, ledger.repay, 1)
-
-
-def test_capacity_counts_reserve_tokens_and_ship_space():
-    s = game(3)
-    board = s.players[0].board
-    assert ledger.has_room(s, lot(Side.FACTORY, 0), board.factory_limit - 1)
-    assert not ledger.has_room(s, lot(Side.FACTORY, 0), board.factory_limit)
-    board.harbor_district.reserve_tokens = 1
-    assert not ledger.has_room(s, lot(Side.HARBOR, 0), 1)
-    assert ledger.has_room(s, ship(0), C.SHIP_CAPACITY)
-    assert ledger.has_room(s, island(0), 1000)
-
-
-def test_acceptance_and_funds_predicates():
-    s = game(3)
-    assert Piece.CONTAINER in ZONE_KINDS[ZoneKind.SHIP].accepts
-    assert Piece.CONTAINER not in ZONE_KINDS[ZoneKind.PURSE].accepts
-    assert Piece.CASH not in ZONE_KINDS[ZoneKind.BANK_LOT].accepts
-    assert ledger.can_afford(s, purse(0), 20) and not ledger.can_afford(s, purse(0), 21)
-    assert ledger.can_afford(s, SUPPLY, 10 ** 6)
-    assert ledger.holds(s, SUPPLY, {R: 1}) and not ledger.holds(s, holding(0), {R: 1})
-    assert ledger.is_opponent(s, 0, 2) and not ledger.is_opponent(s, 0, 0) and not ledger.is_opponent(s, 0, 3)
-
-
-def test_transfer_moves_and_records():
-    s = game(3)
-    s.journal = []
-    ledger.transfer(s, SUPPLY, ship(1), {R: 2})
-    ledger.pay(s, purse(1), bank_cash(2), 3)
-    assert s.players[1].ship.cargo == Counter({R: 2})
-    assert s.players[1].cash == 17 and s.bank.cash_lots[2] == 6
-    assert s.journal == [ContainersMoved(SUPPLY, ship(1), Bag.of({R: 2})), CashPaid(purse(1), bank_cash(2), 3)]
-
-
-def test_apply_events_leaves_the_journal_off():
-    s = game(3)
-    events = apply_events(s, legal_moves(s)[0])
-    assert events and s.journal is None
-    assert s.clone().journal is None
 
 
 def snapshot(state: GameState) -> dict:

@@ -1,3 +1,5 @@
+"""Interest, loans, seizures and the Bank's auctions, with the rulebook's examples."""
+
 from collections import Counter
 
 import pytest
