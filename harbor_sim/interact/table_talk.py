@@ -1,39 +1,42 @@
 """The rivals as characters: what they say at the table.
 
-Everything here is made from public information: the committed moves as every seat sees them, their public
-events, and the open parts of the position. A scoring card never reaches it. Two exceptions, on purpose:
+Almost every line answers something that has just happened, and carries the facts of it: who, what and how much.
+`moments` turns a committed move into such facts, `TableTalk` decides who says something about it and how often,
+and the words are templates in voices/ (see voice_lines.py) that the facts are filled into.
 
-- A character who names a number for a sealed bid ("I'll go $5") sometimes tells the truth. How often depends
-  on the character (`honest`); otherwise it is a bluff, picked from the range they like to name (`bluff`)
-  without looking at the bid. Once the bids are open, the table compares.
-- "I suspect your best colour is red" is what the speaker really suspects: the house bot's own belief about
-  the cards (its `suspicion`), or for the simpler bots a guess from the bids everyone has seen. It can be wrong.
+Everything here is public: the committed moves as every seat sees them, their public events, and the open parts
+of the position. A scoring card never reaches it. Two exceptions, on purpose:
 
-The bots don't listen: only a human can learn from the talk.
+- A character who names a number for a sealed bid ("I bid $5") sometimes tells the truth. How often depends on
+  the character (`honest`). Otherwise it is a bluff, picked from the range they like to name (`bluff`) without
+  looking at the bid. Once the bids are open, the table compares.
+- "Red must be your best color" is what the speaker really suspects: the house bot's own belief about the cards
+  (its `suspicion`), or for the simpler bots a guess from the bids everyone has seen. It can be wrong.
 
-The words are in voices/ (see voice_lines.py). `moments` decides what is worth a remark, `TableTalk` who says
-what and how often."""
+The bots don't listen: only a human can learn from the talk."""
 
 from __future__ import annotations
 
 import random
+from collections import Counter
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import Callable, Iterable, Optional, Sequence
+from typing import Callable, Iterable, Mapping, Optional, Sequence
 
-from ..components import Color, PlayerColor
+from ..components import COLORS, LOAN_AMOUNT, Color, PlayerColor
 from ..events import AuctionOutbid, AuctionWon, BidsRevealed, LoanChanged
 from ..moves import (AcceptBid, Bid, BuildFactory, BuildWarehouse, BuyOut, CashBid, EndTurn, FactoryPurchase, HarborPurchase,
                      Move, RaiseBankBid, Sail, StartBankAuction)
-from ..state import GameState, Location, total
+from ..state import GameState, Location, LotKind, total
 from . import voice_lines
 
 GAP = 5             # moves a character stays quiet after speaking, unless the moment is big
+REPEAT = 9          # moves before anybody makes the same kind of remark again, unless the moment is big
 RICH, POOR = 8, 3   # a delivery's top bid that delights or insults the seller
 QUIET = 4           # moves without a word before somebody makes conversation
-SMALL_TALK = 0.3    # chance of it, at each turn that ends after such a silence
-NEIGHBOURLY = 0.5   # the same when two of them lie at the same dock
-SURE = 0.5          # how sure a character must be of a colour to say so
+NEIGHBORLY = 0.15   # chance of it, at each turn that ends after such a silence with two of them at the same dock
+SURE = 0.5          # how sure a character must be of a color to say so
+SUSPICIOUS = 0.35   # chance to say so when its owner has just got crates of that color
 CALLED = 0.5        # chance that somebody calls out a bluff once the bids are shown
 
 
@@ -46,7 +49,6 @@ class Persona:
     names_bid: float                  # chance to name a number when bidding
     honest: float                     # chance that the number is the real bid
     bluff: tuple[int, int]            # otherwise: from ... to dollars per container on offer
-    called: str = ""                  # what the others call them, if not by name
 
     @property
     def lines(self) -> dict[str, tuple[str, ...]]:
@@ -62,7 +64,7 @@ PERSONAS: dict[PlayerColor, Persona] = {
     PlayerColor.ORANGE: Persona("rosa", "Rosa", "Big talker. Names big numbers all the time, and rarely means them.",
                                 0.6, 0.6, 0.15, (3, 6)),
     PlayerColor.PURPLE: Persona("duchess", "The Duchess", "Polite and proud. Seldom names a price, but usually keeps her word.",
-                                0.45, 0.25, 0.7, (1, 4), called="Duchess"),
+                                0.45, 0.25, 0.7, (1, 4)),
     PlayerColor.TEAL: Persona("finn", "Old Finn", "Says little. When he names a number it is often low, to lull you.",
                               0.3, 0.2, 0.4, (0, 2)),
     PlayerColor.PINK: Persona("pip", "Pip", "New and excitable. Blurts out the truth more often than not.",
@@ -76,9 +78,14 @@ BIG = {"bid_won", "sold_rich", "sold_poor", "bank_won", "hello", "bluffed", "hon
 
 @dataclass(frozen=True)
 class Moment:
+    """Something worth a remark: `seat` may say a line of `kind`, with `facts` for its placeholders. A fact is a
+    seat (under a name in SEATS), a sum of dollars, or words."""
     seat: int
     kind: str
     facts: dict = field(default_factory=dict)
+
+
+SEATS = {"other", "company"}
 
 
 @dataclass(frozen=True)
@@ -87,7 +94,39 @@ class Speech:
     name: str
     text: str
     kind: str
-    beat: int = 0                     # its place in an exchange: 0 opens, 1 answers, 2 closes
+    beat: int = 0                     # its place in an exchange: 0 opens, 1 answers
+
+
+def crates(counts: Mapping[Color, int]) -> str:
+    """Containers in words: "1 red crate", "1 red and 2 blue crates", "5 mixed crates"."""
+    colors, number = [color for color in COLORS if counts.get(color)], sum(counts.values())
+    if not number:
+        return "no crates"
+    what = " and ".join(f"{counts[color]} {color.value}" for color in colors) if len(colors) < 3 else f"{number} mixed"
+    last = number if len(colors) > 2 else counts[colors[-1]]
+    return f"{what} crate{'s' if last > 1 else ''}"
+
+
+def _lot(state: GameState, kind: LotKind, lot: int) -> str:
+    """What a lot at the Bank holds."""
+    return crates(state.bank.container_lots[lot]) if kind is LotKind.CONTAINER else f"${state.bank.cash_lots[lot]} in cash"
+
+
+def _bank_bid(kind: LotKind, size: int) -> str:
+    """A bid at the Bank: dollars for containers, containers for cash."""
+    return f"${size}" if kind is LotKind.CONTAINER else f"{size} crate{'s' if size > 1 else ''}"
+
+
+def purchase(before: GameState, actor: int, move: Move) -> Optional[tuple[int, Counter, int]]:
+    """(seller, containers, price) if the move buys from another player."""
+    match move:
+        case FactoryPurchase(seller=seller, bought=bought):
+            return seller, bought.counter(), bought.cost()
+        case Sail(owner=seller, anchor=HarborPurchase(bought=bought)):
+            return seller, bought.counter(), bought.cost()
+        case HarborPurchase(bought=bought):
+            return before.players[actor].ship.harbor_owner, bought.counter(), bought.cost()
+    return None
 
 
 def moments(before: GameState, actor: int, move: Move, events: Iterable) -> list[Moment]:
@@ -99,37 +138,52 @@ def moments(before: GameState, actor: int, move: Move, events: Iterable) -> list
         if event.visible_to is not None:
             continue
         if isinstance(event, AuctionOutbid) and event.previous != event.bidder:
-            found.append(Moment(event.previous, "outbid"))
+            found.append(Moment(event.previous, "outbid", {
+                "other": event.bidder, "thing": _lot(before, event.kind, event.lot),
+                "offer": _bank_bid(event.kind, move.bid.size),
+                "mine": _bank_bid(event.kind, before.bank.auction_on(event.kind).bid_size)}))
         elif isinstance(event, AuctionWon):
-            found.append(Moment(event.winner, "bank_won"))
+            found.append(Moment(event.winner, "bank_won", {
+                "thing": _lot(before, event.kind, event.lot),
+                "price": _bank_bid(event.kind, before.bank.auction_on(event.kind).bid_size)}))
         elif isinstance(event, LoanChanged) and event.change > 0:
-            found.append(Moment(event.player, "loan"))
+            found.append(Moment(event.player, "loan", {"amount": LOAN_AMOUNT * event.change}))
+    sale = purchase(before, actor, move)
+    if sale is not None:
+        seller, bought, price = sale
+        found.append(Moment(seller, "customer", {"other": actor, "goods": crates(bought), "amount": price}))
+    board = before.players[actor].board
     match move:
         case Bid() if not before.delivery.runoff and not opened:
-            found.append(Moment(actor, "claim", {"bid": move.amount}))
+            seller = before.delivery.deliverer
+            found.append(Moment(actor, "claim", {"bid": move.amount, "other": seller,
+                                                 "goods": crates(before.players[seller].ship.cargo)}))
         case AcceptBid(winner=winner):
-            amount = before.delivery.bids[winner]
+            amount, goods = before.delivery.bids[winner], crates(before.players[actor].ship.cargo)
             if amount:                           # nobody boasts of a cargo that nobody wanted
-                found.append(Moment(winner, "bid_won", {"amount": amount}))
+                found.append(Moment(winner, "bid_won", {"other": actor, "goods": goods, "amount": amount}))
             if amount >= RICH or amount <= POOR:
-                found.append(Moment(actor, "sold_rich" if amount >= RICH else "sold_poor", {"amount": amount}))
-            losers = [(bid, seat) for seat, bid in before.delivery.bids.items() if seat != winner and bid > 0]
+                found.append(Moment(actor, "sold_rich" if amount >= RICH else "sold_poor",
+                                    {"other": winner, "goods": goods, "amount": amount, "total": 2 * amount}))
+            losers = [(bid, seat) for seat, bid in before.delivery.bids.items() if seat != winner and 0 < bid < amount]
             if losers:
-                found.append(Moment(max(losers)[1], "bid_lost", {"amount": amount}))
+                mine, loser = max(losers)
+                found.append(Moment(loser, "bid_lost", {"other": winner, "goods": goods, "amount": amount, "mine": mine}))
         case BuyOut():
-            found.append(Moment(actor, "kept"))
-        case BuildFactory() | BuildWarehouse():
-            found.append(Moment(actor, "built"))
-        case FactoryPurchase(seller=seller) | Sail(owner=seller, anchor=HarborPurchase()):
-            found.append(Moment(seller, "customer", {"other": actor}))
-        case HarborPurchase():
-            found.append(Moment(before.players[actor].ship.harbor_owner, "customer", {"other": actor}))
+            found.append(Moment(actor, "kept", {"goods": crates(before.players[actor].ship.cargo),
+                                                "amount": max(before.delivery.bids.values())}))
+        case BuildFactory(color=color):
+            found.append(Moment(actor, "built", {"thing": f"a {color.value} factory", "amount": board.next_factory_cost}))
+        case BuildWarehouse():
+            found.append(Moment(actor, "built", {"thing": "a new warehouse", "amount": board.next_warehouse_cost}))
         case Sail(to=Location.CONTAINER_ISLAND):
-            found.append(Moment(actor, "pitch", {"cargo": total(before.players[actor].ship.cargo)}))
+            cargo = before.players[actor].ship.cargo
+            found.append(Moment(actor, "pitch", {"cargo": total(cargo), "goods": crates(cargo)}))
         case StartBankAuction() | RaiseBankBid() if isinstance(move.bid, CashBid):
-            found.append(Moment(actor, "threat", {"offer": move.bid.amount}))
+            lot = move.lot if isinstance(move, StartBankAuction) else before.bank.auction_on(LotKind.CONTAINER).lot
+            found.append(Moment(actor, "threat", {"offer": move.bid.amount, "thing": _lot(before, LotKind.CONTAINER, lot)}))
         case EndTurn() if before.turn_state.actions_used == 0:
-            found.append(Moment(actor, "waiting"))
+            found.append(Moment(actor, "waiting", {"cash": before.players[actor].cash}))
     return found
 
 
@@ -140,6 +194,7 @@ class TableTalk:
     def __init__(self, colors: Sequence[PlayerColor], speakers: Iterable[int], seed: int,
                  suspicion: Callable[[int, int], Optional[tuple[Color, float]]] = lambda seat, about: None):
         self.personas = [PERSONAS[color] for color in colors]
+        self.companies = [color.value.title() for color in colors]
         self.names = [f"{p.name} ({c.value.title()})" for p, c in zip(self.personas, colors)]
         self.speakers = frozenset(speakers)
         self.rng = random.Random(f"table talk {seed}")
@@ -149,11 +204,12 @@ class TableTalk:
         self.accused: set[tuple] = set()
         self.moves = self.last_word = 0
         self.spoke = {seat: -GAP for seat in self.speakers}
+        self.said: dict[str, int] = {}       # when each kind of remark was last made
         self.used: dict[tuple[int, str], list[str]] = {}
         self.claims: dict[int, int] = {}     # the bids named out loud and not yet revealed
         self.kept_word = {seat: [0, 0] for seat in self.speakers}   # bluffs and true words so far, once revealed
         for beat, seat in enumerate(sorted(self.speakers)):
-            self._say(Moment(seat, "hello"), 1, beat)     # one after another, under the log's "Game start" line
+            self._say(Moment(seat, "hello", {"company": seat}), 1, beat)     # one after another, under the log's "Game start" line
 
     def hear(self, before: GameState, actor: int, move: Move, events: Iterable, log_lines: int) -> None:
         """At most one character answers a move, so talk never piles up."""
@@ -163,63 +219,59 @@ class TableTalk:
                 self._note_offers(before, event)
             if isinstance(event, BidsRevealed) and self._compare({who: bid for who, bid, _ in event.bids}, log_lines):
                 return
+        if self._suspect(before, actor, move, log_lines):
+            return
         for moment in moments(before, actor, move, events):
             if moment.seat not in self.speakers:
                 continue
             persona, big = self.personas[moment.seat], moment.kind in BIG
             chance = 1.0 if big else persona.names_bid if moment.kind == "claim" else persona.chatty
-            if not big and moment.kind != "claim" and self.moves - self.spoke[moment.seat] < GAP:
+            if not big and moment.kind != "claim" and (self.moves - self.spoke[moment.seat] < GAP
+                                                       or self.moves - self.said.get(moment.kind, -REPEAT) < REPEAT):
                 continue
             if self.rng.random() < chance:
                 self._say(self._with_number(moment, before), log_lines)
                 return
         if isinstance(move, EndTurn) and self.moves - self.last_word >= QUIET:
-            together = self._neighbours(before)
-            if together and self.rng.random() < NEIGHBOURLY:
-                self._small_talk(*self.rng.choice(together), voice_lines.NEIGHBOURS, log_lines)
-            elif self.rng.random() < SMALL_TALK:
-                self._converse(log_lines)
+            together = self._neighbors(before)
+            if together and self.rng.random() < NEIGHBORLY:
+                speaker, other, place = self.rng.choice(together)
+                self._exchange(speaker, other, ("dock_open", "dock_reply"), log_lines, {"place": place})
 
     # --- conversation ----------------------------------------------------------------------------
-    def _converse(self, log_lines: int) -> None:
-        """Somebody breaks the silence: a suspicion, a tease or small talk, and whoever it was meant for answers."""
-        seats = range(len(self.personas))
-        speaker = self.rng.choice([s for s in sorted(self.speakers) for _ in range(1 + round(4 * self.personas[s].chatty))])
-        hunches = [(sure, about, color) for about in seats if about != speaker
-                   for color, sure in [self._hunch(speaker, about) or (None, 0)]
-                   if sure >= SURE and (speaker, about, color) not in self.accused]
-        if hunches and self.rng.random() < 0.5:
-            _, about, color = max(hunches, key=lambda h: h[0])
-            self.accused.add((speaker, about, color))
-            self._exchange(speaker, about, ("suspect", "suspected"), log_lines, {"color": color.value})
-            return
-        rivals = sorted(self.speakers - {speaker})
-        if not rivals:
-            return
-        about = self.rng.choice(rivals)
-        if self.rng.random() < 0.4:
-            self._exchange(speaker, about, (f"to_{self.personas[about].key}", "teased"), log_lines)
-            return
-        self._small_talk(speaker, about, self.rng.choice(sorted(set(voice_lines.TOPICS) - {voice_lines.NEIGHBOURS})), log_lines)
+    def _suspect(self, before: GameState, actor: int, move: Move, log_lines: int) -> bool:
+        """Whoever has just got crates of the color that somebody thinks they need most may hear about it."""
+        sale = purchase(before, actor, move)
+        if sale is not None:
+            about, goods = actor, sale[1]
+        elif isinstance(move, AcceptBid):
+            about, goods = move.winner, before.players[actor].ship.cargo
+        else:
+            return False
+        hunches = [(sure, seat, color) for seat in sorted(self.speakers - {about})
+                   for color, sure in [self._hunch(seat, about) or (None, 0)]
+                   if sure >= SURE and goods.get(color) and (seat, about, color) not in self.accused]
+        if not hunches or self.rng.random() >= SUSPICIOUS:
+            return False
+        _, speaker, color = max(hunches, key=lambda hunch: hunch[0])
+        self.accused.add((speaker, about, color))
+        self._exchange(speaker, about, ("suspect", "suspected"), log_lines, {"color": color.value, "goods": crates(goods)})
+        return True
 
-    def _neighbours(self, state: GameState) -> list[tuple[int, int]]:
-        """Characters whose ships lie at the same dock, both ways round."""
+    def _neighbors(self, state: GameState) -> list[tuple[int, int, str]]:
+        """Characters whose ships lie at the same dock, both ways round, and where that is."""
         ships = {seat: state.players[seat].ship for seat in sorted(self.speakers)}
-        return [(a, b) for a in ships for b in ships if a != b and ships[a].location is not Location.OCEAN
+        places = {Location.BANK: "the Bank", Location.CONTAINER_ISLAND: "Container Island"}
+        return [(a, b, places.get(ships[a].location) or f"{self.companies[ships[a].harbor_owner]}'s harbor")
+                for a in ships for b in ships if a != b and ships[a].location is not Location.OCEAN
                 and (ships[a].location, ships[a].harbor_owner) == (ships[b].location, ships[b].harbor_owner)]
 
-    def _small_talk(self, speaker: int, about: int, topic: str, log_lines: int) -> None:
-        seats = range(len(self.personas))
-        parts = ("open", "reply", "close")[:3 if self.rng.random() < 0.4 else 2]
-        third = self.rng.choice([s for s in seats if s not in (speaker, about)])
-        self._exchange(speaker, about, [f"{topic}_{part}" for part in parts], log_lines, {"third": third})
-
-    def _exchange(self, speaker: int, about: int, kinds: Sequence[str], log_lines: int, facts: dict = {}) -> None:
+    def _exchange(self, speaker: int, about: int, kinds: Sequence[str], log_lines: int, facts: Mapping) -> None:
+        """One says something to another, who answers unless it is the human."""
         for beat, kind in enumerate(kinds):
             seat, other = (about, speaker) if beat % 2 else (speaker, about)
-            if seat not in self.speakers:        # the human answers for themselves
-                return
-            self._say(Moment(seat, kind, {**facts, "other": other}), log_lines, beat)
+            if seat in self.speakers:
+                self._say(Moment(seat, kind, {**facts, "other": other}), log_lines, beat)
 
     def _note_offers(self, before: GameState, event: BidsRevealed) -> None:
         cargo = before.players[before.delivery.deliverer].ship.cargo
@@ -248,11 +300,12 @@ class TableTalk:
             low, high = (cargo * dollars for dollars in persona.bluff)
             bluff = min(max(1, purse), self.rng.randint(low, high))
             amount = facts["bid"] if self.rng.random() < persona.honest else bluff
-            return Moment(moment.seat, "claim" if amount else "out", {"amount": amount})
+            return Moment(moment.seat, "claim" if amount else "out", {**facts, "amount": amount})
         if moment.kind == "pitch":
-            return Moment(moment.seat, "pitch", {"amount": facts["cargo"] * self.rng.randint(3, 6)})
+            return Moment(moment.seat, "pitch", {**facts, "amount": facts["cargo"] * self.rng.randint(3, 6)})
         if moment.kind == "threat":
-            return Moment(moment.seat, "threat", {"amount": min(max(facts["offer"], purse), facts["offer"] + self.rng.randint(1, 6))})
+            limit = min(max(facts["offer"], purse), facts["offer"] + self.rng.randint(1, 6))
+            return Moment(moment.seat, "threat", {**facts, "amount": limit})
         return moment
 
     def _compare(self, bids: dict[int, int], log_lines: int) -> bool:
@@ -266,15 +319,16 @@ class TableTalk:
         gap, seat, said = max(told)
         if gap == 1:                             # near enough that nobody makes a fuss
             return False
+        facts = {"amount": said, "bid": bids[seat]}
         others = sorted(self.speakers - {seat})
         if gap == 0:
             if said == 0 or self.rng.random() < 0.5:   # keeping one's word needs no speech every time
                 return False
-            self._say(Moment(seat, "honest", {"amount": said}), log_lines)
+            self._say(Moment(seat, "honest", facts), log_lines)
         elif others and self.rng.random() < CALLED:
-            self._say(Moment(self.rng.choice(others), "called", {"amount": said, "other": seat}), log_lines)
+            self._exchange(self.rng.choice(others), seat, ("called", "bluffed"), log_lines, facts)
         else:
-            self._say(Moment(seat, "bluffed", {"amount": said}), log_lines)
+            self._say(Moment(seat, "bluffed", facts), log_lines)
         return True
 
     def _say(self, moment: Moment, log_lines: int, beat: int = 0) -> None:
@@ -284,14 +338,11 @@ class TableTalk:
             del spent[:-1]
         line = self.rng.choice([line for line in lines if line not in spent])
         spent.append(line)
-        self.spoke[moment.seat] = self.last_word = self.moves
-        if moment.kind == "out" or moment.kind == "claim" and "{amount}" in line:
+        self.spoke[moment.seat] = self.said[moment.kind] = self.last_word = self.moves
+        if moment.kind in ("claim", "out"):
             self.claims[moment.seat] = moment.facts["amount"]
-        facts = {key: self._called(value) if key in ("other", "third") else value for key, value in moment.facts.items()}
-        text = line.format_map(facts)
-        text = text[0].upper() + text[1:]
+        text = voice_lines.fill(line, {key: self._words(key, value) for key, value in moment.facts.items()})
         self.speeches.append((log_lines, Speech(moment.seat, self.names[moment.seat], text, moment.kind, beat)))
 
-    def _called(self, seat: int) -> str:
-        persona = self.personas[seat]
-        return (persona.called or persona.name) if seat in self.speakers else "captain"
+    def _words(self, key: str, value) -> str:
+        return self.companies[value] if key in SEATS else f"${value}" if isinstance(value, int) else value

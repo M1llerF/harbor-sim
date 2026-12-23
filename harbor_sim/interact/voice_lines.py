@@ -1,21 +1,21 @@
 """The characters' lines: one JSON file per character in voices/, {kind: [lines]}, and what each kind needs.
 
 `python -m harbor_sim.interact.voice_lines [character ...]` checks the files. Adding a line is adding it to
-the JSON; adding a kind is adding it to KINDS (and to every character's file).
+the JSON. Adding a kind is adding it to KINDS, to every character's file and to what `moments` in
+table_talk.py finds.
 
-Placeholders: {amount} dollars without the sign (write "${amount}"), {other} the character spoken to,
-{third} somebody else at the table, {color} a cargo colour (white, green, red, blue or yellow). A human
-player is called "captain", so {other} and {third} must also read well as "captain".
-
-THE STYLE: a 1990s video game, written at 2 a.m. by developers having the time of their lives. Corny, cringe,
-and completely sincere: nobody at this table knows they are being funny.
-- Shipping puns that should be illegal. Commit to them ("You just got CONTAINED!", "Ship happens.").
-- One-liners fit for a bad action hero, villain speeches about small amounts of money, heroic vows over a box.
-- SUDDEN emphasis on one word. Now and then an exclamation too many. Dramatic pauses... like this.
-- Boasts, catchphrases, nicknames, laughs written out ("Mwa ha ha!"), narrating yourself, wild overreaction.
-- A wink at being in a game now and then ("Press any key to weep."), never at real games, films or brands.
-- Original lines only: no quotes from anything that exists. Never mean, never dated slang as the only joke.
-Each character does this in their own way; you must still know who is talking with the name covered."""
+THE STYLE: a player who reads a line must know at once what just happened and how much was involved.
+- Say what happened first, in short plain words, with the facts of its placeholders. Then add a few words of
+  character: a boast, a complaint, a joke. The joke never replaces the facts.
+- Nothing that needs a story, a person or a thing the player cannot see on the table.
+- Whatever is about the Bank says so.
+- Say what a number is: "I bid $5", "I'll go up to $5", "$5 for 2 red crates".
+- Companies go by their color, as everywhere in the window. The human is one of them.
+- Any company, amount or cargo must fit: {goods} may be one crate, so no "are", "they" or "them" that depends on it.
+- Original lines only, and never mean. Letters, digits and . , ! ? ' : $ only, and a hyphen inside a word.
+Each character does this in their own way, and you still know who is talking with the name covered: Rosa is
+loud and boasts, the Duchess is polite and proud, Finn wastes no words, Pip is new and excited, and Mr. Crane
+talks like a ledger."""
 
 from __future__ import annotations
 
@@ -23,77 +23,70 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import NamedTuple
+from typing import Mapping, NamedTuple
 
 FOLDER = Path(__file__).resolve().parent / "voices"
 CHARACTERS = ("rosa", "duchess", "finn", "pip", "crane")
-TOPICS = {
-    "sea": "the weather, the tide, the harbor, gulls",
-    "money": "being rich, being broke, prices these days",
-    "bank": "the Offshore Bank and its auctions",
-    "food": "lunch, coffee, what is cooking in the galley",
-    "island": "their own islands and what they pile up there",
-    "past": "old times, old voyages, old grudges",
-    "dock": "lying moored side by side at the same dock right now",
+MAX_LENGTH = 100                # with every placeholder at its longest
+LONGEST = {                     # the placeholders and the longest words each may stand for
+    "company": "Orange",        # the speaker's own company
+    "other": "Orange",          # the company spoken to or about
+    "goods": "2 yellow and 3 white crates",
+    "thing": "2 yellow and 3 white crates",      # a lot at the Bank, or a building
+    "amount": "$10", "bid": "$10", "total": "$20", "cash": "$10",
+    "mine": "3 crates", "offer": "4 crates", "price": "3 crates",       # at the Bank: dollars, or crates for cash
+    "color": "yellow",
+    "place": "Container Island",
 }
-NEIGHBOURS = "dock"             # the topic kept for ships at the same dock
-MAX_LENGTH = 72
 
 
 class Kind(NamedTuple):
     count: int                  # at least this many lines
-    may_use: frozenset          # placeholders its lines may contain
     needs: frozenset            # placeholders every line must contain
+    may_use: frozenset          # placeholders its lines may contain
     when: str
 
 
-def _kind(count: int, when: str, may: str = "", needs: str = "") -> Kind:
-    return Kind(count, frozenset(may.split()) | frozenset(needs.split()), frozenset(needs.split()), when)
+def _kind(count: int, needs: str, when: str, may: str = "") -> Kind:
+    return Kind(count, frozenset(needs.split()), frozenset((needs + " " + may).split()), when)
 
 
 KINDS: dict[str, Kind] = {
-    "hello": _kind(3, "The game begins."),
-    "claim": _kind(8, "You just placed a sealed bid and say out loud what it is (maybe a lie). Most lines name ${amount}, "
-                      "one or two are vague instead.", "amount"),
-    "out": _kind(4, "You just placed a sealed bid and say that you bid nothing (maybe a lie)."),
-    "bluffed": _kind(5, "The bids are open and yours is not the ${amount} you had named.", "amount"),
-    "honest": _kind(4, "The bids are open and yours is exactly the ${amount} you had named.", "amount"),
-    "called": _kind(5, "The bids are open: {other} had named ${amount}, and it was a lie. You point it out.", "amount", "other"),
-    "pitch": _kind(5, "Your ship reaches the island and you invite bids for your cargo; ${amount} is what you hope for.", "amount"),
-    "threat": _kind(5, "You just bid in a Bank auction and say how high you would go: ${amount}.", "amount"),
-    "bid_won": _kind(6, "Your sealed bid of ${amount} won the cargo.", "amount"),
-    "bid_lost": _kind(6, "Somebody else won the cargo, for ${amount}.", "amount"),
-    "sold_rich": _kind(5, "You sold your cargo for a very good ${amount}.", "amount"),
-    "sold_poor": _kind(5, "You sold your cargo for a miserable ${amount} (0 to 3 dollars).", "amount"),
-    "kept": _kind(4, "The bids for your cargo were too low, so you keep it on your own island."),
-    "outbid": _kind(8, "Somebody outbid you at the Bank."),
-    "bank_won": _kind(6, "You won an auction at the Bank."),
-    "customer": _kind(6, "{other} just bought containers from you.", "other"),
-    "built": _kind(4, "You built a factory or a warehouse."),
-    "loan": _kind(4, "You had to take out a loan."),
-    "waiting": _kind(6, "You ended your turn without doing anything."),
-    "suspect": _kind(6, "You tell {other} which cargo colour you suspect is worth the most to them: {color}.", "", "other color"),
-    "suspected": _kind(6, "{other} just said they suspect {color} is worth the most to you. You dodge, joke, deny or play "
-                          "along. Never settle it.", "other color"),
-    "teased": _kind(5, "{other} just teased you by name and you answer. You do not know what was said.", "other"),
-    **{f"to_{who}": _kind(3, f"You tease or needle {who} (any time, nothing special has happened). Use the name.")
-       for who in CHARACTERS},
-    **{f"{topic}_{part}": _kind(count, f"Small talk about {about}: {what}", "other third")
-       for topic, about in TOPICS.items()
-       for part, count, what in (("open", 2, "you start it, speaking to {other}."),
-                                 ("reply", 3, "{other} just brought it up and you answer. You do not know the exact words, "
-                                              "so it must fit any opening on this topic."),
-                                 ("close", 2, "you started it, {other} answered, and you have the last word. It must fit "
-                                              "any answer."))},
+    "hello": _kind(3, "company", "The game begins. You say who you are and which company is yours."),
+    "claim": _kind(4, "amount other goods", "You just placed a sealed bid on {other}'s cargo and say what it is (maybe a lie)."),
+    "out": _kind(3, "other goods", "You just placed a sealed bid on {other}'s cargo and say it is nothing (maybe a lie).", "amount"),
+    "bluffed": _kind(4, "amount bid", "The bids are open: you had named {amount} but bid {bid}, which may be more or less.", "other"),
+    "honest": _kind(3, "amount", "The bids are open: you bid exactly the {amount} you had named.", "bid"),
+    "called": _kind(4, "other amount bid", "The bids are open: {other} had named {amount} but bid {bid}. You point it out."),
+    "pitch": _kind(4, "goods amount", "Your ship reaches the island with {goods}. You ask for bids and hope for {amount}."),
+    "threat": _kind(4, "thing amount", "You just bid for {thing} at the Bank and say you would go up to {amount}."),
+    "bid_won": _kind(5, "other goods amount", "Your sealed bid of {amount} won {other}'s cargo."),
+    "bid_lost": _kind(4, "other goods amount mine", "{other} won {goods} with {amount}. You had bid {mine}."),
+    "sold_rich": _kind(4, "other amount total", "{other} bought your cargo for a good {amount}. The Bank pays you as "
+                                                "much again, {total} in all.", "goods"),
+    "sold_poor": _kind(4, "other amount goods", "{other} bought your cargo for a miserable {amount} (0 to 3 dollars).", "total"),
+    "kept": _kind(4, "goods amount", "The best bid for your cargo was {amount}. You pay that to the Bank and keep the cargo."),
+    "outbid": _kind(5, "other offer mine", "{other} bid {offer} at the Bank for {thing}, over your {mine}.", "thing"),
+    "bank_won": _kind(5, "thing price", "You won {thing} at the Bank with a bid of {price}."),
+    "customer": _kind(6, "other goods amount", "{other} just bought {goods} from you for {amount}."),
+    "built": _kind(4, "thing amount", "You built {thing} for {amount}."),
+    "loan": _kind(3, "amount", "You took a loan of {amount}."),
+    "waiting": _kind(4, "", "You ended your turn without doing anything.", "cash"),
+    "suspect": _kind(4, "other color goods", "{other} just got {goods}. You say that {color} must be worth the most to them."),
+    "suspected": _kind(4, "other color", "{other} just said that {color} is worth the most to you. You dodge, joke or "
+                                         "deny. Never settle it.", "goods"),
+    "dock_open": _kind(2, "other place", "Your ship lies beside {other}'s at {place}, and nothing else is going on."),
+    "dock_reply": _kind(2, "other", "{other} just spoke to you about lying side by side.", "place"),
 }
-
-
-def kinds_for(character: str) -> dict[str, Kind]:
-    return {name: kind for name, kind in KINDS.items() if name != f"to_{character}"}
 
 
 def load(character: str) -> dict[str, tuple[str, ...]]:
     return {kind: tuple(lines) for kind, lines in json.loads((FOLDER / f"{character}.json").read_text("utf-8")).items()}
+
+
+def fill(line: str, facts: Mapping[str, str]) -> str:
+    """The line with its facts, each sentence starting with a capital."""
+    return re.sub(r"(^|[.!?] )([a-z])", lambda found: found[1] + found[2].upper(), line.format_map(facts))
 
 
 def problems(character: str) -> list[str]:
@@ -101,26 +94,23 @@ def problems(character: str) -> list[str]:
         lines = load(character)
     except (OSError, ValueError) as error:
         return [f"{character}: {error}"]
-    found, wanted = [], kinds_for(character)
-    found += [f"{character}: unknown kind {kind!r}" for kind in lines if kind not in wanted]
+    found = [f"{character}: unknown kind {kind!r}" for kind in lines if kind not in KINDS]
     seen: dict[str, str] = {}
-    for name, kind in wanted.items():
+    for name, kind in KINDS.items():
         given = lines.get(name, ())
         if len(given) < kind.count:
             found.append(f"{character}.{name}: {len(given)} lines, needs {kind.count}")
         for line in given:
             used = set(re.findall(r"\{(\w*)\}", line))
             where = f"{character}.{name}: {line!r}"
-            if len(line) > MAX_LENGTH:
-                found.append(f"{where} has {len(line)} characters, at most {MAX_LENGTH}")
-            if not line.isascii() or line != line.strip() or not line:
-                found.append(f"{where} must be plain ASCII without spaces around it")
             if used - kind.may_use:
                 found.append(f"{where} may not use {sorted(used - kind.may_use)}")
+            elif len(fill(line, LONGEST)) > MAX_LENGTH:
+                found.append(f"{where} may grow to {len(fill(line, LONGEST))} characters, at most {MAX_LENGTH}")
             if kind.needs - used:
                 found.append(f"{where} must use {sorted(kind.needs - used)}")
-            if "amount" in used and "${amount}" not in line:
-                found.append(f"{where}: write ${{amount}}")
+            if not re.fullmatch(r"([A-Za-z0-9 .,!?':$]|\b-\b)+", re.sub(r"\{\w*\}", "x", line)) or line != line.strip():
+                found.append(f"{where} may hold only letters, digits, . , ! ? ' : $ and hyphens inside words")
             if line in seen:
                 found.append(f"{where} is also in {seen[line]}")
             seen[line] = name

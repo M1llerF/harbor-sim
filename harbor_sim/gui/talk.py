@@ -1,13 +1,15 @@
 """The rivals' speech bubbles, from their ships.
 
 `TalkBubbles` shows what `session.talk` has said since it last looked, in pixel lettering on the table's own
-640 x 360 grid. One conversation at a time: its lines follow one another, each stays only as long as it takes
+640 x 360 grid. A bubble wears its company's color and emblem, points at its ship, and names the other companies
+in their colors. One conversation at a time: its lines follow one another, each stays only as long as it takes
 to read, and all of it goes when the turn (or the delivery) it was about is over. A remark made meanwhile is
 left to the log unless it is big news. It only draws: who speaks, and when, is decided in
 interact/table_talk.py."""
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 import numpy as np
@@ -15,15 +17,18 @@ import numpy as np
 from ..interact.table_talk import BIG
 from . import lettering
 from .pixels import photo
+from .tools.pixel.art.emblems import COLOURS, EMBLEMS, emblem_map
 from .tools.pixel.art.master import MASTER
 
 SHOW_MS, SHOW_LETTER_MS = 1300, 42      # how long a line stays: a moment, and more for each letter
 BEAT_SHARE = 0.6                        # the answer comes after this share of the line before it
 ABOUT_BIDS = {"claim", "out", "pitch"}  # said about a delivery's bids: stale once they are open
-WIDTH = 170                             # logical pixels a line of words may take
+WIDTH = 190                             # logical pixels a line of words may take
+CREST = 12                              # the width of the emblem's field at the left of a bubble
 TAIL = 4                                # the least water between a ship and its bubble
 PLATE = {"orange": "orange", "purple": "purple", "teal": "teal", "pink": "pink", "black": "asphalt"}
 NAME = {**{colour: f"{colour}_dk" for colour in PLATE}, "black": "red_dk"}
+COMPANY = re.compile("|".join(colour.title() for colour in PLATE))
 
 
 def reading_ms(text: str) -> int:
@@ -31,16 +36,27 @@ def reading_ms(text: str) -> int:
 
 
 def bubble(name: str, text: str, colour: str) -> np.ndarray:
-    """A bubble's plate with its words, at 1x: "Name: text", the name in the company's colour."""
+    """A bubble's plate at 1x: the company's emblem, then "Name: text" with every company in its colour."""
     lines = lettering.wrap(f"{name}: {text}", WIDTH)
-    w = max(map(lettering.width, lines)) + 10
+    room = max(map(lettering.width, lines)) + 10
+    w = CREST + room
     h = lettering.LINE * len(lines) + 6
     a = np.zeros((h, w, 4), np.uint8)
     a[1:-1, :] = a[:, 1:-1] = (*MASTER[PLATE[colour]], 255)
-    a[2:-2, 1:-1] = a[1:-1, 2:-2] = (*MASTER["white"], 255)
+    a[1:-1, 1:CREST] = (*MASTER[COLOURS[colour][0]], 255)
+    a[2:-2, CREST:-1] = a[1:-1, CREST:-2] = (*MASTER["white"], 255)
+    keys = emblem_map(colour)
+    for y, row in enumerate(EMBLEMS[colour], start=(h - 7) // 2):
+        for x, key in enumerate(row, start=2):
+            if key != ".":
+                a[y, x] = (*MASTER[keys[key]], 255)
     for k, words in enumerate(lines):
-        x, y = (w - lettering.width(words)) // 2, 4 + k * lettering.LINE
+        x, y = CREST + (room - lettering.width(words)) // 2, 4 + k * lettering.LINE
         lettering.stamp(a, words, x, y, MASTER["ink"])
+        for named in COMPANY.finditer(words):
+            before = words[:named.start()]
+            lettering.stamp(a, named[0], x + (lettering.width(before) + 1 if before else 0), y,
+                            MASTER[NAME[named[0].lower()]])
         if k == 0:
             lettering.stamp(a, words[:len(name) + 1], x, y, MASTER[NAME[colour]])
     return a

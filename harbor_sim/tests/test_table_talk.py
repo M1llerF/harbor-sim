@@ -73,7 +73,7 @@ def test_characters_bluff_as_often_as_their_nature():
     for seat, player in enumerate(state.players):
         player.cash = 20
         talk = TableTalk([p.color for p in state.players], range(5), 7)
-        named = [talk._with_number(Moment(seat, "claim", {"bid": 7}), state).facts["amount"] for _ in range(2000)]
+        named = [talk._with_number(Moment(seat, "claim", {"bid": 7, "other": 0, "goods": "2 red crates"}), state).facts["amount"] for _ in range(2000)]
         share[player.color] = named.count(7) / 2000
         assert len(set(named)) > 3
     for color, persona in PERSONAS.items():
@@ -123,27 +123,39 @@ def test_readings_follow_the_public_game():
 
 
 def test_exchanges_go_back_and_forth():
-    """Suspicions, teases and small talk: whoever is spoken to answers, in the same exchange."""
+    """A suspicion or a bluff called out is answered at once by whoever it was meant for."""
     kinds = Counter()
-    for seed in range(12):
+    for seed in range(20):
         speeches = [speech for _, speech in played(seed=seed).talk.speeches]
         for before, speech in zip(speeches, speeches[1:]):
-            if speech.beat:
+            if speech.beat and speech.kind != "hello":
                 assert speech.beat == before.beat + 1 and speech.seat != before.seat
-                kinds[before.kind.split("_")[0], speech.kind.split("_")[-1]] += 1
-    assert kinds["suspect", "suspected"] and kinds["to", "teased"]
-    assert any(reply == "reply" for _, reply in kinds) and any(reply == "close" for _, reply in kinds)
+                kinds[before.kind, speech.kind] += 1
+    assert kinds["suspect", "suspected"] and kinds["called", "bluffed"]
 
 
 def test_a_human_is_suspected_but_never_answers():
-    session = GameSession(GameConfig(players=4, human_seat=None, bots=["heuristic"] * 4, seed=2))
-    talk = TableTalk([p.color for p in session.state.players], (1, 2, 3), 0, lambda seat, about: (C.Color.RED, 0.9 if about == 0 else 0.1))
-    for _ in range(40):
-        talk._converse(0)
-    said = [speech for _, speech in talk.speeches]
-    accusations = [k for k, speech in enumerate(said) if speech.kind == "suspect"]
-    assert len(accusations) == 3 and all("captain" in said[k].text.lower() and "red" in said[k].text.lower() for k in accusations)
-    assert "suspected" not in {speech.kind for speech in said} and 0 not in {speech.seat for speech in said}
+    """Only once per speaker and color, and only when the human has just got crates of that color."""
+    colors, said = [p.color for p in setup_game(4, seed=2).players], []
+    for seed in range(8):
+        game = played(seed=seed)
+        talk = TableTalk(colors, (1, 2, 3), seed, lambda seat, about: (C.Color.RED, 0.9 if about == 0 else 0.1))
+        state = setup_game(4, seed=seed)
+        for entry in game.history.entries:
+            before = state.clone()
+            talk.hear(before, entry.actor, entry.move, apply_events(state, entry.move), 0)
+        said.append([speech for _, speech in talk.speeches])
+        assert 0 not in {speech.seat for speech in said[-1]}
+        accusers = [speech.seat for speech in said[-1] if speech.kind == "suspect"]
+        assert len(accusers) == len(set(accusers))
+    assert any(speech.kind == "suspect" for game in said for speech in game)
+    assert not any(speech.kind == "suspected" for game in said for speech in game)
+
+
+def test_talk_changes_nothing_in_the_game(monkeypatch):
+    talked = played(seed=5)
+    monkeypatch.setattr(TableTalk, "hear", lambda *args: None)
+    assert [entry.move for entry in played(seed=5).history.entries] == [entry.move for entry in talked.history.entries]
 
 
 def test_the_house_bot_says_what_it_really_suspects():

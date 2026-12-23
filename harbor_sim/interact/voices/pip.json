@@ -1,296 +1,146 @@
 {
  "hello": [
-  "Ta-daaa! Your plucky new rival has ARRIVED!",
-  "I've named my ship Biscuit. Is that allowed?",
-  "Player Pip has entered the harbor! Bwee-doo-doop!",
-  "Good luck, all! I mean it. Even to me."
+  "Hi! I'm Pip! I run {company}! This is my first big game!",
+  "Pip from {company}, ready to trade! Good luck, everybody!",
+  "{company} is my harbor! I'm Pip! Please be nice!"
  ],
  "claim": [
-  "I bet ${amount}! Oh no, was I meant to say that?",
-  "Secret technique... SAYING ${amount} OUT LOUD! Hi-yah!",
-  "My bid is ${amount}. This is my bluffing face.",
-  "BEHOLD! ${amount}! Dun dun DUNNN!",
-  "Pip uses HONESTY! It's ${amount}! Or is it?!",
-  "It says ${amount}. Or it's smudged. No, ${amount}.",
-  "I put ${amount}! Don't look at my ears, they go pink.",
-  "Eat my RADICAL bid of... um... ${amount}, dude-person!",
-  "I wrote a number with the POWER of my heart!",
-  "Somewhere between nothing and all my money."
+  "I bid {amount} for {other}'s {goods}! Oops, was that a secret?",
+  "I bid {amount} for {other}'s {goods}! This is my honest face!",
+  "I bid {amount} for {other}'s {goods}! I'm so nervous!",
+  "Guess what! I bid {amount} for {other}'s {goods}!",
+  "My bid for {other}'s {goods} is {amount}! Really! I think!"
  ],
  "out": [
-  "Nothing from me! I drew a little fish instead.",
-  "I bid zero. A big, round, truthful... zero.",
-  "Pip uses SKIP! Fwoosh! Nothing happens!",
-  "No bid! I'm saving my power for the FINAL BOSS!",
-  "Zilch! Am I smiling? I'm not doing it on purpose."
+  "I bid $0 for {other}'s {goods}! Sorry, {other}!",
+  "Nothing from me for {other}'s {goods}! I'm saving up!",
+  "Nice {goods}, {other}! But I bid $0!"
  ],
  "bluffed": [
-  "I said ${amount}? Ha HA! That was my EVIL side!",
-  "I'm learning to bluff! Did it work?",
-  "Pip learned FIBBING! It wasn't ${amount}! Sorry!",
-  "So the ${amount} was more of a... story.",
-  "TRICKED you! With ${amount}! I feel awful!",
-  "Surprise? It isn't ${amount}. I surprised me too."
+  "I said {amount} but I bid {bid}! I'm learning to bluff!",
+  "I didn't bid {amount}! I bid {bid}! I feel terrible!",
+  "Surprise! I bid {bid}, not {amount}! Did it work?",
+  "Sorry! I fibbed! I said {amount} but I bid {bid}!"
  ],
  "honest": [
-  "${amount}! See? The TRUTH is my secret weapon!",
-  "Yes, ${amount}. I couldn't think of a fib in time.",
-  "Double bluff! I said ${amount} and meant it. By accident.",
-  "I vowed ${amount}, and a hero keeps their vows!",
-  "It's ${amount}! Honesty power... MAXIMUM!"
+  "See? I said I bid {amount} and I did! I'm honest!",
+  "I really did bid {amount}! I couldn't think of a fib!",
+  "I bid {amount}, just like I said! Do I get a medal?"
  ],
  "called": [
-  "{other}! You said ${amount}! I BELIEVED in you!",
-  "Wait, {other}, that isn't ${amount}. I can count!",
-  "Gasp! {other}! Your ${amount} was an ILLUSION!",
-  "You said ${amount}, {other}. I wrote it on my hand.",
-  "The mask falls! {other} never had that ${amount}! Dun DUN!",
-  "Oh, {other}. ${amount}? You fibbed with such a nice face."
+  "{other}! You said {amount} but you bid {bid}! I believed you!",
+  "Wait, {other} bid {bid}? Not {amount}? You fibbed!",
+  "Hey! {other} told us {amount}! The real bid was {bid}!",
+  "You bid {bid}, {other}? You promised {amount}! I'm telling!"
  ],
  "pitch": [
-  "Roll up! Heroic boxes! Legendary-ish! ${amount}?",
-  "Gerald and friends have arrived! Do I hear ${amount}?",
-  "I'm hoping for ${amount}. Was that a secret?",
-  "These boxes crossed the SEA to meet you! ${amount}?",
-  "Ba-ba-BAAAM! Treasure time! Who's got ${amount}?",
-  "They've trained their whole lives for this. ${amount}, please!"
+  "My {goods} made it here! Will anyone bid {amount}?",
+  "Please bid on my {goods}! I'm hoping for {amount}!",
+  "{goods} for sale! A bid of {amount} would make my day!",
+  "Look what I brought! {goods}! Will you bid {amount}?",
+  "Who wants my {goods}? I'd love {amount}!"
  ],
  "threat": [
-  "I'll go to ${amount}! For FRIENDSHIP! And boxes!",
-  "My absolute limit is ${amount}. Oh. That's private.",
-  "${amount}! This isn't even my bravest form! ...It is.",
-  "Fear me! Up to ${amount}! Grrr! Was that scary?",
-  "Charging courage... beep... beep... ${amount}! MAX!",
-  "Up to ${amount}! After that I have to sit down."
+  "I want the Bank's {thing}! I can go up to {amount}!",
+  "My limit for the Bank's {thing} is {amount}! Oh no, that's private!",
+  "I'd pay up to {amount} for the Bank's {thing}! Is that too much?",
+  "Look out! I'll go up to {amount} for the Bank's {thing}!",
+  "I'll fight up to {amount} for {thing} at the Bank! Grr!"
  ],
  "bid_won": [
-  "I WON! Victory dance! Doot doot da-DOOT!",
-  "${amount}! Pip got NEW BOXES! +100 happiness!",
-  "Welcome to the team, little boxes! For ${amount}!",
-  "Wait, ${amount} was enough? I'm UNSTOPPABLE!",
-  "Mine for ${amount}! I solemnly vow to stack you nicely!",
-  "Come on, little boxes. You live with me now.",
-  "I got them for ${amount}! Is this what power feels like?"
+  "I WON! {other}'s {goods} for {amount}! Best day ever!",
+  "My {amount} won? Wow! Thank you for the {goods}, {other}!",
+  "I won {other}'s {goods} for {amount}! I'm unstoppable!",
+  "Yes! My {amount} wins {goods} from {other}!",
+  "I beat everyone! I bid {amount} and won {other}'s {goods}!",
+  "{other}, I won your {goods}! {amount}! I'll be careful with them!"
  ],
  "bid_lost": [
-  "Noooooo! ...Okay, I'm fine now.",
-  "${amount}?! What POWER! Teach me your ways!",
-  "It went for ${amount}. I'd already picked names.",
-  "Farewell, brave boxes! I'll never forget you! Much.",
-  "${amount}! I've been CONTAINED! Is that how you say it?",
-  "Pip fainted! Just kidding. ${amount}, though. Wow.",
-  "Continue? Ten... nine... YES! I continue!"
+  "{other} won {goods}! You bid {amount} and I bid {mine}! Aww!",
+  "Noooo! {other} gets {goods}! {amount} beats my {mine}!",
+  "I bid {mine} for {goods} and {other} bid {amount}! Wow, so rich!",
+  "My {mine} lost {goods} to {other}'s {amount}! I'm fine! I'm fine!",
+  "{other} won {goods} with {amount}! Next time I bid more than {mine}!"
  ],
  "sold_rich": [
-  "${amount}?! KA-CHING! I made the noise myself!",
-  "LEVEL UP! Pip is now a Tycoon, rank one! ${amount}!",
-  "${amount}! I'd have taken less. Don't tell anyone!",
-  "Somebody pinch me! ${amount}! Ow! Worth it!",
-  "Jackpot-a-rooni! ${amount}! That's a real word now.",
-  "Goodbye, sweet boxes. You did so well. ${amount}!"
+  "{other} paid {amount} and the Bank doubled it! {total}! EEE!",
+  "{total} for my {goods}! Thank you, {other}! You bid {amount}!",
+  "I got {total}! {other} bid {amount} and the Bank doubled it!",
+  "{amount} from {other}, {amount} from the Bank! That's {total}!",
+  "{other}, the Bank doubled your {amount}! I got {total}! High five!"
  ],
  "sold_poor": [
-  "${amount}... it's the thought that counts?",
-  "Only ${amount}? I polished them and everything.",
-  "Ouchie! ${amount}! My wallet lost a heart!",
-  "${amount}? A hero's journey has to start SOMEWHERE!",
-  "Well, ${amount} is more than... some other numbers.",
-  "Sad trombone... womp womp... ${amount}."
+  "{amount} from {other}? But I polished my {goods}!",
+  "{other} got my {goods} for {amount}! Aww!",
+  "{other}'s {amount} was the best bid for my {goods}. I'm not crying!",
+  "{amount} for my {goods}? Um, thank you, {other}?",
+  "{other} paid {amount} for my {goods}! My wallet hurts!"
  ],
  "kept": [
-  "No deal! Nobody gets left behind on MY team!",
-  "You're all coming home with me. Group hug!",
-  "Never fear, Gerald! I'll protect you FOREVER!",
-  "Too low! I said that firmly. Did you hear it?",
-  "Pip used KEEP! It's... very snuggly!"
+  "{amount} was too low! I pay that and keep my {goods}!",
+  "I paid {amount} to keep my {goods}! I couldn't let go!",
+  "I'm keeping my {goods}! It costs {amount} but I don't care!",
+  "Top bid {amount}? Nope! I'll pay that and keep my {goods}!"
  ],
  "outbid": [
-  "Hey! I was using that!",
-  "A RIVAL appears! Cue the dramatic music!",
-  "Oof! Right in the paddle!",
-  "You may have won this round... um... well played!",
-  "That was going to be mine. I'd told it.",
-  "Higher?! But I only just powered up!",
-  "Rude! Sorry. Not rude. Very normal. Bit rude.",
-  "I'll be back! Right after I count my money.",
-  "Such strength! Are you my long-lost nemesis?"
+  "Hey! I bid {mine} for the Bank's {thing}! Now {other} bids {offer}!",
+  "{other} bid {offer} at the Bank! That beats my {mine}! Rude!",
+  "Nooo! I was winning at the Bank! {other}'s {offer} beats my {mine}!",
+  "I bid {mine} at the Bank! {other}, why did you bid {offer}?",
+  "{other} wants the Bank's {thing} too! {offer} beats my {mine}! Eek!"
  ],
  "bank_won": [
-  "Ta-ta-ta-TAAA! Pip obtained the thing!",
-  "I won! Now what do I... oh, I just keep it?",
-  "Look at me, doing RADICAL finance!",
-  "I won an auction! On purpose this time!",
-  "Thank you, Bank! You're my favourite building.",
-  "Achievement unlocked: Big Kid Shopping!",
-  "Victory! Tell my island I did it!"
+  "I won {thing} at the Bank for {price}! On purpose!",
+  "I won the Bank's {thing}! I paid {price}! Yay!",
+  "I won the Bank's {thing} for {price}! My very own auction win!",
+  "Nobody beat my {price}! I won the Bank's {thing}! Woohoo!",
+  "I won {thing}! The Bank gets my {price}! I love auctions!"
  ],
  "customer": [
-  "SALE! Thanks, {other}! High five! Don't leave me hanging!",
-  "You chose MY boxes, {other}? We're bonded for life!",
-  "Take good care of them, {other}! They're my family!",
-  "The small one's called Dennis, {other}. Be kind.",
-  "Cha-ching-a-ling! {other}, you're a hero!",
-  "{other} joined Team Pip! Well, you bought stuff!",
-  "I'd have sold those to you for a hug, {other}. Oh no."
+  "{other} bought my {goods} for {amount}! Thank you!",
+  "SALE! {goods} to {other} for {amount}!",
+  "{amount}! Wow! Enjoy my {goods}, {other}!",
+  "You bought my {goods}, {other}! {amount}! High five!",
+  "{other} paid {amount} for my {goods}! I'm a real trader!",
+  "Bye, {goods}! Be good for {other}! Hello, {amount}!",
+  "Thanks for the {amount}, {other}! I packed the {goods} myself!"
  ],
  "built": [
-  "Pip learned BUILDING! It's super strong!",
-  "I made a building and NOTHING fell off!",
-  "Rise, mighty Margaret! Protect us all!",
-  "Upgrade complete! Bzzt! Now with chimney!",
-  "Is it straight? Don't answer. I love it."
+  "I built {thing} for {amount}! And it didn't fall over!",
+  "I built {thing}! All mine! It cost {amount}!",
+  "I paid {amount} for {thing}! Is it straight? Don't tell me!",
+  "Look! I built {thing}! {amount}! I painted it myself!",
+  "My harbor got {thing}! It cost {amount}!"
  ],
  "loan": [
-  "I'm sure this is fine. Heroes are ALWAYS fine!",
-  "The Bank gave me money! And, um, a schedule.",
-  "It's a loan. That's like a present with homework.",
-  "Power-up! It's only borrowed power! Gulp!",
-  "I'm in debt now. This is my dark chapter..."
+  "I borrowed {amount} from the Bank! That's fine, right? Right?",
+  "I took a {amount} loan! It's like a present with homework!",
+  "The Bank lent me {amount}! I have to pay interest! Gulp!"
  ],
  "waiting": [
-  "Just thinking! Loading... loading... still loading!",
-  "I did nothing, but I did it REALLY heroically.",
-  "Pip is resting! HP restored! Ding!",
-  "I had a plan. It's gone. Carry on!",
-  "My ultimate move... standing VERY still!",
-  "I'm lulling you into a false sense of... something.",
-  "Press any key to watch me think. Again!"
+  "I'm skipping this turn! I had a plan but I forgot it!",
+  "No move this turn! I'm saving my {cash}!",
+  "I'll just watch this turn! You're all so good!",
+  "Nothing from me this turn! I'm still thinking!"
  ],
  "suspect": [
-  "My detective powers say... {color}, {other}! Bing!",
-  "{other}, is it {color}? You can tell me. I'm terrible.",
-  "Aha! {other}! Your heart beats for {color}! Right?!",
-  "New ability: MIND READING! {other} likes {color}!",
-  "You looked at {color} very fondly, {other}.",
-  "Is {color} your secret one, {other}? Blink if yes.",
-  "I suspect {color} for you, {other}. Am I warm?"
+  "{other} got {goods}! Is {color} your best color?",
+  "Ooh, {goods}! I bet {color} scores most for you, {other}!",
+  "I'm a detective! {other} took {goods}, so you need {color}!",
+  "{other}, you got {goods}! {color} is your best color, right?"
  ],
  "suspected": [
-  "{color}? Me? Ha! Haha. What's {color}?",
-  "You'll never crack my secret, {other}! Probably!",
-  "Maybe {color}! Maybe not! I am MYSTERY Pip!",
-  "I like every colour, {other}. Some have names.",
-  "Gasp! {color}? Who told you? Or didn't tell you!",
-  "Activate POKER FACE! Is it working, {other}?",
-  "My lips are sealed! Zzzip! Mmf mmf {color} mmf!"
- ],
- "teased": [
-  "{other}! My feelings took one point of damage!",
-  "That's fair, {other}. Annoying, but fair.",
-  "I'll think of a comeback, {other}. Give me until Friday.",
-  "Your words bounce off my FRIENDSHIP SHIELD, {other}!",
-  "Takes one to know one, {other}! Booyah! Did I do it?",
-  "Aw, {other}, you noticed me!"
- ],
- "to_rosa": [
-  "Rosa, is your big number a real one today?",
-  "Rosa! Teach me your LOUDNESS! HELLO! Like that?",
-  "Rosa, you're my rival AND my hero! Mostly loud."
- ],
- "to_duchess": [
-  "Duchess, you're so polite it's a bit frightening!",
-  "Duchess, join my team! We have a secret handshake!",
-  "Duchess, is that your final form? It's very posh."
- ],
- "to_finn": [
-  "Finn! You said four words today. New record!",
-  "Finn, are you a wise old master? Train me!",
-  "Do you trust me yet, Finn? How about now? NOW?"
- ],
- "to_crane": [
-  "Mr. Crane, I drew a flower in your ledger. You're welcome.",
-  "Mr. Crane, even villains can be friends! Hint hint!",
-  "Mr. Crane, I'll melt your cold heart with TEAMWORK!"
- ],
- "sea_open": [
-  "{other}, a gull looked at me like I owed it money.",
-  "{other}, the sea is calling! It says sploosh!"
- ],
- "sea_reply": [
-  "Surf's up! Is that radical? I'm being radical!",
-  "I love it out here. Even the bit where I'm queasy.",
-  "I sense a MIGHTY presence... no, it's a gull."
- ],
- "sea_close": [
-  "Anyway, I've sworn an oath against that one gull.",
-  "Onward! To adventure! Right after I find my hat!"
- ],
- "money_open": [
-  "{other}, how do you know when you're rich? Asking early.",
-  "{other}! My coins go plink! Do yours go plink?"
- ],
- "money_reply": [
-  "I had money once! It was this morning.",
-  "Coins: zero to many! Friendship: OVER MAXIMUM!",
-  "I keep mine in a sock, {other}. Oh. Forget the sock."
- ],
- "money_close": [
-  "One day I'll swim in coins! Or paddle. In a saucer.",
-  "The real treasure is friends! And also treasure!"
- ],
- "bank_open": [
-  "Do you think the Bank knows my name yet, {other}?",
-  "{other}, is the Bank a dungeon? Is there loot?"
- ],
- "bank_reply": [
-  "The auction is my training arena! Hiii-YAH!",
-  "I waved at a friend during an auction once. Costly.",
-  "Offshore means it floats, right, {other}? Sort of?"
- ],
- "bank_close": [
-  "Next auction I unleash my SECRET paddle spin!",
-  "I'm sending the Bank a birthday card. It can't hurt."
- ],
- "food_open": [
-  "{other}, I brought biscuits! I ate them. But I brought them.",
-  "{other}, snack break? Snacks restore our energy bars!"
- ],
- "food_reply": [
-  "I put salt in the coffee this morning. BLEH-splosion!",
-  "Pudding power! Please say there's pudding!",
-  "I can cook one thing, {other}, and it's toast. Mostly."
- ],
- "food_close": [
-  "Pip ate a sandwich! Strength plus five! Nom!",
-  "Come by my galley later! Bring food, there isn't any."
- ],
- "island_open": [
-  "{other}, does your island have a name? Mine has three.",
-  "{other}! Come tour Box Paradise! Admission: one hug!"
- ],
- "island_reply": [
-  "Behold my island! It's where boxes become LEGENDS!",
-  "Mine's lovely. I say goodnight to every container.",
-  "I'm building a secret base, {other}. Shh! It's secret!"
- ],
- "island_close": [
-  "I want a little flag for mine. And a bench. For the boxes.",
-  "No box gets left behind! That's the island oath!"
- ],
- "past_open": [
-  "{other}, did you have a tragic backstory? Tell me!",
-  "Tell me an old story, {other}! I only have new ones."
- ],
- "past_reply": [
-  "Whoa... a flashback! Do the wobbly screen! Woooo!",
-  "My oldest memory of shipping is Tuesday.",
-  "Is this a grudge story, {other}? I love those! Who won?"
- ],
- "past_close": [
-  "One day I'll have old times too. I'm starting right now!",
-  "I'll carry that tale in my heart! Next to lunch."
+  "{color}? Me? Ha! Haha! What makes you say that, {other}?",
+  "My lips are sealed about {color}, {other}! Mmf!",
+  "Maybe {color}! Maybe not! I'm mysterious, {other}!",
+  "{other}! You can't just ask me if it's {color}!"
  ],
  "dock_open": [
-  "{other}! We're neighbours! Co-op mode ACTIVATE!",
-  "Hi {other}! Your ship is so much bigger up close!"
+  "Hi, {other}! Our ships are neighbors at {place}!",
+  "{other}! You're at {place} too! Want to wave?"
  ],
  "dock_reply": [
-  "Can I come aboard? I'll wipe my feet!",
-  "Side by side! Our ships are doing TEAMWORK!",
-  "Bonk! That was my hull. It says hello!"
- ],
- "dock_close": [
-  "Best docking ever! Ten out of ten, would bonk again!",
-  "Okay! I'll be right here! Next to you! Forever-ish!"
+  "Hi, {other}! Can I come aboard? I'll wipe my feet!",
+  "Hello, {other}! Your ship looks so big up close!"
  ]
 }
