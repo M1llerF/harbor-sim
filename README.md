@@ -1,10 +1,20 @@
 # Harbor Sim
 
-A turn based economic board game about container shipping, played on the desktop against bots. You build factories and warehouses, set the prices of your goods, buy from your rivals, sail to Container Island and bid in secret for the cargo that others deliver. Every opponent hides what each container colour is worth to them.
+**Harbor Sim is based on the board game [Container](https://en.wikipedia.org/wiki/Container_(board_game)), designed by Franz-Benno Delonge, Thomas Ewert and Kevin Nesbitt.** It was first published by Valley Games in 2007, then by Mercury Games and now by Allplay. All credit for the game itself goes to them. If you like this, buy the real thing and play it with friends.
+
+This is a free fan project. It is not made, approved or supported by the designers or publishers. The code and the pixel art were made for this project, and the rules are explained in my own words. The official rulebook and pictures of the real game are not included.
+
+## Why I made this
+I played Container and realized how complex it gets. There are no fixed prices. The players set them all, everyone hides what their containers are worth, and one bad auction can cost you the game. It made me wonder if I could make a bot that plays it well, and does so consistently.
+
+To find out I needed the rules in code, bots to play each other, and a table where I could play against them myself. That table grew into the game you see here.
+
+## The game
+You build factories and warehouses, set the prices of your goods, buy from your rivals, sail to Container Island and bid in secret for the cargo that others deliver. Every opponent hides what each container colour is worth to them.
 
 ![A table of four players by day](docs/table_day.png)
 
-- 3 to 5 players. You can take a seat or watch the bots play.
+- 3 or 4 players. You can take a seat or watch the bots play.
 - Play with the mouse (drag or click) or with the keyboard only.
 - A hand drawn pixel table with small scenes, a day and a night.
 - Four kinds of bot. The strongest one searches ahead with its own C++ engine.
