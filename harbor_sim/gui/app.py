@@ -41,6 +41,7 @@ from ..interact.session import GameConfig, GameSession
 from ..state import GameState
 from .ambient import Ambience
 from .animate import play_events
+from .art_layout import SEATS, SEATS_ONLY
 from .artimages import ArtImages, load_table
 from .artscene import ArtScene
 from .dialogs import Setup, final_scores, message, question, rules, shortcuts
@@ -253,6 +254,8 @@ class HarborApp(HumanPlay, Pacing, Highlights):
             self.root.after(HOUSE_LOOK_MS, look_again)
 
     def start(self, config: GameConfig) -> None:
+        if config.players not in SEATS:
+            raise ValueError(SEATS_ONLY)
         self._cancel_tick()
         for panel in list(self.panels.stack):
             panel.close()

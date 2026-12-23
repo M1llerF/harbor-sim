@@ -14,13 +14,14 @@ from ..interact.recap import Goods, Recap
 from ..interact.session import GameConfig, GameSession
 from ..moves import EndTurn
 from ..zones import ZoneKind
+from .art_layout import SEATS
 from .panels import Button, Entry, Panel, Pick, Row, Table, Told, Two, Words
 
 STORE = {ZoneKind.FACTORY_LOT: "factory store", ZoneKind.HARBOR_LOT: "harbor store"}
 LENGTHS = tuple(C.CONTAINERS_PER_COLOR)
 RULES = Path(__file__).resolve().parents[1] / "HOW_TO_PLAY.md"
 # Who sits at a new table, seat by seat after yours: one house bot, as several of them can stall a game.
-TABLE = ("heuristic", "house", "heuristic", "evolved", "heuristic")
+TABLE = ("heuristic", "house", "heuristic", "evolved")
 SHORTCUTS = (
     ("Space", "Next: on to the rivals' next move"),
     ("Shift+Space", "On to the end of this rival's turn"),
@@ -44,7 +45,8 @@ SHORTCUTS = (
 
 
 def deal_companies(rng: random.Random, kept: Mapping[int, C.PlayerColor] = {}) -> list[C.PlayerColor]:
-    """A company for each of five seats, at random except the kept ones. Only looks: `rng` is never the game's."""
+    """All five companies in a random order, the kept ones at their seats. The first ones play. Only looks: `rng`
+    is never the game's."""
     free = [colour for colour in C.PLAYER_COLORS if colour not in kept.values()]
     rng.shuffle(free)
     return [kept[seat] if seat in kept else free.pop() for seat in range(len(C.PLAYER_COLORS))]
@@ -112,7 +114,7 @@ class Setup:
         w = 78
         mine = None if self.human is None else self.companies[self.human]
         rows: list[Row] = [
-            Pick("Players", [(n, str(n)) for n in (3, 4, 5)], self.players, self.set_players, w),
+            Pick("Players", [(n, str(n)) for n in SEATS], self.players, self.set_players, w),
             Pick("Game length", [(length, length.title()) for length in LENGTHS], self.length, put("length"), w),
             Pick("Your seat", [*((k, f"Seat {k + 1}") for k in range(self.players)), (None, "None: watch the bots")],
                  self.human, self.set_human, w),

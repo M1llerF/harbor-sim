@@ -11,6 +11,7 @@ from typing import Optional, Sequence
 from ..interact.bots import BOT_KINDS, house_bot_problem
 from ..interact.session import GameConfig
 from .app import HarborApp
+from .art_layout import SEATS, SEATS_ONLY
 from .dialogs import deal_companies
 from .hours import CHOICES
 from .scenes import SCENES, seating
@@ -23,7 +24,7 @@ def parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m harbor_sim.gui", description="Play Harbor Sim against bots.")
     parser.add_argument("--demo", action="store_true", help="all seats are bots, and the game plays to its end")
     parser.add_argument("--auto-close", action="store_true", help="close the window when the game ends")
-    parser.add_argument("--players", type=int, default=4, choices=(3, 4, 5), help="players in a --demo game")
+    parser.add_argument("--players", type=int, default=4, help="players in a --demo game, 3 or 4")
     parser.add_argument("--seed", type=int, default=None, help="seed for a --demo game")
     parser.add_argument("--bot", choices=tuple(BOT_KINDS), default="heuristic", help="who plays a --demo game")
     parser.add_argument("--delay", type=int, default=None, help="bot delay in ms (default 450, or 15 with --demo)")
@@ -31,7 +32,10 @@ def parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
                         help=f"the table's look (default {DEFAULT_SKIN}, photo if its images are not built)")
     parser.add_argument("--scene", choices=tuple(SCENES), help="show one of the harbor's small scenes again and again")
     parser.add_argument("--time", choices=[choice for choice, _ in CHOICES], default="cycle", help="the time of day")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.players not in SEATS:
+        parser.error(SEATS_ONLY)
+    return args
 
 
 def use_screen_pixels() -> None:

@@ -3,7 +3,7 @@
 The window is transparent and behind the others. Time only passes when `Film.wait` says so, so a film of a seed
 is the same every time and takes no longer than its pictures.
 
-    python -m harbor_sim.gui.tools.film moves OUT [--seeds 1 2 3] [--players 5]     one sheet per kind of move
+    python -m harbor_sim.gui.tools.film moves OUT [--seeds 1 2 3] [--players 3]     one sheet per kind of move
     python -m harbor_sim.gui.tools.film life OUT [--only truck gull] [--time night] one sheet per scene"""
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from ...interact.session import GameConfig
 from ...movegen import legal_moves
 from ...moves import RepayLoan, Reprice, TakeLoan
 from ..app import HarborApp
+from ..art_layout import SEATS
 from ..scenes import SCENES
 from ..stage import PICTURES, STILL
 from .pixel.art.frames import LEVIATHAN
@@ -234,7 +235,7 @@ def main() -> None:
     parser.add_argument("what", choices=("moves", "life"))
     parser.add_argument("out", type=Path)
     parser.add_argument("--seeds", type=int, nargs="+", default=[1, 2])
-    parser.add_argument("--players", type=int, default=4, choices=(3, 4, 5))
+    parser.add_argument("--players", type=int, default=4, choices=SEATS)
     parser.add_argument("--only", nargs="+", default=list(SCENES))
     parser.add_argument("--time", choices=("day", "night"), default="day")
     args = parser.parse_args()

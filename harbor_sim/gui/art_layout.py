@@ -26,6 +26,8 @@ from .tools.pixel.art.ship import DECK, L as SHIP_L
 
 K = ZoneKind
 SIZE = (640, 360)
+SEATS = (3, 4)                               # how many can play at this table
+SEATS_ONLY = "The table seats 3 or 4 players."
 SEAT_CELLS = ("P2", "P1", "P3", "P4")       # by position from the focus seat, clockwise from bottom-left
 HOME_PLACE = {"P2": 1, "P1": 3, "P3": 9, "P4": 11}    # each seat's place at anchor, nearest its board
 SHIP_H = DECK + 2                            # hull and its south face

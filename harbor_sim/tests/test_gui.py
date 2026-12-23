@@ -10,6 +10,7 @@ from harbor_sim.agents import RandomAgent
 from harbor_sim.components import Color
 from harbor_sim.containers import Lots
 from harbor_sim.engine import IllegalMove
+from harbor_sim.gui.art_layout import SEATS
 from harbor_sim.interact import describe
 from harbor_sim.interact.pieces import container, ship_token
 from harbor_sim.interact.session import GameConfig, GameSession
@@ -279,7 +280,7 @@ def test_window_plays_bots_with_animation(window):
     app = window
     app.delay.set(30)
     app.lively.set(True)
-    for players in (3, 5):                    # the pixel table and the photo table
+    for players in SEATS:
         app.start(GameConfig(players=players, human_seat=None, bots=["heuristic"] * players, seed=5))
         app._cancel_tick()
         for _ in range(25):
@@ -290,12 +291,51 @@ def test_window_plays_bots_with_animation(window):
         assert not app.errors and not app.renderer.images.missing
 
 
+def test_five_players_are_refused_before_the_running_game_ends(window, capsys):
+    window.start(GameConfig(players=3, human_seat=None, bots=["random"] * 3, seed=1))
+    window._cancel_tick()
+    session = window.session
+    with pytest.raises(ValueError, match="3 or 4 players"):
+        window.start(GameConfig(players=5, human_seat=None, bots=["random"] * 5, seed=1))
+    assert window.session is session and window.scene.players == 3
+    from harbor_sim.gui.launch import parse_args
+    with pytest.raises(SystemExit):
+        parse_args(["--demo", "--players", "5"])
+    assert "3 or 4 players" in capsys.readouterr().err
+
+
+def test_every_page_of_the_rules_shows_all_its_words(window, monkeypatch):
+    from harbor_sim.gui.lettering import GLYPHS, ROWS, width
+    from harbor_sim.gui.rules_text import PAGES
+    from harbor_sim.gui.sheet import Sheet
+    write, cut = Sheet.words, []
+
+    def words(sheet, label, x, y, colour="white"):
+        if x + width(label) > sheet.w - 2 or y + ROWS > sheet.h or not set(label) <= set(GLYPHS):
+            cut.append(label)
+        return write(sheet, label, x, y, colour)
+    press = lambda name: window._key(SimpleNamespace(keysym=name, state=0))  # noqa: E731
+    window.root.geometry("1280x720")
+    window.new_game()
+    window.root.update()
+    setup = window.panels.top
+    monkeypatch.setattr(Sheet, "words", words)
+    press("F1")
+    for page in PAGES:
+        panel = window.panels.top
+        assert page.title in panel.title and not panel.span and not cut
+        press("Right")
+    assert PAGES[0].title in panel.title                                # after the last comes the first
+    press("Escape")
+    assert window.panels.top is setup
+
+
 def test_the_setup_dialog_lets_you_pick_your_colour_and_deals_the_others(window):
     from harbor_sim.components import PlayerColor as P
     from harbor_sim.gui.dialogs import Setup
     window.new_game()
     panel = window.panels.top
-    for key in (*["Tab"] * 4, "Right", "Right", "Tab", *["Right"] * 4, "Return"):     # seat 3, black, Start
+    for key in (*["Tab"] * 5, "Right", "Right", "Tab", *["Right"] * 4, "Return"):     # seat 3, black, Start
         panel.key(key)
     config = window.config
     assert config.human_seat == 2 and config.colors[2] is P.BLACK and len(set(config.colors)) == 4
