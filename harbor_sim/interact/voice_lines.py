@@ -27,11 +27,12 @@ from typing import Mapping, NamedTuple
 
 FOLDER = Path(__file__).resolve().parent / "voices"
 CHARACTERS = ("rosa", "duchess", "finn", "pip", "crane")
-MAX_LENGTH = 100                # with every placeholder at its longest
+MAX_LENGTH = 105                # with every placeholder at its longest
 LONGEST = {                     # the placeholders and the longest words each may stand for
     "company": "Orange",        # the speaker's own company
     "other": "Orange",          # the company spoken to or about
     "goods": "2 yellow and 3 white crates",
+    "cargo": "Orange's 2 yellow and 3 white crates",       # what a delivery's bids were for
     "thing": "2 yellow and 3 white crates",      # a lot at the Bank, or a building
     "amount": "$10", "bid": "$10", "total": "$20", "cash": "$10",
     "mine": "3 crates", "offer": "4 crates", "price": "3 crates",       # at the Bank: dollars, or crates for cash
@@ -55,9 +56,9 @@ KINDS: dict[str, Kind] = {
     "hello": _kind(3, "company", "The game begins. You say who you are and which company is yours."),
     "claim": _kind(4, "amount other goods", "You just placed a sealed bid on {other}'s cargo and say what it is (maybe a lie)."),
     "out": _kind(3, "other goods", "You just placed a sealed bid on {other}'s cargo and say it is nothing (maybe a lie).", "amount"),
-    "bluffed": _kind(4, "amount bid", "The bids are open: you had named {amount} but bid {bid}, which may be more or less.", "other"),
-    "honest": _kind(3, "amount", "The bids are open: you bid exactly the {amount} you had named.", "bid"),
-    "called": _kind(4, "other amount bid", "The bids are open: {other} had named {amount} but bid {bid}. You point it out."),
+    "bluffed": _kind(4, "amount bid cargo", "The bids for {cargo} are open: you had named {amount} but bid {bid}, which may be more or less.", "other"),
+    "honest": _kind(3, "amount cargo", "The bids for {cargo} are open: you bid exactly the {amount} you had named.", "bid"),
+    "called": _kind(4, "other amount bid cargo", "The bids for {cargo} are open: {other} had named {amount} but bid {bid}. You point it out."),
     "pitch": _kind(4, "goods amount", "Your ship reaches the island with {goods}. You ask for bids and hope for {amount}."),
     "threat": _kind(4, "thing amount", "You just bid for {thing} at the Bank and say you would go up to {amount}."),
     "bid_won": _kind(5, "other goods amount", "Your sealed bid of {amount} won {other}'s cargo."),

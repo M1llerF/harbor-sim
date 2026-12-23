@@ -17,21 +17,21 @@
   "For {other}'s {goods} I bid $0. One must have standards."
  ],
  "bluffed": [
-  "I did say {amount}. I bid {bid}. A lady may change her mind.",
-  "{amount}? I must have misspoken. My real bid was {bid}.",
-  "I bid {bid}, not {amount}. Do forgive the little fib.",
-  "You believed I bid {amount}? How sweet. It was {bid}."
+  "I did say {amount} for {cargo}. I bid {bid}. A lady may change her mind.",
+  "{amount} for {cargo}? I must have misspoken. My real bid was {bid}.",
+  "I bid {bid} for {cargo}, not {amount}. Do forgive the little fib.",
+  "You believed I bid {amount} for {cargo}? How sweet. It was {bid}."
  ],
  "honest": [
-  "I said I bid {amount}, and I did. My word is good.",
-  "I bid {amount}, exactly as promised. Manners matter.",
-  "As I told you, my bid was {amount}. I rarely fib."
+  "I said {amount} for {cargo}, and I bid it. My word is good.",
+  "I bid {amount} for {cargo}, exactly as promised. Manners matter.",
+  "As I told you, I bid {amount} for {cargo}. I rarely fib."
  ],
  "called": [
-  "{other} said {amount} and bid {bid}. How very rude.",
-  "You told us {amount}, {other}. You bid {bid}. Shame on you.",
-  "{other}, you bid {bid}, not {amount}. I do not care for fibs.",
-  "I noted your {amount}, {other}. Your real bid was {bid}."
+  "{other} said {amount} for {cargo} and bid {bid}. How very rude.",
+  "You told us {amount} for {cargo}, {other}. You bid {bid}. Shame on you.",
+  "{other}, you bid {bid} for {cargo}, not {amount}. I do not care for fibs.",
+  "I noted your {amount} for {cargo}, {other}. Your real bid was {bid}."
  ],
  "pitch": [
   "I present my {goods}. {amount} would be a polite bid.",
@@ -124,10 +124,10 @@
   "Nothing from me this turn, thank you. I am thinking."
  ],
  "suspect": [
-  "{other} gets {goods}. I believe {color} is worth most to you.",
+  "You bought well, {other}. {goods}. I believe {color} is worth most to you.",
   "{goods}, {other}? I suspect {color} is your best color.",
   "I saw you take {goods}, {other}. You need {color}, do you not?",
-  "One notices {other} taking {goods}. {color} must score well for you."
+  "One notices your {goods}, {other}. {color} must score well for you."
  ],
  "suspected": [
   "{color}, {other}? A lady never shows her card.",

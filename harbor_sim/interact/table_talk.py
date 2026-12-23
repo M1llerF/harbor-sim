@@ -217,8 +217,11 @@ class TableTalk:
         for event in events:
             if isinstance(event, BidsRevealed) and not event.runoff:
                 self._note_offers(before, event)
-            if isinstance(event, BidsRevealed) and self._compare({who: bid for who, bid, _ in event.bids}, log_lines):
-                return
+            if isinstance(event, BidsRevealed):
+                seller = before.delivery.deliverer
+                cargo = f"{self.companies[seller]}'s {crates(before.players[seller].ship.cargo)}"
+                if self._compare({who: bid for who, bid, _ in event.bids}, log_lines, cargo):
+                    return
         if self._suspect(before, actor, move, log_lines):
             return
         for moment in moments(before, actor, move, events):
@@ -308,7 +311,7 @@ class TableTalk:
             return Moment(moment.seat, "threat", {**facts, "amount": limit})
         return moment
 
-    def _compare(self, bids: dict[int, int], log_lines: int) -> bool:
+    def _compare(self, bids: dict[int, int], log_lines: int, cargo: str = "the cargo") -> bool:
         """The sealed bids are open: whoever named a number is caught bluffing, or gloats."""
         claims, self.claims = self.claims, {}
         told = [(abs(bids[seat] - said), seat, said) for seat, said in claims.items() if seat in bids]
@@ -319,7 +322,7 @@ class TableTalk:
         gap, seat, said = max(told)
         if gap == 1:                             # near enough that nobody makes a fuss
             return False
-        facts = {"amount": said, "bid": bids[seat]}
+        facts = {"amount": said, "bid": bids[seat], "cargo": cargo}
         others = sorted(self.speakers - {seat})
         if gap == 0:
             if said == 0 or self.rng.random() < 0.5:   # keeping one's word needs no speech every time

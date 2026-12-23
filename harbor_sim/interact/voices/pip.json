@@ -17,21 +17,21 @@
   "Nice {goods}, {other}! But I bid $0!"
  ],
  "bluffed": [
-  "I said {amount} but I bid {bid}! I'm learning to bluff!",
-  "I didn't bid {amount}! I bid {bid}! I feel terrible!",
-  "Surprise! I bid {bid}, not {amount}! Did it work?",
-  "Sorry! I fibbed! I said {amount} but I bid {bid}!"
+  "I said {amount} for {cargo} but I bid {bid}! I'm learning to bluff!",
+  "I didn't bid {amount} for {cargo}! I bid {bid}! I feel terrible!",
+  "Surprise! I bid {bid} for {cargo}, not {amount}! Did it work?",
+  "Sorry! I fibbed! I said {amount} for {cargo} but I bid {bid}!"
  ],
  "honest": [
-  "See? I said I bid {amount} and I did! I'm honest!",
-  "I really did bid {amount}! I couldn't think of a fib!",
-  "I bid {amount}, just like I said! Do I get a medal?"
+  "See? I said {amount} for {cargo} and I bid it! I'm honest!",
+  "I really did bid {amount} for {cargo}! I couldn't think of a fib!",
+  "I bid {amount} for {cargo}, just like I said! Do I get a medal?"
  ],
  "called": [
-  "{other}! You said {amount} but you bid {bid}! I believed you!",
-  "Wait, {other} bid {bid}? Not {amount}? You fibbed!",
-  "Hey! {other} told us {amount}! The real bid was {bid}!",
-  "You bid {bid}, {other}? You promised {amount}! I'm telling!"
+  "{other}! You said {amount} for {cargo} but you bid {bid}! I believed you!",
+  "Wait, {other} bid {bid} for {cargo}? Not {amount}? That's a fib!",
+  "Hey! {other} told us {amount} for {cargo}! The real bid was {bid}!",
+  "You bid {bid} for {cargo}, {other}? You promised {amount}! I'm telling!"
  ],
  "pitch": [
   "My {goods} made it here! Will anyone bid {amount}?",
@@ -124,9 +124,9 @@
   "Nothing from me this turn! I'm still thinking!"
  ],
  "suspect": [
-  "{other} got {goods}! Is {color} your best color?",
+  "You got {goods}, {other}! Is {color} your best color?",
   "Ooh, {goods}! I bet {color} scores most for you, {other}!",
-  "I'm a detective! {other} took {goods}, so you need {color}!",
+  "I'm a detective! You took {goods}, {other}, so you need {color}!",
   "{other}, you got {goods}! {color} is your best color, right?"
  ],
  "suspected": [

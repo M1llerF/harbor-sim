@@ -17,28 +17,28 @@
   "I bid zero for {other}'s {goods}. Zero is free."
  ],
  "bluffed": [
-  "I said {amount}. I bid {bid}. Never trust a forecast.",
-  "My {amount} was an estimate. My real bid was {bid}.",
-  "You planned around my {amount}? Excellent. I bid {bid}.",
-  "I bid {bid}, not {amount}. Business is business."
+  "I said {amount} for {cargo}. I bid {bid}. Never trust a forecast.",
+  "My {amount} for {cargo} was an estimate. My real bid was {bid}.",
+  "You planned around my {amount} for {cargo}? Excellent. I bid {bid}.",
+  "I bid {bid} for {cargo}, not {amount}. Business is business."
  ],
  "honest": [
-  "I said {amount} and bid {amount}. Even I was surprised.",
-  "I bid {amount}, as announced. Check my books.",
-  "My bid was {amount}, as I said. The truth is also a weapon."
+  "I said {amount} for {cargo} and bid {amount}. Even I was surprised.",
+  "I bid {amount} for {cargo}, as announced. Check my books.",
+  "I bid {amount} for {cargo}, as I said. The truth is also a weapon."
  ],
  "called": [
-  "{other} announced {amount} and bid {bid}. I keep records.",
-  "You bid {bid}, {other}. You told us {amount}. Noted.",
-  "Your real bid was {bid}, {other}. Not {amount}. I checked.",
-  "{other} said {amount} and bid {bid}. That is fraud. I approve."
+  "{other} announced {amount} for {cargo} and bid {bid}. I keep records.",
+  "You bid {bid} for {cargo}, {other}. You told us {amount}. Noted.",
+  "Your real bid for {cargo} was {bid}, {other}. Not {amount}. I checked.",
+  "{other} said {amount} for {cargo} and bid {bid}. That is fraud. I approve."
  ],
  "pitch": [
   "For sale: my {goods}. I expect bids of {amount}.",
   "I value my {goods} at {amount}. Bid accordingly.",
   "Bids below {amount} for my {goods} will be remembered.",
   "I want {amount} for my {goods}. Exact change, please.",
-  "I brought {goods}. You will bid {amount}."
+  "I brought {goods} to sell. I expect a bid of {amount}."
  ],
  "threat": [
   "I will pay up to {amount} for the Bank's {thing}.",
@@ -124,9 +124,9 @@
   "I skip this turn. You may worry about why."
  ],
  "suspect": [
-  "{other} took {goods}. My records say {color} pays you best.",
-  "{goods} for {other}. I conclude that {color} is your best color.",
-  "Noted: {other} took {goods}. {color} must be your best color.",
+  "You took {goods}, {other}. My records say {color} pays you best.",
+  "{goods} for you, {other}. I conclude that {color} is your best color.",
+  "Noted, {other}: you took {goods}. {color} must be your best color.",
   "You took {goods}, {other}. I think you need {color} most."
  ],
  "suspected": [

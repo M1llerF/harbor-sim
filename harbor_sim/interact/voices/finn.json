@@ -17,21 +17,21 @@
   "Bid $0 for {other}'s {goods}. Smelled odd."
  ],
  "bluffed": [
-  "Said {amount}. Bid {bid}. Oldest trick there is.",
-  "My {amount} was a fib. I bid {bid}.",
-  "I bid {bid}, not {amount}. Never trust a sailor.",
-  "Said I bid {amount}? It was {bid}. Heh."
+  "Said {amount} for {cargo}. Bid {bid}. Oldest trick there is.",
+  "My {amount} for {cargo} was a fib. I bid {bid}.",
+  "I bid {bid} for {cargo}, not {amount}. Never trust a sailor.",
+  "Said I bid {amount} for {cargo}? It was {bid}. Heh."
  ],
  "honest": [
-  "Said {amount}. Bid {amount}. Felt strange.",
-  "I bid {amount}, like I told you. Don't get used to it.",
-  "Told you I bid {amount}. Nobody listens."
+  "Said {amount} for {cargo}. Bid {amount}. Felt strange.",
+  "I bid {amount} for {cargo}, like I told you. Don't get used to it.",
+  "Told you I bid {amount} for {cargo}. Nobody listens."
  ],
  "called": [
-  "{other} said {amount}. Bid {bid}. I smelled it.",
-  "You said {amount}, {other}. You bid {bid}. Nice try.",
-  "{other} bid {bid}, not {amount}. Fibber.",
-  "Heard {amount} from {other}. Real bid was {bid}. Hm."
+  "{other} said {amount} for {cargo}. Bid {bid}. I smelled it.",
+  "You said {amount} for {cargo}, {other}. You bid {bid}. Nice try.",
+  "{other} bid {bid} for {cargo}, not {amount}. Fibber.",
+  "Heard {other} say {amount} for {cargo}. Real bid was {bid}. Hm."
  ],
  "pitch": [
   "Selling my {goods}. A bid of {amount} would do.",
@@ -84,7 +84,7 @@
  ],
  "outbid": [
   "I bid {mine} for the Bank's {thing}. {other} bids {offer}. Bah.",
-  "{other} bid {offer} at the Bank. Beats my {mine}. Banks.",
+  "{other} bid {offer} at the Bank. Beats my {mine}. Never liked banks.",
   "You bid {offer} at the Bank, {other}? I was winning with {mine}.",
   "There goes the Bank's {thing}. {other}'s {offer} beats my {mine}.",
   "Outbid at the Bank. {other} bids {offer}, I had {mine}."
@@ -124,10 +124,10 @@
   "No move from me this turn. Tide's wrong."
  ],
  "suspect": [
-  "{other} got {goods}. {color}'s worth most to you, I reckon.",
+  "You got {goods}, {other}. {color}'s worth most to you, I reckon.",
   "{goods}, {other}? Your best color's {color}, I bet.",
   "Saw you take {goods}, {other}. {color}'s your best, isn't it?",
-  "{other} took {goods}. You need {color}. I notice things."
+  "You took {goods}, {other}. You need {color}. I notice things."
  ],
  "suspected": [
   "{color}? Could be, {other}. Could be not.",

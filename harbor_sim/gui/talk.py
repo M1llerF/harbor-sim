@@ -22,6 +22,7 @@ from .tools.pixel.art.master import MASTER
 
 SHOW_MS, SHOW_LETTER_MS = 1300, 42      # how long a line stays: a moment, and more for each letter
 BEAT_SHARE = 0.6                        # the answer comes after this share of the line before it
+ALONE = {"hello"}                       # lines that answer nobody: each waits until the one before is gone
 ABOUT_BIDS = {"claim", "out", "pitch"}  # said about a delivery's bids: stale once they are open
 WIDTH = 190                             # logical pixels a line of words may take
 CREST = 12                              # the width of the emblem's field at the left of a bubble
@@ -33,6 +34,11 @@ COMPANY = re.compile("|".join(colour.title() for colour in PLATE))
 
 def reading_ms(text: str) -> int:
     return SHOW_MS + SHOW_LETTER_MS * len(text)
+
+
+def _share(speech) -> float:
+    """How much of a line's time passes before the next one starts."""
+    return 1 if speech.kind in ALONE else BEAT_SHARE
 
 
 def bubble(name: str, text: str, colour: str) -> np.ndarray:
@@ -108,7 +114,7 @@ class TalkBubbles:
         self.showing[speech.seat] = (speech, root.after(time, lambda: self._end(speech.seat)),
                                      bubble(speech.name.split(" (")[0], speech.text, colour), colour)
         if self.waiting:
-            self.next_line = root.after(int(time * BEAT_SHARE), self._speak)
+            self.next_line = root.after(int(time * _share(speech)), self._speak)
         self.place()
 
     def silence(self) -> None:
@@ -122,9 +128,8 @@ class TalkBubbles:
 
     def time_left(self) -> int:
         """Milliseconds until the running conversation has been read."""
-        lines = [speech.text for speech, *_ in self.showing.values()] + [speech.text for speech in self.waiting]
-        times = [reading_ms(text) for text in lines]
-        return int(sum(times[:-1]) * BEAT_SHARE + times[-1]) if times else 0
+        lines = [speech for speech, *_ in self.showing.values()] + self.waiting
+        return int(sum(reading_ms(line.text) * _share(line) for line in lines[:-1]) + reading_ms(lines[-1].text)) if lines else 0
 
     def _drop(self, seat: int) -> None:
         if seat in self.showing:

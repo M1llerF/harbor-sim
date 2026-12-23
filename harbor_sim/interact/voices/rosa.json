@@ -17,21 +17,21 @@
   "{other}'s {goods}? Not for me! I bid $0!"
  ],
  "bluffed": [
-  "I SAID I bid {amount}, but I bid {bid}! Fooled you!",
-  "{amount}? That was just talk! My real bid was {bid}!",
-  "You believed my {amount}? I really bid {bid}, darling!",
-  "My {amount} was for show! My real bid was {bid}!"
+  "I SAID {amount} for {cargo}, but I bid {bid}! Fooled you!",
+  "{amount} for {cargo}? Just talk! My real bid was {bid}!",
+  "You believed my {amount} for {cargo}? I really bid {bid}, darling!",
+  "My {amount} for {cargo} was for show! My real bid was {bid}!"
  ],
  "honest": [
-  "I said I bid {amount}, and I did! Rosa never lies! Much!",
-  "See? I bid {amount}, just like I told you! Shocking, isn't it?",
-  "My bid really was {amount}! Write down the date!"
+  "I said {amount} for {cargo}, and I bid it! Rosa never lies! Much!",
+  "See? I bid {amount} for {cargo}, just like I told you!",
+  "I really did bid {amount} for {cargo}! Write down the date!"
  ],
  "called": [
-  "{other} said {amount} but bid {bid}! I taught them that trick!",
-  "Ha! {other} promised {amount} and bid {bid}! What a show!",
-  "You said {amount}, {other}! Your real bid was {bid}! Busted!",
-  "{other}, you told us {amount}! You bid {bid}! I LOVE it!"
+  "{other} said {amount} for {cargo} but bid {bid}! I taught them that trick!",
+  "Ha! {other} promised {amount} for {cargo} and bid {bid}! What a show!",
+  "You said {amount} for {cargo}, {other}! Your real bid was {bid}! Busted!",
+  "{other}, you told us {amount} for {cargo}! You bid {bid}! I LOVE it!"
  ],
  "pitch": [
   "Who wants to buy my {goods}? Bid me {amount}!",
@@ -124,9 +124,9 @@
   "I pass this turn! My {cash} and I are planning something big!"
  ],
  "suspect": [
-  "{other} got {goods}! {color} must be your best color, {other}!",
+  "You got {goods}, {other}! {color} must be your best color!",
   "Aha, {other}! {goods}! I bet you score most with {color}!",
-  "{other} grabs {goods}. I bet my hat {color} scores best for you!",
+  "You grabbed {goods}, {other}! I bet my hat {color} scores best for you!",
   "{goods}, {other}? I say {color} is your secret favorite!"
  ],
  "suspected": [
