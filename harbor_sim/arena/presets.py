@@ -1,7 +1,6 @@
 """Baseline opponents: existing agents and style presets of HeuristicAgent.
 
-Each style moves a few parameters away from the evolved 4-player best toward one way of playing.
-`withheld_params` draws a random preset from a secret seed, for opponents nobody could prepare for."""
+Each style moves a few parameters away from the evolved 4-player best toward one way of playing."""
 
 from __future__ import annotations
 
@@ -67,7 +66,3 @@ def random_params(rng: random.Random, spread: float = 1.0, centre: HeuristicPara
         middle = getattr(centre, name)
         values[name] = min(high, max(low, middle + rng.uniform(-spread, spread) * (high - low) / 2))
     return HeuristicParams(**values)
-
-
-def withheld_params(secret_seed: int) -> HeuristicParams:
-    return random_params(random.Random(secret_seed), spread=0.6)

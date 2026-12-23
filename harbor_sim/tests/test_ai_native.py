@@ -1,7 +1,6 @@
 """The native engine must agree with the Python engine, move by move, on whole games."""
 
 import ctypes as ct
-import random
 
 import pytest
 

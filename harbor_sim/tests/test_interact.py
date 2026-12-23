@@ -15,9 +15,8 @@ from harbor_sim.events import BidSealed
 from harbor_sim.interact import describe
 from harbor_sim.interact.catalog import ActionCatalog, CardAction, Entry
 from harbor_sim.interact.flow_run import Choose, FlowRun, Place
-from harbor_sim.interact.flows import FLOW, FLOWS
-from harbor_sim.interact.pieces import (PIECE_KINDS, WAREHOUSE, Token, container, count_in, factory, ship_token,
-                                        sprite_key)
+from harbor_sim.interact.flows import FLOWS
+from harbor_sim.interact.pieces import (PIECE_KINDS, WAREHOUSE, Token, container, count_in, factory, ship_token)
 from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.interact.specs import tray
 from harbor_sim.movegen import SimplePricing, legal_moves
@@ -32,6 +31,7 @@ from .builders import B, R, W, delivering_game, game, stock
 from .test_ledger import snapshot
 
 TOKEN = Token(Piece.AUCTION_TOKEN)
+FLOW = {flow.name: flow for flow in FLOWS}
 
 
 def own_effects(state: GameState, move: Move) -> GameState:
@@ -173,8 +173,6 @@ def test_pieces_are_configured_once():
     assert set(PIECE_KINDS) == set(Piece)
     assert {kind for kind, row in PIECE_KINDS.items() if row.draggable} == {
         Piece.CONTAINER, Piece.FACTORY, Piece.WAREHOUSE, Piece.SHIP, Piece.AUCTION_TOKEN}
-    assert sprite_key(container(R)) == "container-red" and sprite_key(ship_token(2)) == "ship-2"
-    assert sprite_key(WAREHOUSE) == "warehouse"
     s = game(3)
     assert count_in(s, lot(Side.FACTORY, 0, 2), container(R)) == 1
     assert count_in(s, lot(Side.FACTORY, 0, 9), container(R)) == 0

@@ -56,7 +56,6 @@ class ArtImages:
     (from a name to RGBA at 1x) looked up in order: the scene's, then the strip's."""
 
     pixel_exact = True      # sprites are placed by their top-left corner on the scale's grid
-    ui = 0.3                # lines and native text relative to the photo table's sizes
 
     def __init__(self, master: tk.Misc, sources: Iterable[Mapping[str, np.ndarray]] = (), scale: int = 3):
         self.master = master

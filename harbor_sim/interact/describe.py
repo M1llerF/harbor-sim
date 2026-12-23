@@ -28,10 +28,6 @@ from ..zones import ZoneKind
 
 ROMAN = ("I", "II", "III")
 
-GROUP_ORDER = ("Build factory", "Build warehouse", "Produce", "Buy from factory", "Buy from harbor",
-               "Load from Bank", "Sail", "Reprice", "Call Bank", "Take loan", "Repay loan",
-               "End turn", "Bid", "Accept / Buy out", "Reshelve", "Place in Bank", "Seize")
-
 
 def seat_names(state: GameState, human_seat: Optional[int]) -> list[str]:
     return [player.color.value.title() + (" (you)" if player.index == human_seat else "")
@@ -54,36 +50,10 @@ def cost_text(lots: Lots) -> str:
     return f"${lots.cost()}"
 
 
-def move_group(move: Move) -> str:
-    if isinstance(move, Sail):
-        if isinstance(move.anchor, HarborPurchase):
-            return "Buy from harbor"
-        if isinstance(move.anchor, LoadFromBank):
-            return "Load from Bank"
-        return "Sail"
-    return _GROUPS[type(move)]
-
-
-_GROUPS = {
-    BuildFactory: "Build factory", BuildWarehouse: "Build warehouse", Produce: "Produce",
-    FactoryPurchase: "Buy from factory", HarborPurchase: "Buy from harbor",
-    LoadFromBank: "Load from Bank", Reprice: "Reprice", StartBankAuction: "Call Bank",
-    RaiseBankBid: "Call Bank", TakeLoan: "Take loan", RepayLoan: "Repay loan", EndTurn: "End turn",
-    Bid: "Bid", AcceptBid: "Accept / Buy out", BuyOut: "Accept / Buy out", Reshelve: "Reshelve",
-    PlaceInBank: "Place in Bank", Seize: "Seize",
-}
-
-
 def describe_move(move: Move, state: GameState, actor: int, names: Sequence[str],
                   reveal_bid: bool = True) -> str:
     """`state` is the state just before the move."""
     return f"{names[actor]} {_verb_phrase(move, state, actor, names, reveal_bid)}."
-
-
-def option_text(move: Move, state: GameState, actor: int, names: Sequence[str]) -> str:
-    """A move as an entry in the human's list of choices: the verb phrase, capitalised."""
-    phrase = _verb_phrase(move, state, actor, names, True)
-    return phrase[0].upper() + phrase[1:]
 
 
 def _verb_phrase(move: Move, state: GameState, actor: int, names: Sequence[str], reveal_bid: bool) -> str:
@@ -295,18 +265,8 @@ def scoring_card_rows(card: tuple[C.Color, ...]) -> list[tuple[C.Color, str]]:
     return [(color, value(v)) for color, v in zip(card, C.SCORING_ROW_VALUES)]
 
 
-def card_summary(card: tuple[C.Color, ...]) -> str:
-    """A card in one line, e.g. "white $10, green $10/5, red $6, blue $4, yellow $2"."""
-    def value(v: Optional[int]) -> str:
-        return f"${C.TWO_VALUE_FULL}/{C.TWO_VALUE_PARTIAL}" if v is None else f"${v}"
-    return ", ".join(f"{color.value} {value(v)}" for color, v in zip(card, C.SCORING_ROW_VALUES))
-
-
 def money(amount: int) -> str:
     return f"-${-amount}" if amount < 0 else f"${amount}"
-
-
-SCORE_COLUMNS = ("Player", "Cash", "Island", "Leftovers", "Loans", "Total", "Factory stock (tiebreak)")
 
 
 def score_rows(scores: Sequence[Score], names: Sequence[str]) -> list[tuple[str, ...]]:

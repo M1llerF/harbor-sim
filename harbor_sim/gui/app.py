@@ -1,4 +1,4 @@
-"""The main window: `python -m harbor_sim.gui [--demo] [--auto-close] [--skin art|photo] [--postscript FILE]`.
+"""The main window: `python -m harbor_sim.gui [--demo] [--auto-close] [--skin art|photo]`.
 
 The table is drawn in a skin (skins.py), centred in the window at the largest scale that fits:
 - `art` (the default): the hand-drawn pixel table (artscene.py) on the 640x360 grid at a
@@ -67,7 +67,7 @@ HOUSE_LOOK_MS = 300
 
 class HarborApp(HumanPlay, Pacing, Highlights):
     def __init__(self, root: tk.Tk, *, delay_ms: int = 600, auto_close: bool = False,
-                 postscript: Optional[str] = None, skin: Optional[str] = None, stepping: str = "off",
+                 skin: Optional[str] = None, stepping: str = "off",
                  lively: bool = False):
         self.root = root
         # The look: the one asked for (the default skin if none), or the photos if its images
@@ -77,7 +77,6 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         if self.skin_note:
             print(self.skin_note, file=sys.stderr)
         self.auto_close = auto_close
-        self.postscript = postscript
         self.errors: list[str] = []
         self.session: Optional[GameSession] = None
         self.config: Optional[GameConfig] = None
@@ -410,9 +409,6 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.end_shown = True
         self.refresh()
         self.show_scores()
-        if self.postscript:
-            _, _, right, bottom = (float(v) for v in self.canvas.cget("scrollregion").split())
-            self.canvas.postscript(file=self.postscript, colormode="color", x=0, y=0, width=right, height=bottom)
         if self.auto_close:
             print(self._summary())
             self.root.after(800, self.root.destroy)

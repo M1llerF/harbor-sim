@@ -153,7 +153,7 @@ def cradle(wiper):
     return put(g, 6, wiper, ("wg", ".s")).rows()
 
 
-KRAKENS = {"suit_walk": (frames(suit(STRIDE), suit(CLOSE)), SUIT), "limo_e": ((LIMO,), SUIT), "limo_n": ((turned(LIMO),), SUIT),
+KRAKENS = {"suit_walk": (frames(suit(STRIDE), suit(CLOSE)), SUIT), "limo_n": ((turned(LIMO),), SUIT),
            "limo_s": ((mirrored(turned(LIMO)),), SUIT), "cradle": ((cradle(1), cradle(3)), SUIT)}
 
 # Saint Krill: parcels by fork and by air.

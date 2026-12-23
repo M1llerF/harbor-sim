@@ -159,9 +159,6 @@ class Mount:
         return Quad((self.point(rect.x0, rect.y0), self.point(rect.x1, rect.y0),
                      self.point(rect.x1, rect.y1), self.point(rect.x0, rect.y1)))
 
-    def outline(self) -> Quad:
-        return self.quad(Rect(0, 0, self.w, self.h))
-
 
 def direction(heading: float) -> Point:
     return turn(heading)

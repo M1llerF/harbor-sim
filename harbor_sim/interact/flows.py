@@ -347,5 +347,3 @@ FLOWS: tuple[ActionFlow, ...] = (
               minimum=lambda run: run.view.pending.count, limit=lambda run: run.view.pending.count),
     ), _seize),
 )
-
-FLOW = {flow.name: flow for flow in FLOWS}

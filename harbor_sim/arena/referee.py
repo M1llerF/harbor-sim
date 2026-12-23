@@ -76,7 +76,6 @@ class SeatStats:
     bank_left: float = 0.0
     cpu_seconds: float = 0.0
     peak_memory_mb: float = 0.0
-    init_seconds: float = 0.0
     pid: int = 0
 
 
@@ -264,9 +263,7 @@ def run_match(specs: list[BotSpec], seed: int, *, length: str = "standard", time
                             dict(spec.options))
             seats[i].start(info, bot_seed(seed, i))
         for i, seat in enumerate(seats):
-            init_start = time.perf_counter()
             problem = seat.ready(time_control.init_limit)
-            stats[i].init_seconds = time.perf_counter() - init_start
             if problem is not None:
                 stats[i].crashed = stats[i].forfeited = True
                 stats[i].errors.append(f"init: {problem}"[:2000])

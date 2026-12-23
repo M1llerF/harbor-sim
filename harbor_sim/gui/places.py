@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import NamedTuple, Optional, Sequence
 
-from ..events import Built, CashPaid, ContainersMoved, Event
+from ..events import Built, ContainersMoved, Event
 from ..zones import SUPPLY, Piece, ZoneId, ZoneKind
 from .geometry import Point
 from .pixels import pixels

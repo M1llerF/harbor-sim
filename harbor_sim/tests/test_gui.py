@@ -56,8 +56,6 @@ def test_every_move_type_gets_a_description_and_group():
                 text = describe.describe_move(move, before, actor, session.names)
                 assert text.startswith(session.names[actor]) and text.endswith(".")
                 assert "(" not in text.split(" ")[1], text      # not the repr fallback
-                assert describe.move_group(move) in describe.GROUP_ORDER
-                assert describe.option_text(move, before, actor, session.names)
     assert seen == ALL_MOVE_TYPES
 
 
@@ -85,7 +83,7 @@ def test_human_moves_go_through_the_engine():
 
     owned = session.state.players[session.human].board.factories[0]
     before = repr(session.state)
-    reason = session.try_play(BuildFactory(owned))
+    reason = refusal(session, BuildFactory(owned))
     assert reason == "already own a factory of that colour"
     assert repr(session.state) == before
     with pytest.raises(IllegalMove):
@@ -100,19 +98,26 @@ def test_human_moves_go_through_the_engine():
         session.play(EndTurn())
 
 
+def refusal(session, move):
+    """The engine's reason for refusing the move."""
+    with pytest.raises(IllegalMove) as error:
+        session.play(move)
+    return str(error.value)
+
+
 def test_custom_layouts_are_judged_by_apply():
     session = human_session(seed=2)
     me = session.state.players[session.human]
     color = me.board.factories[0]
     split = Lots.of({1: Counter({color: 1}), 4: Counter({color: 1})})
-    assert session.try_play(Produce(split)) is None
+    session.play(Produce(split))
     assert me is not session.state.players[session.human]
     assert session.state.players[session.human].board.factory_district.layout() == split
 
-    reason = session.try_play(Reprice(Side.FACTORY, Lots.of({3: Counter({W: 9})})))
+    reason = refusal(session, Reprice(Side.FACTORY, Lots.of({3: Counter({W: 9})})))
     assert reason == "layout must hold exactly the stored containers"
     seller = session.state.opponents(session.human)[0]
-    reason = session.try_play(FactoryPurchase(seller, Lots.of({1: Counter({W: 5})}), Lots()))
+    reason = refusal(session, FactoryPurchase(seller, Lots.of({1: Counter({W: 5})}), Lots()))
     assert reason == "those containers are not for sale"
 
 
@@ -182,8 +187,6 @@ def test_score_table_text():
     from harbor_sim.engine.scoring import Score
     rows = describe.score_rows([Score(0, cash=3, island=10, leftovers=2, loans=22, factory_containers=1)], ["Teal"])
     assert rows == [("Teal", "$3", "$10", "$2", "-$22", "-$7", "1")]
-    card = (W, G, R, B, Y)
-    assert describe.card_summary(card) == "white $10, green $10/5, red $6, blue $4, yellow $2"
 
 
 def _window(skin=None):

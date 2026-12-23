@@ -55,11 +55,6 @@ class Role(str, Enum):
     TABLE = "table"
 
 
-class Visibility(str, Enum):
-    PUBLIC = "public"
-    OWNER = "owner"
-
-
 class ZoneId(NamedTuple):
     """`key` is the lot price (FACTORY_LOT, HARBOR_LOT), the lot index (BANK_LOT, BANK_CASH),
     the Side of a container bid or None for a cash bid (BANK_BID), or the Location (DOCK)."""
@@ -86,7 +81,6 @@ class ZoneRules:
     room: Optional[Callable[[GameState, ZoneId], int]] = None
     # Dollars per container left here at the end of the game.
     leftover_value: Optional[int] = None
-    visibility: Visibility = Visibility.PUBLIC
     # False for pieces carried by the pending decision rather than stored on the board.
     stored: bool = True
 
@@ -173,7 +167,7 @@ ZONE_KINDS: dict[ZoneKind, ZoneRules] = {
         cash=CashAccount(_bid_cash, _credit_bank_bid)),
     # Hidden until the bidding round closes. observe() withdraws sealed bids from views.
     ZoneKind.DELIVERY_BID: ZoneRules(_CASH, Role.PLAYER, cash=CashAccount(
-        lambda s, z: s.delivery.bids[z.owner], _credit_delivery_bid), visibility=Visibility.OWNER),
+        lambda s, z: s.delivery.bids[z.owner], _credit_delivery_bid)),
     ZoneKind.IN_HAND: ZoneRules(_CONTAINER, Role.PLAYER, containers=_in_hand, stored=False),
     ZoneKind.PURSE: ZoneRules(_CASH, Role.PLAYER, cash=CashAccount(
         lambda s, z: s.players[z.owner].cash, _credit_purse)),

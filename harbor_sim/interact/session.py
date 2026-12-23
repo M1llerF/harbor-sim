@@ -106,10 +106,6 @@ class GameSession:
         self.committed, self.turn, self.flow = value, None, None
 
     @property
-    def record_path(self) -> Optional[Path]:
-        return self.record.path
-
-    @property
     def spectating(self) -> bool:
         return self.human is None
 
@@ -166,9 +162,6 @@ class GameSession:
         # Movegen runs on the real state, as play.py does. For the human's own decision it
         # gives the same list as their view.
         return legal_moves(self.state, self.human_pricing) if self.human_to_move and not self.pending_commit else []
-
-    def option_text(self, move: Move) -> str:
-        return describe.option_text(move, self.display_state(), self.human, self.names)
 
     def catalog(self) -> ActionCatalog:
         """What the human can do now (nothing while it is not their decision)."""
@@ -384,13 +377,6 @@ class GameSession:
             raise IllegalMove(verdict.reason)
         if self.pending_commit:
             self.confirm_commit()
-
-    def try_play(self, move: Move) -> Optional[str]:
-        try:
-            self.play(move)
-        except IllegalMove as error:
-            return str(error)
-        return None
 
     def _play_human(self, move: Move, flow: Optional[FlowRun] = None) -> Verdict:
         """Applies a human move: actions and free moves go into the open turn, answers are committed at once.

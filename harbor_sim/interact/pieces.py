@@ -74,31 +74,20 @@ def _not_counted(state: GameState, zone: ZoneId, token: Token) -> int:
 class PieceKind:
     sprite: str
     by_color: bool       # one sprite per colour
-    fungible: bool       # any piece of the kind (and colour) will do
     draggable: bool      # players move it by hand, the rest move by controls or by the engine
     count: Callable[[GameState, ZoneId, Token], int] = _not_counted
 
 
 PIECE_KINDS: dict[Piece, PieceKind] = {
-    Piece.CONTAINER: PieceKind("container", by_color=True, fungible=True, draggable=True, count=_containers),
-    Piece.FACTORY: PieceKind("factory", by_color=True, fungible=True, draggable=True, count=_factories),
-    Piece.WAREHOUSE: PieceKind("warehouse", by_color=False, fungible=True, draggable=True, count=_warehouses),
-    Piece.SHIP: PieceKind("ship", by_color=False, fungible=False, draggable=True, count=_ships),
-    Piece.CASH: PieceKind("cash", by_color=False, fungible=True, draggable=False),
-    Piece.LOAN: PieceKind("loan card", by_color=False, fungible=True, draggable=False),
-    Piece.AUCTION_TOKEN: PieceKind("auction-token", by_color=False, fungible=True, draggable=True),
-    Piece.BID_MARKER: PieceKind("bid marker", by_color=False, fungible=False, draggable=False),
+    Piece.CONTAINER: PieceKind("container", by_color=True, draggable=True, count=_containers),
+    Piece.FACTORY: PieceKind("factory", by_color=True, draggable=True, count=_factories),
+    Piece.WAREHOUSE: PieceKind("warehouse", by_color=False, draggable=True, count=_warehouses),
+    Piece.SHIP: PieceKind("ship", by_color=False, draggable=True, count=_ships),
+    Piece.CASH: PieceKind("cash", by_color=False, draggable=False),
+    Piece.LOAN: PieceKind("loan card", by_color=False, draggable=False),
+    Piece.AUCTION_TOKEN: PieceKind("auction-token", by_color=False, draggable=True),
+    Piece.BID_MARKER: PieceKind("bid marker", by_color=False, draggable=False),
 }
-
-
-def sprite_key(token: Token) -> str:
-    """e.g. "container-red", "factory-blue", "ship-2" (by owner seat), "warehouse"."""
-    kind = PIECE_KINDS[token.piece]
-    if kind.by_color:
-        return f"{kind.sprite}-{token.color.value}"
-    if token.owner is not None:
-        return f"{kind.sprite}-{token.owner}"
-    return kind.sprite
 
 
 def count_in(state: GameState, zone: ZoneId, token: Token) -> int:

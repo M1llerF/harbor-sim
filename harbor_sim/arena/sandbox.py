@@ -75,13 +75,11 @@ if WINDOWS:
     _k32.AssignProcessToJobObject.argtypes = [W.HANDLE, W.HANDLE]
     _k32.TerminateJobObject.argtypes = [W.HANDLE, W.UINT]
     _k32.CloseHandle.argtypes = [W.HANDLE]
-    _k32.QueryUnbiasedInterruptTime.argtypes = [ctypes.POINTER(ctypes.c_ulonglong)]
     _adv.SetSecurityInfo.argtypes = [W.HANDLE, ctypes.c_int, W.DWORD, ctypes.c_void_p, ctypes.c_void_p,
                                      ctypes.c_void_p, ctypes.c_void_p]
     _adv.SetNamedSecurityInfoW.argtypes = [W.LPWSTR, ctypes.c_int, W.DWORD, ctypes.c_void_p, ctypes.c_void_p,
                                            ctypes.c_void_p, ctypes.c_void_p]
     _nt.NtResumeProcess.argtypes = [W.HANDLE]
-    _nt.NtSuspendProcess.argtypes = [W.HANDLE]
 
 
 def _check(ok, what: str) -> None:
@@ -115,16 +113,6 @@ def _protect_process(handle: int) -> None:
     error = _adv.SetSecurityInfo(handle, 6, LABEL_SECURITY_INFORMATION, None, None, None, sacl)
     if error:
         raise OSError(f"labelling the bot process failed: {ctypes.WinError(error)}")
-
-
-def unbiased_seconds() -> float:
-    """Seconds since boot, not counting sleep or hibernation."""
-    if not WINDOWS:
-        import time
-        return time.monotonic()
-    value = ctypes.c_ulonglong()
-    _k32.QueryUnbiasedInterruptTime(ctypes.byref(value))
-    return value.value / 1e7
 
 
 def low_python(folder: Path) -> Path:

@@ -50,4 +50,4 @@ def test_thinking_leaves_the_session_alone(monkeypatch):
     move = session.bot_choice()()
     assert repr(session.committed) == before and session.moves_played == 0
     session.bot_play(move)
-    assert session.moves_played == 1 and session.record_path is None
+    assert session.moves_played == 1 and session.record.path is None

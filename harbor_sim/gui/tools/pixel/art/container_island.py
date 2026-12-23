@@ -236,7 +236,7 @@ PAD_SLOTS = _pad_slots()
 # More than the pad can hold one by one: a stack for each colour with its count on it, every colour always in the
 # same place. The stacks are 13 x 11 and share their outlines, so all five fit beside the badge.
 STACK_AT = {"white": (0, -17), "green": (-12, -7), "red": (0, -7), "blue": (-12, 3), "yellow": (0, 3)}
-STACK_W, STACK_H = 13, 11
+STACK_W = 13
 STACK_INK = {"red": "white", "blue": "white"}            # the count's colour, ink on the light ones
 NARROW = {"1": (".#.", "##.", ".#.", ".#.", ".#.", ".#.", "###"),      # so that two digits keep clear of the outline
           "0": (".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###.")}
