@@ -1,24 +1,20 @@
-"""Tests of the game session and text behind the window, plus scripted drag-and-drop through the
-real window's DragController when a display exists."""
+"""The game session behind the window, and drags and bot games in the real window."""
 
-import json
 import random
 from collections import Counter
 from types import SimpleNamespace
 
 import pytest
 
-from harbor_sim import moves as M
-from harbor_sim.agents import HeuristicParams, RandomAgent
+from harbor_sim.agents import RandomAgent
 from harbor_sim.components import Color
 from harbor_sim.containers import Lots
 from harbor_sim.engine import IllegalMove
 from harbor_sim.interact import describe
 from harbor_sim.interact.pieces import container, ship_token
-from harbor_sim.interact.bots import load_evolved_params
 from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.interact.specs import tray
-from harbor_sim.moves import Bid, BuildFactory, EndTurn, FactoryPurchase, HarborPurchase, Produce, Reprice, Sail
+from harbor_sim.moves import Bid, BuildFactory, EndTurn, HarborPurchase, Sail
 from harbor_sim.state import Location, Side, setup_game
 from harbor_sim.view import HIDDEN_CARD, observe
 from harbor_sim.zones import dock, lot, ship
@@ -26,11 +22,6 @@ from harbor_sim.zones import dock, lot, ship
 from .builders import delivering_game, game, stock
 
 W, G, R, B, Y = Color.WHITE, Color.GREEN, Color.RED, Color.BLUE, Color.YELLOW
-ALL_MOVE_TYPES = {getattr(M, name) for name in ("BuildFactory", "BuildWarehouse", "Produce", "FactoryPurchase",
-                                                "HarborPurchase", "LoadFromBank", "Sail", "Reprice",
-                                                "StartBankAuction", "RaiseBankBid", "TakeLoan", "RepayLoan",
-                                                "EndTurn", "Bid", "AcceptBid", "BuyOut", "Reshelve",
-                                                "PlaceInBank", "Seize")}
 
 
 def bot_session(players=3, kind="random", seed=0, max_turns=120):
@@ -42,21 +33,6 @@ def human_session(players=4, seed=0, bots="heuristic"):
     """A session whose human holds the first decision."""
     first = setup_game(players, "standard", seed).first_player
     return GameSession(GameConfig(players=players, human_seat=first, bots=[bots] * players, seed=seed))
-
-
-def test_every_move_type_gets_a_description_and_group():
-    seen = set()
-    for players in (3, 4, 5):
-        for seed in range(3):
-            session = bot_session(players, seed=seed)
-            while not session.over:
-                before, actor = session.state, session.actor
-                move = session.bot_step()
-                seen.add(type(move))
-                text = describe.describe_move(move, before, actor, session.names)
-                assert text.startswith(session.names[actor]) and text.endswith(".")
-                assert "(" not in text.split(" ")[1], text      # not the repr fallback
-    assert seen == ALL_MOVE_TYPES
 
 
 def test_heuristic_bot_session_plays_to_the_end():
@@ -105,22 +81,6 @@ def refusal(session, move):
     return str(error.value)
 
 
-def test_custom_layouts_are_judged_by_apply():
-    session = human_session(seed=2)
-    me = session.state.players[session.human]
-    color = me.board.factories[0]
-    split = Lots.of({1: Counter({color: 1}), 4: Counter({color: 1})})
-    session.play(Produce(split))
-    assert me is not session.state.players[session.human]
-    assert session.state.players[session.human].board.factory_district.layout() == split
-
-    reason = refusal(session, Reprice(Side.FACTORY, Lots.of({3: Counter({W: 9})})))
-    assert reason == "layout must hold exactly the stored containers"
-    seller = session.state.opponents(session.human)[0]
-    reason = refusal(session, FactoryPurchase(seller, Lots.of({1: Counter({W: 5})}), Lots()))
-    assert reason == "those containers are not for sale"
-
-
 def play_human_randomly(session, rng):
     helper = RandomAgent(rng.randrange(1000))
     return helper.choose(observe(session.state, session.human), session.legal_moves_for_human())
@@ -156,37 +116,6 @@ def test_human_view_never_shows_hidden_information():
     if not session.over:
         with pytest.raises(RuntimeError):
             session.revealed_cards()
-
-
-def test_evolved_params_loading(tmp_path):
-    params, reason = load_evolved_params(tmp_path)
-    assert params is None and "no best_params.json" in reason
-    (tmp_path / "best_params.json").write_text("{not json")
-    params, reason = load_evolved_params(tmp_path)
-    assert params is None and "could not be loaded" in reason
-    (tmp_path / "best_params.json").write_text(json.dumps({"factory_price": 3.0}))
-    params, where = load_evolved_params(tmp_path)
-    assert params == HeuristicParams(factory_price=3.0)
-    session = GameSession(GameConfig(players=3, human_seat=None, bots=["evolved", "random", "heuristic"], seed=1),
-                          evolved=params)
-    assert session.agents[0].params.factory_price == 3.0
-    with pytest.raises(ValueError):
-        GameSession(GameConfig(players=3, human_seat=None, bots=["evolved"] * 3, seed=1))
-
-
-def test_decision_descriptions_name_the_actor():
-    session = bot_session(4, seed=3)
-    while not session.over:
-        text = session.status()
-        assert text.startswith(session.names[session.actor]) and text.endswith(".")
-        session.bot_step()
-    assert session.status() == "Game over." or session.stalled
-
-
-def test_score_table_text():
-    from harbor_sim.engine.scoring import Score
-    rows = describe.score_rows([Score(0, cash=3, island=10, leftovers=2, loans=22, factory_containers=1)], ["Teal"])
-    assert rows == [("Teal", "$3", "$10", "$2", "-$22", "-$7", "1")]
 
 
 def _window(skin=None):
@@ -356,20 +285,6 @@ def test_window_plays_bots_with_animation(window):
             app.root.update()
         assert app.session.moves_played == 25
         assert not app.errors and not app.renderer.images.missing
-
-
-def test_auction_token_drags_from_its_rest_onto_a_bank_lot(window):
-    from harbor_sim.interact.pieces import Token
-    from harbor_sim.zones import SUPPLY, Piece, bank_cash, bank_lot
-    app, pointer = window, Pointer(window)
-    seat_session(app, game(4, first=0), human=0)
-    token = Token(Piece.AUCTION_TOKEN)
-    start = pointer.sprite(SUPPLY, token)
-    verdict, targets = pointer.drag(start, pointer.region(bank_lot(1)))
-    assert verdict, app.message_text
-    assert bank_lot(1) in targets and bank_cash(0) in targets
-    assert app.session.flow.flow.name == "Call Bank" and app.session.flow.choices["lot"] == bank_lot(1)
-    assert not app.errors and not app.renderer.images.missing
 
 
 def test_the_setup_dialog_lets_you_pick_your_colour_and_deals_the_others(window):

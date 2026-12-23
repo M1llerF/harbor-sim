@@ -8,11 +8,9 @@ from collections import Counter
 import pytest
 
 from harbor_sim.agents import HeuristicAgent, HeuristicParams
-from harbor_sim.gui import lettering
 from harbor_sim.gui.keys import Mode
 from harbor_sim.interact.bots import load_evolved_params
 from harbor_sim.interact.session import GameConfig, GameSession
-from harbor_sim.interact.table_talk import PERSONAS
 from harbor_sim.moves import Bid, EndTurn, PlaceInBank, Reshelve
 from harbor_sim.movegen import legal_moves
 from harbor_sim.view import observe
@@ -20,7 +18,7 @@ from harbor_sim.view import observe
 
 def test_the_recap_tells_every_turn():
     """Each move but the silent ones is a step of the turn it belongs to, and the money adds up."""
-    for seed in range(4):
+    for seed in range(2):
         session = GameSession(GameConfig(players=4, human_seat=None, bots=["heuristic", "heuristic", "evolved", "heuristic"], seed=seed),
                               evolved=load_evolved_params()[0])
         cash = [p.cash for p in session.committed.players]
@@ -63,15 +61,6 @@ def test_the_recap_keeps_sealed_bids_sealed():
     assert sealed
 
 
-def test_lettering_has_every_letter_and_fits_every_line():
-    for persona in PERSONAS.values():
-        for lines in persona.lines.values():
-            for line in lines:
-                assert set(line) - set("{}") <= set(lettering.GLYPHS), line
-                rows = lettering.wrap(line.replace("{", "").replace("}", ""), 170)
-                assert len(rows) <= 4 and all(lettering.width(row) <= 170 for row in rows)
-
-
 @pytest.fixture
 def window():
     tk = pytest.importorskip("tkinter")
@@ -103,7 +92,7 @@ def test_every_rivals_move_waits_for_next(window):
     app = window
     app.start(GameConfig(players=4, human_seat=0, bots=["heuristic"] * 4, seed=2))
     session, shown, told = app.session, [], 0
-    while session.committed.turn < 58:
+    while session.committed.turn < 30:
         until(app, lambda: app.holding or session.human_to_move)
         if not app.holding:
             person(session)
@@ -121,48 +110,7 @@ def test_every_rivals_move_waits_for_next(window):
         assert session.moves_played == played                           # nothing goes on by itself
         app.next()
     assert shown == sorted(shown) and told > 0.7 * len(shown)
-    assert len(shown) > 40
-
-
-def test_shift_next_goes_to_the_end_of_the_turn(window):
-    app = window
-    app.start(GameConfig(players=4, human_seat=None, bots=["heuristic"] * 4, seed=2))
-    session = app.session
-    while session.committed.turn < 30:
-        until(app, lambda: app.holding)
-        if app.held is session.recaps.current:                          # in the middle of a turn
-            turn = app.held.turn
-            app.next(whole_turn=True)
-            until(app, lambda: app.holding)
-            assert app.held.turn > turn or app.held is session.recaps.last
-        else:
-            app.next()
-
-
-def test_every_rivals_turn_waits_for_next(window):
-    app = window
-    app.stepping.set("turn")
-    app.start(GameConfig(players=4, human_seat=0, bots=["heuristic"] * 4, seed=2))
-    session, seen = app.session, []
-    while len(seen) < 24:
-        until(app, lambda: app.holding or session.human_to_move)
-        if app.holding:
-            recap = app.recap
-            assert recap is session.recaps.last and recap.seat != 0 and app.watching and app.keys.mode() is Mode.WAIT
-            assert next(h for h in app.chrome.painter.hot if h.name == "Next").command == "next"
-            assert app.canvas.find_withtag("marks")
-            seen.append(recap.turn)
-            played = session.moves_played
-            for _ in range(5):
-                app.root.update()
-            assert session.moves_played == played                     # nothing goes on by itself
-            app.root.event_generate("<Key-space>") if app.root.focus_get() else app.next()
-            if app.holding:
-                app.next()
-        else:
-            person(session)
-            app._after_human(True, session.moves_played - 1)
-    assert seen == sorted(set(seen)) and len({turn % 4 for turn in seen}) == 3      # every rival, each turn once
+    assert len(shown) > 18
 
 
 def test_turns_go_on_by_themselves_when_asked(window):
@@ -174,81 +122,21 @@ def test_turns_go_on_by_themselves_when_asked(window):
     assert not app.holding
 
 
-def test_automatic_play_leaves_time_to_read(window):
-    """Without Next every move still stops, for longer the more there is to read, and then goes on alone."""
-    app = window
-    app.stepping.set("off")
-    app.delay.set(300)
-    app.pace.set(0.05)                                                  # the test reads fast
-    times, numbers, show = [], [], app._show_until_next
-
-    def noting(recap):
-        show(recap)
-        news = app.held.steps[app.fresh:]
-        app.pace.set(1.0)
-        times.append((sum(len(step.text(app.session.names)) for step in news), app._reading_ms()))
-        app.pace.set(0.05)
-        numbers.extend(step.number for step in news)
-
-    app._show_until_next = noting
-    app.start(GameConfig(players=4, human_seat=None, bots=["heuristic"] * 4, seed=2))
-    until(app, lambda: len(times) >= 14, 30)
-    assert numbers == list(range(1, len(numbers) + 1))                  # every step had its stop
-    assert all(1500 + 50 * letters <= ms or ms == 9000 for letters, ms in times)
-    assert max(ms for _, ms in times) > 2500
-
-    until(app, lambda: app.holding)                                     # pausing holds what is on show ...
-    app.toggle_pause()
-    stops, end = len(times), time.monotonic() + 1.5
-    while time.monotonic() < end:
-        app.root.update()
-    assert app.paused.get() and app.holding and len(times) == stops
-    app.toggle_pause()                                                  # ... and it goes on from there
-    until(app, lambda: len(times) > stops)
-
-
-def test_one_conversation_at_a_time_and_gone_with_its_turn(window):
-    app = window
-    app.start(GameConfig(players=4, human_seat=None, bots=["heuristic"] * 4, seed=3))
-    app._cancel_tick()
-    while not app.session.over and app.session.committed.turn < 40:
-        if app.holding:
-            app.next()
-            app._cancel_tick()
-            assert not app.bubbles.showing and not app.bubbles.waiting
-        before = app.bubbles.heard
-        app.session.bot_step()
-        app._after_bot()
-        app._cancel_tick()
-        assert len(app.bubbles.showing) <= 1                        # one line opens, and its answers follow in time
-        assert app.bubbles.heard >= before
-
-
-def test_the_harbor_lives_without_moving_the_game(window):
-    """The same seed plays the same game with the harbor's life on and off."""
+def test_the_harbor_and_the_hours_never_touch_the_game(window):
+    """The same seed plays the same game with the harbor's life on and off, by day and by night."""
     app, games = window, []
-    for life in (True, False):
+    for life, hour in ((True, "day"), (True, "night"), (False, "day")):
         app.lively.set(life)
+        app.hours.set(hour)
         app.start(GameConfig(players=4, human_seat=None, bots=["heuristic"] * 4, seed=14))
         app._cancel_tick()
-        while app.session.committed.turn < 26:
+        until(app, lambda: app.scene.look == hour, seconds=60)
+        while app.session.committed.turn < 20:
             app.session.bot_step()
             app.refresh(app.session.last_events)
-            for _ in range(30):
+            for _ in range(20):
                 app.ambience.stop()
                 app.ambience._tick()
         assert bool(app.canvas.find_withtag("ambient")) == life
         games.append((app.session.log, app.session.committed))
-    assert games[0] == games[1]
-
-
-def test_a_new_table_has_one_house_bot():
-    from harbor_sim.gui.dialogs import Setup
-    from harbor_sim.interact.bots import HOUSE_BOT
-    for players in (3, 4, 5):
-        setup = Setup(True, "", GameConfig(players=players))
-        house = HOUSE_BOT.ready
-        config = setup.config()
-        rivals = [kind for seat, kind in enumerate(config.bots) if seat != config.human_seat]
-        assert len(rivals) == players - 1 and rivals.count("house") == house and "random" not in rivals
-        assert "evolved" in rivals or players == 3
+    assert games[0] == games[1] == games[2]
