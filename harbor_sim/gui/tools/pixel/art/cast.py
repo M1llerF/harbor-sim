@@ -4,6 +4,8 @@ Guards, porters, fishers and suits share one body and differ in hat, coat and ge
 letters. Everything faces east. The ink line is part of the picture, and rods, lines and ropes stay thin."""
 from __future__ import annotations
 
+import math
+
 from .container_island import DINO
 from .frames import Grid, mirrored, outlined, turned
 
@@ -222,4 +224,47 @@ WATER = {"whale": ((whale(2, 0), whale(4, 2), whale(4, 5), whale(1, 0)), SEA),
          "bottle": ((bottle(0), bottle(1)), SEA),
          "dino_look": ((tuple(DINO), (".....kk.", "....kgkk", "....kggk", *DINO[3:])), SEA)}
 
-CAST = {**GUARDS, **ROBOTS, **FISHERS, **CRABS, **THINGS, **KRAKENS, **KRILLS, **BANKERS, **WATER}
+# A gull comes too near to Blackreef: the little turret, its bolt, and what is left of the gull's dignity.
+TURRET = {"k": "ink", "g": "grey1", "a": "grey3", "r": "red", "y": "yellow", "w": "white", "s": "steel"}
+MOUNT = ("..kkkk..", ".kggaak.", ".kgrrak.", "kkkkkkkk", ".kssssk.", "kkkkkkkk")
+LEVEL, RAISED, UPRIGHT = ("kkkkk", "ggggk", "kkkkk"), ("...kk", "..kgk", ".kgk.", "kgk..", "gk..."), ("kkk", "kgk", "kgk", "kgk", "kgk")
+FLASH = ("y..w..y", ".y.w.y.", "..www..", "ywwwwwy", "..www..")
+
+
+def turret(x, y, barrel, flash=()):
+    """The gun and its barrel, with room above for the flash."""
+    g = put(standing(MOUNT, 13, 16), x, y, barrel)
+    return put(g, 0, 0, flash).rows()
+
+
+BOLT = ("...wy", "..wy.", ".wy..", "wwwwy", "..wy.", ".wy..", "wy...", "wwwy.", ".wy..", "wy...", ".wwwy", "..wy.", ".wy..", "wy...")
+TURRETS = {
+    "turret": ((turret(6, 10, LEVEL), turret(6, 7, RAISED), turret(2, 6, UPRIGHT), turret(2, 6, UPRIGHT, FLASH)), TURRET),
+    "bolt": ((BOLT, tuple(row[::-1] for row in BOLT)), TURRET)}
+SOOT = {"k": "ink", "w": "white", "g": "grey3", "y": "yellow", "s": "asphalt", "f": "white"}
+GULLS = {
+    "gull_zap": (outlined(("yy.......yy", ".yyy...yyy.", "..yywwwyy..", "...ywwwyy..", "....yy....."),
+                          ("wk.......kw", ".wwk...kww.", "..kwwwwwk..", "...kwkwky..", "....wk.....")), SOOT),
+    "gull_soot": (outlined(("sg.....g.s", ".gs...sgg.", "..gsggs...", "...gsgwwy."),
+                           ("....f.....", "...gsg....", ".gsggsgg..", "sg.gsgwwys")), SOOT),
+    "feathers": ((("...........", "...w.ww....", "..wwfww.w..", ".w.fwwfww..", "..wwwfwf...", "...w.ww.w..", ".....w.....", "...........", "..........."),
+                  (".ww.....w..", "...f....wf.", "..w........", "w....ww....", "wf.....f...", "....w....w.", ".ww.w...wf.", "...f.......", "..........."),
+                  ("...........", ".w.......w.", "ww......ww.", "....w......", "...ww......", "........w..", ".w.....ww..", "ww.........", ".....ww....")), SOOT)}
+
+
+def beam(degrees, length=64, w=66, h=56):
+    """The searchlight's beam from the bottom left corner, in ever thinner dots."""
+    g, a = Grid(w, h), math.radians(degrees)
+    for y in range(h):
+        for x in range(w):
+            along, across = x * math.cos(a) + (h - 1 - y) * math.sin(a), abs((h - 1 - y) * math.cos(a) - x * math.sin(a))
+            if 3 < along < length and across < 1 + along * .11 and (x + y) % 2 == 0 and (along < length * .5 or x % 2 == 0):
+                g.a[y, x] = "y"
+    return g.rows()
+
+
+SWEEP = (12, 22, 32, 42, 52)
+LIGHTS = {"beam_n": (tuple(beam(d) for d in SWEEP), {"y": "yellow"}),
+          "beam_s": (tuple(mirrored(beam(d)) for d in SWEEP), {"y": "yellow"})}
+
+CAST = {**TURRETS, **GULLS, **LIGHTS, **GUARDS, **ROBOTS, **FISHERS, **CRABS, **THINGS, **KRAKENS, **KRILLS, **BANKERS, **WATER}

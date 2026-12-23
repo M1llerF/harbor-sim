@@ -1,7 +1,7 @@
 """The company's landmarks and goods on the two corners of its quay, and the props among them that come to life."""
 from . import frames as fr
 from . import looks
-from .cast import FORKLIFT, KRILL
+from .cast import FORKLIFT, KRILL, TURRET, TURRETS
 from .container_island import dilate
 from .offshore_bank import raised, rect
 
@@ -33,7 +33,8 @@ PROPS = {
     "KRAKEN GLOBAL": {"octopus": ("right", 189, 0, fr.FRAMES["octo_wave"][0][0][1:], fr.OCTO)},
     "PORT N STUFF": {"fish_box": ("left", 17, 0, FISHBOX, FISH)},
     "SAINT KRILL": {"parcels": ("right", 181, 1, [row + ".." + row for row in PARCEL], GOODS), "forklift": ("left", 11, -2, FORKLIFT, KRILL)},
-    "BLACKREEF": {"lamp": ("left", 11, -19, *(lambda f, c: (f[1], c))(*fr.FRAMES["lamp_black"]))},
+    "BLACKREEF": {"lamp": ("left", 11, -19, *(lambda f, c: (f[1], c))(*fr.FRAMES["lamp_black"])),
+                  "turret": ("right", 197, 1, TURRETS["turret"][0][0][10:], TURRET)},
 }
 # Where a gull can stand on Port N Stuff's board: (corner, x, rows below the anchor) of its feet.
 PERCHES = (("left", 9, -5), ("right", 186, -1), ("right", 201, 2))
