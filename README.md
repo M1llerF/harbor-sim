@@ -17,7 +17,7 @@ python -m pip install -r requirements.txt
 
 This installs numpy and Pillow.
 
-**The house bot needs a C++ compiler.** The strongest bot is compiled on your machine the first time a new game is set up, which takes about 20 seconds. For that `g++` must be on the PATH, for example from [MinGW-w64](https://www.mingw-w64.org). Without it the game works as usual, but the house bot is missing from the list of bots and the New game panel says why.
+**The house bot needs a C++ compiler.** The strongest bot is compiled on your machine when you open the game for the first time. That takes about 20 seconds in the background, and then the bot joins the list in the New game panel. For that `g++` must be on the PATH, for example from [MinGW-w64](https://www.mingw-w64.org). Without it the game works as usual, but the house bot is missing from the list of bots and the New game panel says why.
 
 Only Windows is tested. The house bot does not work on other systems, and the arena runs bots there without its sandbox.
 
