@@ -36,7 +36,7 @@ import numpy as np
 
 from .. import components as C
 from ..decisions import ChooseAction
-from ..interact.flows import CardAction, Choose
+from ..interact.flow_run import CardAction, Choose
 from ..interact.pieces import WAREHOUSE, Token, container, factory
 from ..interact.recap import Goods, Money, Who
 from ..state import GameState, Stage
@@ -83,8 +83,6 @@ ICONS = {   # 12 x 11; k main stroke, y accent, w light, r rim, c a container's 
 }
 UNDO = ["...k.....", "..kk.....", ".kkkkkkk.", "..kk....k", "...k....k", "........k", ".....kkk."]
 MENU = ["kkkkkkk", ".......", "kkkkkkk", ".......", "kkkkkkk"]
-PAUSE = ["kk.kk", "kk.kk", "kk.kk", "kk.kk", "kk.kk"]
-PLAY = ["k....", "kkk..", "kkkkk", "kkk..", "k...."]
 FACTORY = ["k......", "kk..k..", "kkk.kk.", "kkkkkkk", "kkkkkkk", "kkkkkkk"]
 WAREHOUSE_ICON = ["...k...", "..kkk..", ".kkkkk.", "kkkkkkk", "k.k.k.k", "kkkkkkk"]
 LOANCARD = ["kkkkk", "kwwwk", "kwkwk", "kwwwk", "kwkwk", "kwwwk", "kkkkk"]
@@ -434,7 +432,6 @@ class StripChrome:
         self.painter: Optional[StripPainter] = None
         self.log_open = False
         self.message_text = ""
-        self.message_kind = ""
         self._message_after: Optional[str] = None
         self._fonts: dict[tuple, tkfont.Font] = {}
         self.log_frame = tk.Frame(app.canvas, background=_hex("ink"), bd=0)

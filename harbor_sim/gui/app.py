@@ -36,8 +36,10 @@ from ..events import ShipMoved
 from ..interact import describe
 from ..interact.catalog import Entry
 from ..interact.draft import Verdict
-from ..interact.flows import CardAction, Choose
-from ..interact.session import BOT_KINDS, RUNS_DIR, GameConfig, GameSession, load_evolved_params
+from ..interact.flow_run import CardAction, Choose
+from ..interact.bots import BOT_KINDS, load_evolved_params
+from ..interact.game_record import GAMES_DIR
+from ..interact.session import GameConfig, GameSession
 from ..state import GameState
 from .aid import menu_label
 from .animate import PAYMENT, plan
@@ -68,7 +70,6 @@ MIN_DELAY = 300                        # below this bot delay the game is being 
 # How long a move stays on show when rivals play on by themselves: a moment to find it on the board, more for
 # every letter to read, and as long as a speech bubble needs, up to a limit; times the menu's pace.
 READ_MS, READ_LETTER_MS, READ_MAX_MS = 1500, 50, 9000
-GAMES_DIR = RUNS_DIR / "ai" / "human_games"   # games against the house bot, recorded for review
 CHOSEN = "#3fd0ff"
 CTRL, SHIFT = 0x4, 0x1
 

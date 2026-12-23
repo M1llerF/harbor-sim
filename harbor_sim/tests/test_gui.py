@@ -15,7 +15,8 @@ from harbor_sim.containers import Lots
 from harbor_sim.engine import IllegalMove
 from harbor_sim.interact import describe
 from harbor_sim.interact.pieces import container, ship_token
-from harbor_sim.interact.session import GameConfig, GameSession, load_evolved_params
+from harbor_sim.interact.bots import load_evolved_params
+from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.interact.specs import tray
 from harbor_sim.moves import Bid, BuildFactory, EndTurn, FactoryPurchase, HarborPurchase, Produce, Reprice, Sail
 from harbor_sim.state import Location, Side, setup_game

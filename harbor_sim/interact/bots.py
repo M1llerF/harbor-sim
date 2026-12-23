@@ -1,0 +1,52 @@
+"""Who can sit at the table: the kinds of bot, how each is made, and the parameters of the Evolved bot."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Optional
+
+from ..agents import HeuristicAgent, HeuristicParams, RandomAgent
+from ..arena.observation import GameInfo
+
+EVOLVED_DIR = Path(__file__).resolve().parents[1] / "agents" / "evolved"   # what the strategy search found, unrounded
+BOT_KINDS = {"house": "House bot (strongest)", "heuristic": "Heuristic", "evolved": "Evolved", "random": "Random"}
+HOUSE_SECONDS = 0.5  # the house bot's thinking time per decision
+
+
+def load_evolved_params(folder: Path = EVOLVED_DIR) -> tuple[Optional[HeuristicParams], str]:
+    """The parameters in `folder`'s best_params.json (the file the search writes) and where they came from, or
+    (None, reason) when there is no usable file."""
+    path = folder / "best_params.json"
+    if not path.is_file():
+        return None, f"no best_params.json in {folder.name}/"
+    try:
+        return HeuristicParams(**json.loads(path.read_text())), str(path)
+    except (OSError, ValueError, TypeError) as error:
+        return None, f"{path.name} could not be loaded: {error}"
+
+
+def house_bot_problem() -> str:
+    """Why the house bot cannot play here, or "" if it can: it needs its compiled engine."""
+    try:
+        from ..ai import bridge
+        bridge.load()
+    except Exception as error:  # no compiler, a blocked library, no numpy: any of them only hides this bot
+        return str(error) or type(error).__name__
+    return ""
+
+
+def make_bot(kind: str, seed: int, evolved: Optional[HeuristicParams], seat: int = 0, players: int = 4,
+             length: str = "standard"):
+    if kind == "house":
+        from ..ai.bot import HouseBot
+        return HouseBot(seed, GameInfo(seat, players, length, 0.0, 0.0, {"seconds": HOUSE_SECONDS}))
+    if kind == "random":
+        return RandomAgent(seed)
+    if kind == "evolved":
+        if evolved is None:
+            raise ValueError("evolved parameters are not available")
+        return HeuristicAgent(evolved, seed)
+    if kind == "heuristic":
+        return HeuristicAgent(HeuristicParams(), seed)
+    raise ValueError(f"unknown bot kind {kind!r}")

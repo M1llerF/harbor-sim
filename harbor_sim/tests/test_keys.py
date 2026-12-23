@@ -7,7 +7,7 @@ from collections import Counter
 import pytest
 
 from harbor_sim.containers import Lots
-from harbor_sim.interact.flows import FlowRun
+from harbor_sim.interact.flow_run import FlowRun
 from harbor_sim.interact.pieces import container
 from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.interact.specs import tray

@@ -9,7 +9,8 @@ from typing import Callable, Optional
 
 from .. import components as C
 from ..interact import describe
-from ..interact.session import BOT_KINDS, GameConfig, house_bot_problem
+from ..interact.bots import BOT_KINDS, house_bot_problem
+from ..interact.session import GameConfig
 
 LENGTHS = tuple(C.CONTAINERS_PER_COLOR)
 SPECTATE = "None (watch the bots)"

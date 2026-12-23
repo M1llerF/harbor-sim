@@ -25,7 +25,8 @@ from PIL import Image
 from ... import moves as mv
 from ...agents import HeuristicAgent, HeuristicParams
 from ...events import CashPaid, ContainersMoved, TurnStarted
-from ...interact.session import GameConfig, load_evolved_params
+from ...interact.bots import load_evolved_params
+from ...interact.session import GameConfig
 from ...movegen import legal_moves
 from ...state import Location
 from ...view import observe

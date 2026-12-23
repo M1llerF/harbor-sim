@@ -12,8 +12,10 @@ from harbor_sim.engine import apply_events
 from harbor_sim.events import BidsRevealed
 from harbor_sim.gui.talk import spread
 from harbor_sim.interact import voice_lines
-from harbor_sim.interact.session import GameConfig, GameSession, load_evolved_params
-from harbor_sim.interact.table_talk import PERSONAS, Moment, TableTalk, read_rival
+from harbor_sim.interact.bots import load_evolved_params
+from harbor_sim.interact.session import GameConfig, GameSession
+from harbor_sim.interact.rival_reading import read_rival
+from harbor_sim.interact.table_talk import PERSONAS, Moment, TableTalk
 from harbor_sim.state import setup_game
 
 

@@ -6,7 +6,7 @@ import numpy as np
 
 from harbor_sim.gui.strip import BLOCKS, CONTEXT, TOOLBAR, StripPainter
 from harbor_sim.gui.tools.pixel.art.master import MASTER
-from harbor_sim.interact.flows import CardAction
+from harbor_sim.interact.flow_run import CardAction
 from harbor_sim.zones import SUPPLY
 
 from .builders import game

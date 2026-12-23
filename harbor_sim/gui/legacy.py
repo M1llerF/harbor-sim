@@ -13,7 +13,7 @@ from tkinter.scrolledtext import ScrolledText
 from typing import Optional
 
 from ..decisions import ChooseAction
-from ..interact.flows import CardAction, Choose
+from ..interact.flow_run import CardAction, Choose
 from .aid import AidCard, Hotspot, availability, hotspot_entries, menu_label
 
 

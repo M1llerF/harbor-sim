@@ -20,7 +20,7 @@ from enum import Enum
 from typing import Any, Optional
 
 from ..decisions import ChooseAction
-from ..interact.flows import CardAction, Choose, Place
+from ..interact.flow_run import CardAction, Choose, Place
 
 A = CardAction
 
@@ -37,7 +37,6 @@ class Mode(str, Enum):
 M = Mode
 FLOWING = frozenset({M.CHOOSE, M.AMOUNT, M.PRICE, M.PICK})
 PLACING = frozenset({M.PRICE, M.PICK})
-LISTING = frozenset({M.CHOOSE, M.PRICE, M.PICK})
 SHIFT, CONTROL = 0x1, 0x4
 DIGITS = tuple(str(d) for d in range(10)) + tuple(f"KP_{d}" for d in range(10))
 

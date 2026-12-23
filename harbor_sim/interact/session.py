@@ -1,4 +1,4 @@
-"""The game model behind the window: owns the real state, the seats and the bots, and the log.
+"""The game model behind the window: owns the real state, the seats and the log.
 
 The display only ever gets `display_state()`: the human's PlayerView, or (when spectating
 with no human seat) the full state. Every move, human or bot, goes through the engine.
@@ -14,16 +14,13 @@ another player), and `confirm_commit()` makes it final. Answers to other players
 
 from __future__ import annotations
 
-import json
 import random
-import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
-from ..agents import HeuristicAgent, HeuristicParams, RandomAgent
-from ..arena.codec import encode_move
-from ..arena.observation import GameInfo, PublicLog, build_observation
+from ..agents import HeuristicParams
+from ..arena.observation import PublicLog, build_observation
 from ..decisions import ChooseAction
 from ..engine import IllegalMove, Score, apply_events, final_scores, winners
 from ..events import Event
@@ -33,46 +30,19 @@ from ..state import GameState, setup_game
 from ..view import observe
 from ..zones import ZoneId
 from . import describe
+from .bots import make_bot
 from .catalog import ActionCatalog, Entry
 from .draft import Verdict
-from .flows import FlowRun
+from .flow_run import FlowRun
+from .game_record import GameRecord
 from .pieces import Token
 from .recap import Recaps
+from .rival_reading import Reading, read_rival
 from .specs import FlowError
-from .table_talk import Reading, TableTalk, read_rival
+from .table_talk import TableTalk
 from .turn import TurnTransaction
 
-RUNS_DIR = Path(__file__).resolve().parent.parent / "runs"
-BOT_KINDS = {"house": "House bot (strongest)", "heuristic": "Heuristic", "evolved": "Evolved", "random": "Random"}
 DEFAULT_MAX_TURNS = 400
-HOUSE_SECONDS = 0.5  # the house bot's thinking time per decision
-
-
-def load_evolved_params(runs_dir: Path = RUNS_DIR) -> tuple[Optional[HeuristicParams], str]:
-    """The Phase 4 best parameters, read the way `tournament.py --params` reads them.
-
-    Looks for runs/best_params.json, else the newest runs/*/best_params.json. Returns
-    (None, reason) when there is no usable file."""
-    candidates = [runs_dir / "best_params.json"]
-    candidates += sorted(runs_dir.glob("*/best_params.json"), key=lambda p: p.stat().st_mtime, reverse=True)
-    for path in candidates:
-        if not path.is_file():
-            continue
-        try:
-            return HeuristicParams(**json.loads(path.read_text())), str(path)
-        except (OSError, ValueError, TypeError) as error:
-            return None, f"{path.name} could not be loaded: {error}"
-    return None, "no best_params.json in runs/ yet"
-
-
-def house_bot_problem() -> str:
-    """Why the house bot cannot play here, or "" if it can: it needs its compiled engine."""
-    try:
-        from ..ai import bridge
-        bridge.load()
-    except Exception as error:  # no compiler, a blocked library, no numpy: any of them only hides this bot
-        return str(error) or type(error).__name__
-    return ""
 
 
 @dataclass
@@ -88,22 +58,6 @@ class GameConfig:
 
     def bot_kind(self, seat: int) -> str:
         return self.bots[seat] if seat < len(self.bots) else "heuristic"
-
-
-def make_bot(kind: str, seed: int, evolved: Optional[HeuristicParams], seat: int = 0, players: int = 4,
-             length: str = "standard"):
-    if kind == "house":
-        from ..ai.bot import HouseBot
-        return HouseBot(seed, GameInfo(seat, players, length, 0.0, 0.0, {"seconds": HOUSE_SECONDS}))
-    if kind == "random":
-        return RandomAgent(seed)
-    if kind == "evolved":
-        if evolved is None:
-            raise ValueError("evolved parameters are not available")
-        return HeuristicAgent(evolved, seed)
-    if kind == "heuristic":
-        return HeuristicAgent(HeuristicParams(), seed)
-    raise ValueError(f"unknown bot kind {kind!r}")
 
 
 @dataclass
@@ -131,7 +85,7 @@ class GameSession:
         self.history = PublicLog(self.config.players)  # every committed move, for the bots that follow the game
         self.recaps = Recaps(self.committed)           # each turn in short steps, for the window
         self.turn_ended = False                        # whether the latest committed move ended a turn
-        self.record_path = self._start_record()
+        self.record = GameRecord(self.config)
         self.talk = TableTalk([p.color for p in self.committed.players],
                               [seat for seat in range(self.config.players) if seat != self.human], seed, self._suspicion)
         # The last move's events that the human may see, for animation.
@@ -146,6 +100,10 @@ class GameSession:
     def state(self, value: GameState) -> None:
         """Replaces the game (for tests and tools): drops any open turn and flow."""
         self.committed, self.turn, self.flow = value, None, None
+
+    @property
+    def record_path(self) -> Optional[Path]:
+        return self.record.path
 
     @property
     def spectating(self) -> bool:
@@ -423,26 +381,7 @@ class GameSession:
         """Notes a move that is now final, in the public history, the turn's recap and the record."""
         self.turn_ended = self.recaps.add(before, actor, move, events, after)
         self.history.add(before.turn, actor, move, before.delivery is not None and before.delivery.runoff, list(events))
-        if self.record_path is not None:
-            thoughts = getattr(self.agents[actor], "last", None) or {}
-            self._write_record({"turn": before.turn, "actor": actor, "move": encode_move(move),
-                                "cash": [p.cash for p in before.players],
-                                **({"thoughts": {**thoughts, "top": [(encode_move(m), v, n) for m, v, n in thoughts.get("top", ())]}}
-                                   if thoughts else {})})
-
-    def _start_record(self) -> Optional[Path]:
-        config = self.config
-        if config.record_dir is None:
-            return None
-        Path(config.record_dir).mkdir(parents=True, exist_ok=True)
-        self.record_path = Path(config.record_dir) / f"{time.strftime('%Y%m%d-%H%M%S')}-seed{config.seed}.jsonl"
-        self._write_record({"players": config.players, "length": config.length, "seed": config.seed, "human": config.human_seat,
-                            "bots": [config.bot_kind(seat) for seat in range(config.players)]})
-        return self.record_path
-
-    def _write_record(self, row: dict) -> None:
-        with open(self.record_path, "a", encoding="utf-8") as file:
-            file.write(json.dumps(row) + "\n")
+        self.record.add(before, actor, move, self.agents[actor])
 
     def _record(self, actor: int, move: Move, before: GameState, events) -> None:
         self.moves_played += 1

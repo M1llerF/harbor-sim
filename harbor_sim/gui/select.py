@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import NamedTuple, Optional, Sequence
 
-from ..interact.flows import FlowRun, Place
+from ..interact.flow_run import FlowRun, Place
 from ..interact.pieces import Token
 from ..zones import Piece, ZoneId, ZoneKind
 from .scene import Sprite

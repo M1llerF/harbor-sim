@@ -10,7 +10,8 @@ import pytest
 from harbor_sim.agents import HeuristicAgent, HeuristicParams
 from harbor_sim.gui import lettering
 from harbor_sim.gui.keys import Mode
-from harbor_sim.interact.session import GameConfig, GameSession, load_evolved_params
+from harbor_sim.interact.bots import load_evolved_params
+from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.interact.table_talk import PERSONAS
 from harbor_sim.moves import Bid, EndTurn, PlaceInBank, Reshelve
 from harbor_sim.movegen import legal_moves

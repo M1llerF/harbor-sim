@@ -17,7 +17,7 @@ In the setup dialog you pick:
 - a bot for every other seat:
   - **House bot (strongest)**, the default: it searches ahead and thinks for about half a second per decision. It is only offered where its engine can be compiled (it needs `g++`) or already has been. Your games against it are recorded in `harbor_sim/runs/ai/human_games/`, with what the bot was thinking, so its play can be reviewed.
   - **Heuristic**: the hand-tuned rule-based bot.
-  - **Evolved**: the same bot with the parameters found by the strategy search. It is only offered when `harbor_sim/runs/best_params.json` (or a `runs/*/best_params.json`) exists. The dialog says which file it loaded.
+  - **Evolved**: the same bot with the parameters found by the strategy search. They are kept in `harbor_sim/agents/evolved/best_params.json`, and the dialog says which file it loaded. To play against the result of a new search, copy its `best_params.json` there.
   - **Random**: picks a random legal move.
 - a seed, to replay the same deal. Leave it blank for a random one.
 

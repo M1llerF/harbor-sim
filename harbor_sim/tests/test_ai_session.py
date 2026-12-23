@@ -6,7 +6,7 @@ import random
 import pytest
 
 from harbor_sim.arena.codec import decode_move
-from harbor_sim.interact import session as sessions
+from harbor_sim.interact import bots as sessions
 from harbor_sim.interact.session import GameConfig, GameSession
 
 

@@ -14,7 +14,8 @@ from harbor_sim.engine import apply, step
 from harbor_sim.events import BidSealed
 from harbor_sim.interact import describe
 from harbor_sim.interact.catalog import ActionCatalog, CardAction, Entry
-from harbor_sim.interact.flows import FLOW, FLOWS, Choose, FlowRun, Place
+from harbor_sim.interact.flow_run import Choose, FlowRun, Place
+from harbor_sim.interact.flows import FLOW, FLOWS
 from harbor_sim.interact.pieces import (PIECE_KINDS, WAREHOUSE, Token, container, count_in, factory, ship_token,
                                         sprite_key)
 from harbor_sim.interact.session import GameConfig, GameSession

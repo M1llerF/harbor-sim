@@ -24,7 +24,8 @@ from ..moves import EndTurn, Move, RepayLoan, TakeLoan
 from ..state import GameState, Location, total
 from ..view import PlayerView
 from ..zones import ZoneId
-from .flows import FLOWS, ActionFlow, CardAction, Choose, FlowRun, Place
+from .flow_run import ActionFlow, CardAction, Choose, FlowRun, Place
+from .flows import FLOWS
 from .pieces import Token
 from .specs import owner_fits
 from .turn import TurnTransaction

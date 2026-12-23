@@ -24,7 +24,7 @@ from typing import Any, Callable, Optional
 from .. import components as C
 from ..interact import describe
 from ..interact.catalog import ActionCatalog, Availability, Entry
-from ..interact.flows import CardAction
+from ..interact.flow_run import CardAction
 from ..state import GameState, Location, Stage
 from ..zones import Piece
 from .renderer import FAMILY, HIGHLIGHT, Renderer

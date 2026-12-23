@@ -12,7 +12,7 @@ from harbor_sim.decisions import ChooseAction
 from harbor_sim.gui.aid import AID_HOTSPOTS, TURN_STEPS, availability, hotspot_entries, menu_label
 from harbor_sim.gui.scene import Rect
 from harbor_sim.interact.catalog import ActionCatalog
-from harbor_sim.interact.flows import CardAction
+from harbor_sim.interact.flow_run import CardAction
 from harbor_sim.interact.pieces import container, factory, ship_token
 from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.interact.specs import tray
