@@ -45,7 +45,7 @@ class Host(Protocol):
 
     def refresh(self) -> None: ...
 
-    def after_drop(self, played: int, token: Token, dst: ZoneId) -> None: ...
+    def after_drop(self, played: int, token: Token, src: ZoneId, dst: ZoneId) -> None: ...
 
     def message(self, text: str) -> None: ...
 
@@ -209,7 +209,7 @@ class DragController:
             verdict = self.host.session.drop(drag.token, drag.src, dst)
         if verdict:
             self.host.message("")
-            self.host.after_drop(played, drag.token, dst)
+            self.host.after_drop(played, drag.token, drag.src, dst)
         else:
             self._return(drag)
             if verdict.reason:

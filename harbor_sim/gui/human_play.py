@@ -12,7 +12,7 @@ from ..interact.catalog import Entry
 from ..interact.draft import Verdict
 from ..interact.flow_run import CardAction, Choose
 from ..moves import EndTurn
-from ..zones import ZoneKind
+from ..zones import SUPPLY, Piece, ZoneKind
 from .aid import menu_label
 from .animate import HUMAN_ANIMATION_MS, HUMAN_SHIP_MS
 from .dialogs import confirm_turn
@@ -53,7 +53,7 @@ class HumanPlay:
             return Verdict(False, "not possible now")
         return self.start_entry(entries[0])
 
-    def move_selection(self, dst=None, price: Optional[int] = None) -> Verdict:
+    def move_selection(self, dst=None, price: Optional[int] = None, skip=()) -> Verdict:
         """Moves the selected containers (else the highlighted one) to a place, or each onto the
         lot of `price` in its own store, as one step. It is refused as a whole, with the reason."""
         selection = self.selection
@@ -66,7 +66,7 @@ class HumanPlay:
                       f"use {_spans(selection.prices())}")
             self.message(reason[:1].upper() + reason[1:] + ".")
             return Verdict(False, reason)
-        return self.flow_op("group", selection.moves(items, dst, price))
+        return self.flow_op("group", selection.moves(items, dst, price), skip=skip)
 
     def done(self) -> Verdict:
         """The Done button: in a picking step the selection is the pick, so it is taken first."""
@@ -75,7 +75,8 @@ class HumanPlay:
         return self.flow_op("done")
 
     def drop_group(self, dst) -> Verdict:
-        return self.move_selection(dst)
+        """The selection was dragged there, so it does not fly there again."""
+        return self.move_selection(dst, skip={(item.zone, dst) for item in self.selection.moving()})
 
     def take_selection(self) -> Verdict:
         """Enter in a picking step: takes the selected containers (or, if nothing is selected and
@@ -119,10 +120,10 @@ class HumanPlay:
         self._after_human(verdict, played)
         return verdict
 
-    def flow_op(self, op: str, *args) -> Verdict:
+    def flow_op(self, op: str, *args, skip=()) -> Verdict:
         played, flow = self.session.moves_played, self.session.flow
         verdict = self.session.flow_step(op, *args)
-        self._after_human(verdict, played)
+        self._after_human(verdict, played, skip)
         if verdict and flow.complete and flow.filled and not self.session.pending_commit:
             self.message("You left it to the game: " + ", ".join(
                 f"{g.token.color.value} at ${g.dst.key}" for g in flow.filled) + ".")
@@ -176,7 +177,8 @@ class HumanPlay:
         self._after_human(verdict, played)
         return verdict
 
-    def _after_human(self, verdict: Verdict, played: int) -> None:
+    def _after_human(self, verdict: Verdict, played: int, skip=()) -> None:
+        """`skip`: the (from, to) places of pieces that the player's own drag has already moved."""
         self.holding = False
         if not verdict:
             self.message(verdict.reason[:1].upper() + verdict.reason[1:] + ".")
@@ -186,13 +188,14 @@ class HumanPlay:
         self.selection.clear()  # what was selected has moved
         self._hold()                                          # your answer may have moved a rival's turn on
         animate = self.delay.get() > 0
-        self.refresh(self.session.last_events if self.session.moves_played > played else (),
+        self.refresh(self.session.last_events if self.session.moves_played > played else (), skip,
                      animation_ms=HUMAN_ANIMATION_MS if animate else 0, ship_ms=HUMAN_SHIP_MS if animate else 0)
         self._go_on()
 
-    def after_drop(self, played: int, token, dst) -> None:
+    def after_drop(self, played: int, token, src, dst) -> None:
         self.selection.dropped(token, dst)
-        self._after_human(Verdict(True), played)
+        building = token.piece in (Piece.FACTORY, Piece.WAREHOUSE)
+        self._after_human(Verdict(True), played, {(SUPPLY if building else src, dst)})
 
     def undo(self) -> None:
         """Takes back the running action's latest step, or the turn's latest move."""
