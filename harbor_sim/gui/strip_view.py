@@ -11,7 +11,7 @@ from ..interact.describe import money
 from ..interact.flow_run import Choose
 from ..interact.recap import Goods, Who
 from ..state import GameState, Stage
-from .aid import menu_label
+from .offers import menu_label
 from .strip_painter import BLOCKS, BUTTON_GAP, CONTEXT, FLOW_TITLE, FLOW_X, TOOLBAR, A, StripPainter, fits
 
 FLOW_ROOM = FLOW_X[1] - FLOW_X[0] - 36            # the flow bar's room for buttons

@@ -41,8 +41,6 @@ class ArtScene(ArtLayout):
     """The pixel table for one game: `table` is the seating's backdrop (made by the window, which
     caches it on disk)."""
 
-    payment = ("coin", 7, 7)
-
     def __init__(self, players: int, focus: Optional[int] = None, table: Optional[at.Table] = None):
         super().__init__(players, focus)
         self.table = table
@@ -93,8 +91,7 @@ class ArtScene(ArtLayout):
     def _sprite(self, ident, piece, layer: int, token: Optional[Token] = None, zone: Optional[ZoneId] = None,
                 carrier: Optional[Token] = None, approach=None) -> Sprite:
         return Sprite(piece.x + piece.w / 2, piece.y + piece.h / 2, piece.w, piece.h, layer, self._name(ident, piece),
-                      0, token, zone, carrier=carrier, approach=approach,
-                      sideways=token is not None and token.piece is Piece.SHIP)
+                      token, zone, carrier=carrier, approach=approach)
 
     def _ship_load(self, state: GameState, held) -> dict:
         """Per seat: (cell, berth or place, (colour, ((hold, cargo colour), ...)))."""
@@ -266,8 +263,7 @@ class ArtScene(ArtLayout):
                 continue
             cell = self.cell_of[zone.owner]
             ox, oy = at.CELLS[cell]
-            sprites.append(Sprite(*rect.center, round(rect.w), round(rect.h), Layer.FRAME, text="", frame=True,
-                                  style="caption", zone=zone))
+            sprites.append(Sprite(*rect.center, round(rect.w), round(rect.h), Layer.FRAME, zone=zone))
             for k, colour in enumerate(colours(held(zone))):
                 per_row = max(1, int(rect.w - 2) // TRAY_PITCH)
                 x = int(rect.x0 - ox) + 2 + (k % per_row) * TRAY_PITCH

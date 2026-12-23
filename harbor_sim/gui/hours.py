@@ -66,7 +66,7 @@ class Hours:
 
     def _turn(self, at_once: bool = False) -> None:
         look = self.wanted
-        if look != self.daylight.look and self.app.skin.art and self.app.scene is not None:
+        if look != self.daylight.look and self.app.scene is not None:
             self.asked, self.turn = time.monotonic(), self.app.session.committed.turn
             self.daylight.turn_to(look, self.app.ambience.relit, self._still if at_once else self._quiet)
 

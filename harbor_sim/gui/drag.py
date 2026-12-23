@@ -7,7 +7,7 @@ may go to if that is close, through `session.drop`. An accepted drop redraws the
 flow's preview, so the piece snaps into its slot. A refused one slides back and the reason is shown.
 
 A press and release without moving is a click, handed to the window (`host.click`, with the
-Shift/Ctrl state): a click on the card or a board place, or click-to-place: click a piece
+Shift/Ctrl state): a click on the control strip or a board place, or click-to-place: click a piece
 (`select`), then click where it goes, which is the same `session.drop` as a drag.
 
 Several containers move together: dragging one of the window's selected containers (see
@@ -26,9 +26,9 @@ from ..interact.specs import tray
 from ..state import GameState, Side
 from ..zones import ZoneId
 from .animate import Animator
-from .geometry import box
+from .artscene import ArtScene
+from .outlines import rect_points
 from .panels import Panels
-from .photo_scene import TableScene
 from .renderer import Renderer
 from .sprites import Sprite
 
@@ -40,7 +40,7 @@ REACH = 1 / 45  # how far from a target a piece still lands on it, as a share of
 class Host(Protocol):
     """What the controller needs from the window."""
     session: Optional[GameSession]
-    scene: Optional[TableScene]
+    scene: Optional[ArtScene]
     drawn_state: Optional[GameState]
     panels: Panels
 
@@ -97,8 +97,7 @@ class DragController:
         canvas.bind("<ButtonRelease-1>", self.release)
 
     def _point(self, event) -> tuple[float, float]:
-        canvas = self.renderer.canvas
-        return self.renderer.to_table(canvas.canvasx(event.x), canvas.canvasy(event.y))
+        return self.renderer.to_table(event.x, event.y)
 
     def press(self, event) -> None:
         self.pressed_at = None
@@ -155,10 +154,9 @@ class DragController:
         if under is not None:
             return under
         near = []
-        for zone, quad, _ in scene.zone_rects(state, targets):
+        for zone, rect, _ in scene.zone_rects(state, targets):
             if zone in targets:
-                box = quad.bbox
-                near.append((max(box.x0 - x, x - box.x1, 0) + max(box.y0 - y, y - box.y1, 0), len(near), zone))
+                near.append((max(rect.x0 - x, x - rect.x1, 0) + max(rect.y0 - y, y - rect.y1, 0), len(near), zone))
         return min(near)[2] if near and min(near)[0] <= scene.size[0] * REACH else None
 
     def _wandered(self, event) -> bool:
@@ -220,7 +218,7 @@ class DragController:
 
     def _draw_band(self, to: tuple[float, float]) -> None:
         (x0, y0), (x1, y1) = self.band_from, to
-        self.renderer.highlight([self.renderer.shapes.quad(box((x0 + x1) / 2, (y0 + y1) / 2, abs(x1 - x0), abs(y1 - y0)))], "band", "band")
+        self.renderer.highlight([rect_points(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))], "band", "band")
 
     def select(self, selected: Optional[Selected]) -> None:
         """Click-to-place: holds a clicked piece and lights up where it may go (None lets go)."""

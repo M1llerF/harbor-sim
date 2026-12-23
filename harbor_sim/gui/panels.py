@@ -522,7 +522,7 @@ class Panels:
         widget = panel.widget = tk.Canvas(self.app.canvas, highlightthickness=0, borderwidth=0, takefocus=0)
 
         def grid(event) -> tuple[float, float]:
-            g = self.app.renderer.grid
+            g = self.app.renderer.scale
             return event.x / g, event.y / g
         widget.bind("<ButtonRelease-1>", lambda e: panel.click(*grid(e)))
         widget.bind("<Motion>", lambda e: panel.hover(*grid(e)))
@@ -556,7 +556,7 @@ class Panels:
     def edges(self) -> tuple[int, int, int, int]:
         """The window's edges in the table's own pixels: left, top, right, bottom."""
         renderer, canvas = self.app.renderer, self.app.canvas
-        g, (ox, oy) = renderer.grid, renderer.origin
+        g, (ox, oy) = renderer.scale, renderer.origin
         w, h = max(320 * g, canvas.winfo_width()), max(180 * g, canvas.winfo_height())   # (1 x 1 until it is on screen)
         return -int(ox // g), -int(oy // g), int((w - ox) // g), int((h - oy) // g)
 
@@ -564,7 +564,7 @@ class Panels:
         """Paints a panel and puts it where it belongs."""
         left, top, right, bottom = edges = self.edges()
         sheet = panel.paint(right - left - 4, bottom - top - 4)
-        g, (ox, oy) = self.app.renderer.grid, self.app.renderer.origin
+        g, (ox, oy) = self.app.renderer.scale, self.app.renderer.origin
         x, y = panel.place((sheet.w, sheet.h), edges) if panel.place else ((left + right - sheet.w) // 2,
                                                                           (top + bottom - sheet.h) // 2)
         x, y = min(max(x, left), right - sheet.w), min(max(y, top), bottom - sheet.h)

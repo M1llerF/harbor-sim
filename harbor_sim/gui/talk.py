@@ -160,7 +160,7 @@ class TalkBubbles:
         """For each (seat, plate) the plate's left edge and the column of its tail. Empty if they do not all fit
         beside each other with every tail under its own ship."""
         scene, state, keep = self.app.scene, self.app.drawn_state, self.app.renderer.keep
-        if not hasattr(scene, "speech_spot") or state is None:
+        if scene is None or state is None:
             return [(0, 0)] * len(lines)
         ships = [scene.speech_spot(state, seat) for seat, _ in lines]
         order = sorted(range(len(lines)), key=lambda k: ships[k][0])
@@ -183,7 +183,7 @@ class TalkBubbles:
         canvas, renderer, scene = app.canvas, app.renderer, app.scene
         canvas.delete("talk")
         self.images = []
-        if not hasattr(scene, "speech_spot") or app.drawn_state is None:   # the photo table: its log has the words
+        if scene is None or app.drawn_state is None:
             return
         lines = [(seat, plate) for seat, (_, _, plate, _) in self.showing.items()]
         while lines and not (spots := self._arranged(lines)):

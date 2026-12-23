@@ -1,4 +1,4 @@
-"""The three ways to act (the player-aid card, board clicks, drags) and the turn's confirmations.
+"""The ways to act on the table (board clicks and drags) and the turn's confirmations.
 
 All of it drives the real window with synthetic pointer events (see test_gui.Pointer)."""
 
@@ -9,8 +9,7 @@ from harbor_sim.agents import RandomAgent
 from harbor_sim.components import COLORS
 from harbor_sim.decisions import ChooseAction
 from harbor_sim.engine import final_scores
-from harbor_sim.gui.aid import AID_HOTSPOTS, TURN_STEPS, availability, menu_label
-from harbor_sim.gui.geometry import Rect
+from harbor_sim.gui.offers import menu_label
 from harbor_sim.interact.flow_run import CardAction
 from harbor_sim.interact.pieces import container, factory, ship_token
 from harbor_sim.interact.session import GameConfig, GameSession
@@ -20,32 +19,8 @@ from harbor_sim.view import observe
 from harbor_sim.zones import SUPPLY, Piece, dock, lot, track
 
 from .builders import B, W, game, stock
-from .test_gui import Pointer, photo_window, seat_session, strip_point, window  # noqa: F401  (fixtures)
+from .test_gui import Pointer, seat_session, strip_point, window  # noqa: F401  (fixtures)
 from .test_keys import stocked
-
-
-def test_the_card_draws_dimmed_panels_and_the_turn_step(photo_window):
-    app, pointer = photo_window, Pointer(photo_window)
-    seat_session(app, game(4, first=0), human=0)
-    catalog = app.session.catalog()
-    by_action = catalog.by_action()
-    expected = {h.name: availability(catalog, by_action, h) for h in AID_HOTSPOTS}
-    assert app.chrome.aid.state == expected
-    dimmed = [h for h in AID_HOTSPOTS if not expected[h.name].available and h.action is not CardAction.END_TURN]
-    assert dimmed and len(app.canvas.find_withtag("aid")) == len(dimmed) + 1      # and the End turn button
-    # Hovering a dimmed panel tells why.
-    repay = next(h for h in AID_HOTSPOTS if h.action is CardAction.REPAY_LOAN)
-    x, y = app.chrome.aid.hotspot_rect(repay).center
-    app._hover(pointer.event(x, y))
-    assert app.canvas.find_withtag("tooltip") and app.chrome.tooltip(app.hovered) == "Repay Loan: no loan to repay"
-    # Clicking it does nothing but say so.
-    pointer.click((x, y))
-    assert app.session.flow is None and "no loan to repay" in app.message_text
-    # The current turn step is outlined.
-    step = TURN_STEPS[app.session.state.turn_state.stage].on(app.scene.card)
-    x0, y0, x1, y1 = app.canvas.bbox("aid-step")
-    assert Rect(x0, y0, x1, y1).contains(*app.renderer.to_canvas(*step.center))
-    assert not app.errors
 
 
 def test_a_board_menu_starts_the_chosen_entry(window):

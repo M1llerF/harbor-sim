@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import NamedTuple, Optional
+from typing import Optional
 
 from ..interact.pieces import Token
 from ..zones import ZoneId
-from .geometry import Placement, Point, Quad, Rect, box
-
-FONT = 15  # caption height in table units
+from .geometry import Point, Rect
 
 
 class Layer:
@@ -18,39 +16,20 @@ class Layer:
 
 @dataclass(frozen=True)
 class Sprite:
-    """One thing to draw. An image when `asset` is set, else a text label or a frame (with
-    `frame`). x, y is the centre in table units, w and h the unturned size, `angle`
-    the clockwise turn in degrees (images are prepared per angle). Text is always upright."""
+    """One thing to draw: the picture `asset`, or without one the frame of the tray `zone`. x, y is the centre,
+    w and h the size, in the table's logical pixels."""
     x: float
     y: float
     w: int
     h: int
     layer: int
     asset: Optional[str] = None
-    angle: int = 0
     token: Optional[Token] = None
     zone: Optional[ZoneId] = None
-    text: str = ""
-    font: float = FONT
-    frame: bool = False
-    style: str = ""   # "plate", "caption", "active": how the renderer colours text and frames
+    style: str = ""   # "prop ...": what the ambience can hide and play frames of
     carrier: Optional[Token] = None  # the piece this one rides on (cargo on a ship) and moves with
     approach: Optional[Point] = None  # a docked ship's approach point, outside its berth
-    sideways: bool = False  # a ship that keeps its heading and slides between berths (the pixel table)
-
-    @property
-    def quad(self) -> Quad:
-        return box(self.x, self.y, self.w, self.h, self.angle)
 
     @property
     def rect(self) -> Rect:
-        return self.quad.bbox
-
-    @property
-    def image_key(self) -> tuple[str, int, int, int]:
-        return self.asset, self.w, self.h, self.angle
-
-
-class ShipPose(NamedTuple):
-    placement: Placement  # the ship's centre and heading on the table
-    approach: Point       # where it lines up before sliding into its berth
+        return Rect(self.x - self.w / 2, self.y - self.h / 2, self.x + self.w / 2, self.y + self.h / 2)

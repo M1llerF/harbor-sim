@@ -23,16 +23,13 @@ from ...interact.session import GameConfig
 from ...movegen import legal_moves
 from ...moves import RepayLoan, Reprice, TakeLoan
 from ..app import HarborApp
-from ..art_layout import SEATS
+from ..art_layout import SEATS, SIZE
 from ..scenes import SCENES
 from ..stage import PICTURES, STILL
 from .pixel.art.frames import LEVIATHAN
 from .pixel.art.table import QUAY
 from .turn_exam import photograph
 
-SIZE = (640, 360)
-WINDOW = (664, 384)          # a little larger, so no scroll bars show
-PHOTO_SCALE = 3              # the photo table does not get smaller than this window
 DELAY = 700
 RARE = (TakeLoan, Reprice, RepayLoan)      # moves the bots seldom choose, which `moves` plays for them once
 
@@ -62,9 +59,9 @@ class Clock:
 
 
 class Film:
-    def __init__(self, seed: int = 1, colours: Optional[list[str]] = None, players: int = 4, scale: int = 1,
+    def __init__(self, seed: int = 1, colours: Optional[list[str]] = None, players: int = 4,
                  human: Optional[int] = None):
-        self.clock, self.scale = Clock(), scale
+        self.clock = Clock()
         self.saved = tk.Misc.after, tk.Misc.after_cancel
         tk.Misc.after = lambda w, ms, func=None, *args: self.clock.after(w, ms, func, *args)
         tk.Misc.after_cancel = lambda w, name: self.clock.cancel(w, name)
@@ -72,7 +69,7 @@ class Film:
         self.root.overrideredirect(True)
         self.app = HarborApp(self.root, delay_ms=0, auto_close=True, stepping="off", lively=True)
         self.root.minsize(1, 1)
-        self.root.geometry(f"{WINDOW[0] * scale}x{WINDOW[1] * scale}+0+0")
+        self.root.geometry(f"{SIZE[0]}x{SIZE[1]}+0+0")
         self.root.attributes("-alpha", 0.0)
         self.root.lower()
         self.root.update()
@@ -87,7 +84,7 @@ class Film:
 
     def picture(self) -> Image.Image:
         self.root.update()
-        return photograph(self.root).crop((0, 0, *(side * self.scale for side in SIZE)))
+        return photograph(self.root)
 
     def wait(self, ms: int) -> None:
         self.clock.advance(ms)
@@ -154,7 +151,7 @@ def moves(out: Path, seeds: list[int], players: int = 4) -> None:
     """Films the first case of every kind of move: eight pictures from its first frame to its last."""
     seen: set[str] = set()
     for seed in seeds:
-        film, rare = Film(seed, players=players, scale=1 if players < 5 else PHOTO_SCALE), list(RARE)
+        film, rare = Film(seed, players=players), list(RARE)
         while not film.session.over and film.session.state.turn < 120:
             legal = legal_moves(film.session.committed) if film.session.state.turn > 12 else []
             move = next((m for kind in rare[:1] for m in legal if isinstance(m, kind)), None)

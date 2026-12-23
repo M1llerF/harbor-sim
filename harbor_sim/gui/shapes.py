@@ -1,9 +1,8 @@
 """The shape a mark follows for each place and piece, and what no mark may cover.
 
-On the pixel table the shapes come from the art's own geometry: a lot is its yard without the price sign, a
-track is its next free plot, a ship is its hull, a pad on Container Island is a hexagon. The sign of a place
-that can be chosen lights up. On the photo table the shapes are the places as the photos show them. Everything is in pixels of the marks' grid, as outlines.py
-draws it."""
+The shapes come from the art's own geometry: a lot is its yard without the price sign, a track is its next free
+plot, a ship is its hull, a pad on Container Island is a hexagon. The sign of a place that can be chosen lights
+up. Everything is in the table's logical pixels, as outlines.py draws it."""
 
 from __future__ import annotations
 
@@ -14,7 +13,7 @@ from PIL import Image, ImageDraw
 
 from ..state import Side
 from ..zones import Piece, ZoneId, ZoneKind
-from .art_layout import ArtLayout
+from .art_layout import SIZE
 from .outlines import CLEAR, FAINT, Points, rect_points
 from .sprites import Sprite
 from .tools.pixel.art import board_layout as bl
@@ -35,20 +34,12 @@ class Shapes:
         self.renderer, self.scene = renderer, scene
         self.sign_of: dict[Points, tuple] = {}       # the box of a place's sign, by the place's shape
 
-    @property
-    def art(self) -> bool:
-        return isinstance(self.scene, ArtLayout)
-
     # --- places --------------------------------------------------------------------------------------
     def places(self, zones: Iterable[ZoneId], state) -> list[Points]:
         """The shapes of places. One that is not on the table has none."""
-        zones = list(zones)
-        if self.art:
-            shapes = {zone: shape for zone in zones if (shape := self._place(zone, state)) is not None}
-            self.sign_of.update({shape: box for zone, shape in shapes.items() if (box := self._sign(zone, state))})
-            return list(shapes.values())
-        return [self.quad(quad, 3 * (zone.kind is K.BANK_CASH)) for zone, quad, _ in self.scene.zone_rects(state, zones)
-                if zone in zones]                 # (a cash lot's plate fills it: the mark runs outside)
+        shapes = {zone: shape for zone in zones if (shape := self._place(zone, state)) is not None}
+        self.sign_of.update({shape: box for zone, shape in shapes.items() if (box := self._sign(zone, state))})
+        return list(shapes.values())
 
     def _place(self, zone: ZoneId, state) -> Optional[Points]:
         rect, kind = self.scene.rect_of(zone, state), zone.kind
@@ -130,48 +121,35 @@ class Shapes:
     # --- pieces --------------------------------------------------------------------------------------
     def piece(self, sprite: Sprite, grow: int = 0) -> Points:
         """A piece without its shadow. `grow` pixels farther out for the mark round it."""
-        if not self.art:
-            return self.quad(sprite.quad, grow)
         x, y, w, h = round(sprite.x - sprite.w / 2), round(sprite.y - sprite.h / 2), sprite.w, sprite.h
         if sprite.token is not None and sprite.token.piece is Piece.CONTAINER and max(w, h) <= max(CRATE) + 2:
             w, h = CRATE if w > h else CRATE[::-1]
         return rect_points(x, y, x + w, y + h, grow)
 
-    def quad(self, quad, grow: int = 0) -> Points:
-        """A four-cornered shape of the table on the marks' grid."""
-        if grow:
-            quad = quad.grown(grow * self.renderer.grid / self.renderer.scale)
-        points = [self.renderer.to_grid(*point) for point in quad.points]
-        x1, y1 = (max(round(p[k]) for p in points) for k in (0, 1))
-        return tuple((round(x) - (round(x) == x1), round(y) - (round(y) == y1)) for x, y in points)
-
     # --- what stays in sight -------------------------------------------------------------------------
-    def keep(self, sprites: Iterable[Sprite], state, words: Iterable[tuple]) -> np.ndarray:
-        """Containers, ships, buildings, price signs, bids and numbers, on the marks' grid."""
-        im = Image.new("L", self.renderer.grid_size())
+    def keep(self, sprites: Iterable[Sprite]) -> np.ndarray:
+        """Containers, ships, buildings, price signs, bids and numbers."""
+        im = Image.new("L", SIZE)
         draw = ImageDraw.Draw(im)
         for sprite in sprites:
             token = sprite.token
-            if token is not None and token.piece is Piece.SHIP and self.art:
+            if token is not None and token.piece is Piece.SHIP:
                 x, y = round(sprite.x - sprite.w / 2), round(sprite.y - sprite.h / 2)
                 draw.polygon([(x + a + (a < 0) - (a > 38), y + b + (b < 0) - (b > 15)) for a, b in HULL], fill=CLEAR)
             elif token is not None and token.piece is not Piece.AUCTION_TOKEN:
                 draw.polygon(self.piece(sprite), fill=CLEAR)
-            elif self.art and token is None and sprite.zone is not None and sprite.zone.kind in (K.BANK_BID, K.DELIVERY_BID):
+            elif token is None and sprite.zone is not None and sprite.zone.kind in (K.BANK_BID, K.DELIVERY_BID):
                 draw.polygon(self.piece(sprite), fill=CLEAR)
-        for box in words:
-            draw.rectangle(box, fill=CLEAR)
-        if self.art:
-            for seat, cell in self.scene.cell_of.items():
-                geo, (left, top) = bl.GEO[at.QUAY[cell]], at.CELLS[cell]
-                for lots, wide, head in ((bl.F_LOTS, 30, geo.F_HEAD), (bl.H_LOTS, 24, geo.H_HEAD)):
-                    for x in lots:
-                        x0 = left + x + (wide - SIGN_W - 1) // 2 + 1
-                        draw.rectangle((x0, top + head[0], x0 + SIGN_W - 1, top + head[1] - 1), fill=CLEAR)
-                        draw.rectangle((left + x + 3, top + head[1] + 1, left + x + wide - 4, top + head[1] + 2), fill=FAINT)
-            for name, x0, y0, x1, y1 in self._signs():
-                left, top = at.CELLS[name]
-                draw.rectangle((left + x0, top + y0, left + x1 - 1, top + y1 - 1), fill=CLEAR)
+        for seat, cell in self.scene.cell_of.items():
+            geo, (left, top) = bl.GEO[at.QUAY[cell]], at.CELLS[cell]
+            for lots, wide, head in ((bl.F_LOTS, 30, geo.F_HEAD), (bl.H_LOTS, 24, geo.H_HEAD)):
+                for x in lots:
+                    x0 = left + x + (wide - SIGN_W - 1) // 2 + 1
+                    draw.rectangle((x0, top + head[0], x0 + SIGN_W - 1, top + head[1] - 1), fill=CLEAR)
+                    draw.rectangle((left + x + 3, top + head[1] + 1, left + x + wide - 4, top + head[1] + 2), fill=FAINT)
+        for name, x0, y0, x1, y1 in self._signs():
+            left, top = at.CELLS[name]
+            draw.rectangle((left + x0, top + y0, left + x1 - 1, top + y1 - 1), fill=CLEAR)
         return np.array(im)
 
     @staticmethod

@@ -7,18 +7,16 @@ game_menu.py."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Optional
 
 import numpy as np
 
-from ..interact.flow_run import CardAction
 from ..interact.pieces import Token
 from ..state import GameState
 from ..zones import SUPPLY, Piece
-from .aid import availability, hotspot_entries, menu_label
 from .game_log import LogPanel
 from .game_menu import open_menu
+from .offers import availability, menu_label, offered
 from .pixels import photo, pixels
 from .sheet import Hot, note
 from .sprites import Layer, Sprite
@@ -44,23 +42,9 @@ class StripChrome:
         self._note = None                              # the note's picture, while it is on show
         self.log_panel = LogPanel(app)
 
-    # --- the window's face (as legacy.LegacyChrome) ---------------------------------------------
-    @property
-    def log(self) -> LogPanel:
-        return self.log_panel
-
     @property
     def log_open(self) -> bool:
         return self.log_panel.open
-
-    def start(self, scene) -> None:
-        self.message("")
-
-    def draw(self, catalog, stage) -> None:
-        """Nothing after drawing: the strip's buttons were painted with what is possible."""
-
-    def paused_changed(self) -> None:
-        self.refresh()
 
     # --- painting --------------------------------------------------------------------------------
     def paint(self, state: GameState) -> StripPainter:
@@ -108,7 +92,7 @@ class StripChrome:
         name = app.renderer.sprites[index].asset
         self.assets[name] = p.rgba
         app.renderer.images.forget(name)
-        image = app.renderer.images.get(name, SW, SH)
+        image = app.renderer.images.get(name)
         for item in app.renderer.items[index]:
             app.canvas.itemconfigure(item, image=image)
         self.place()
@@ -166,14 +150,13 @@ class StripChrome:
             app.flow_op(hot.command)
 
     def _action(self, hot: Hot, at) -> None:
-        """A toolbar button or chip: its action's entries, as the card's panels started them."""
+        """A toolbar button or chip: starts its action, or offers its entries."""
         app = self.app
         catalog = app.session.catalog_ahead()
         actions = hot.value if isinstance(hot.value, tuple) else (hot.action,)
         rows = []
         for action in actions:
-            spot = SPOTS.get(action) or _Spot(action.value, action)
-            found = availability(catalog, catalog.by_action(), spot)
+            found = availability(catalog, action)
             if not found.available:
                 if len(actions) == 1:
                     app.message(f"{action.value}: {found.reason}.")
@@ -182,7 +165,7 @@ class StripChrome:
             if action is A.END_TURN:
                 app.end_turn()
                 return
-            rows += [(menu_label(entry), lambda e=entry: app.start_entry(e)) for entry in hotspot_entries(catalog, spot)]
+            rows += [(menu_label(entry), lambda e=entry: app.start_entry(e)) for entry in offered(catalog, action)]
         if rows:
             app.offer(rows, at)
 
@@ -205,7 +188,7 @@ class StripChrome:
         if not words:
             return
         picture = note(words, NOTE_ROOM, *(() if self.message_text else ("asphalt_dk", "white")))
-        self._note = photo(self.app.root, picture, renderer.grid)
+        self._note = photo(self.app.root, picture, renderer.scale)
         x = (SW - picture.shape[1]) // 2
         canvas.create_image(*renderer.to_canvas(x, TOP - 3 - picture.shape[0]), image=self._note, anchor="nw", tags=("toast",))
 
@@ -227,17 +210,3 @@ class StripChrome:
 
     def log_append(self, lines: list[tuple[str, str]]) -> None:
         self.log_panel.append(lines)
-
-
-@dataclass(frozen=True)
-class _Spot:
-    """A strip button as the aid's hotspot helpers expect one: a name and an action, nothing narrowed."""
-    name: str
-    action: CardAction
-    pick: Optional[Callable] = None
-    none: str = ""
-
-
-SPOTS = {   # a button that lists its action's first choices at once (Build: each factory colour, a warehouse)
-    A.BUILD: _Spot("Build", A.BUILD, lambda value: True, "nothing you can build and afford"),
-}

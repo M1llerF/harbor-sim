@@ -257,14 +257,6 @@ def auction_won_text(kind: LotKind, lot: int, winner: int, names: Sequence[str])
     return f"{names[winner]} wins the Bank auction for {kind.value} lot {ROMAN[lot]} (takes its {prize})."
 
 
-def scoring_card_rows(card: tuple[C.Color, ...]) -> list[tuple[C.Color, str]]:
-    def value(v: Optional[int]) -> str:
-        if v is None:
-            return f"${C.TWO_VALUE_FULL} if you have all 5 colours, else ${C.TWO_VALUE_PARTIAL}"
-        return f"${v}"
-    return [(color, value(v)) for color, v in zip(card, C.SCORING_ROW_VALUES)]
-
-
 def money(amount: int) -> str:
     return f"-${-amount}" if amount < 0 else f"${amount}"
 

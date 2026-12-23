@@ -57,8 +57,8 @@ class Highlights:
 
     def show_keys(self, panel: bool = True) -> None:
         """Draws the keyboard's and the selection's marks: the highlighted container, the selected ones,
-        where they may go, or the highlighted option's places, then the
-        controls' prompt, options and key hint."""
+        where they may go, or the highlighted option's places. Then the
+        strip shows the step."""
         renderer, selection, mode = self.renderer, self.selection, self.keys.mode()
         for tag in ("keys", "keys-chosen", "keys-cursor"):
             renderer.clear_highlight(tag, now=False)

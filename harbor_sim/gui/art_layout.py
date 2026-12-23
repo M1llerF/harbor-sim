@@ -1,7 +1,7 @@
-"""Where everything sits on the pixel table: 640x360 logical pixels, nothing turned.
+"""Where everything sits on the pixel table: 640x360 logical pixels.
 
 ArtLayout answers for places what the window, the drag controller, the selection and the animator
-ask of a scene (zone_rects, zones_at, zone_at, quad_of, ship_poses, stacked). It reads the art
+ask of a scene (rect_of, zone_rects, zones_at, zone_at, stacked). It reads the art
 modules' own geometry, so the picture and the hit-tests cannot drift apart.
 
 Seats: the focus seat is bottom-left (P2), the others follow in turn order clockwise: top-left
@@ -16,8 +16,8 @@ from typing import Iterable, Optional
 
 from ..state import GameState, Location, LotKind, Side
 from ..zones import ZoneId, ZoneKind, bank_bid, containers_in, dock, zones_of
-from .geometry import Placement, Quad, Rect, box
-from .sprites import ShipPose, Sprite
+from .geometry import Rect
+from .sprites import Sprite
 from .tools.pixel.art import board_layout as bl
 from .tools.pixel.art import container_island as ci
 from .tools.pixel.art import offshore_bank as ob
@@ -40,10 +40,6 @@ ZONE_LAYER = {K.DOCK: 0, K.SHIP: 5, K.IN_HAND: 4, K.BANK_BID: 3, K.DELIVERY_BID:
 def _r(cell: str, x0, y0, x1, y1) -> Rect:
     ox, oy = at.CELLS[cell]
     return Rect(ox + x0, oy + y0, ox + x1, oy + y1)
-
-
-def _quad(rect: Rect) -> Quad:
-    return box(*rect.center, rect.w, rect.h)
 
 
 class ArtLayout:
@@ -129,14 +125,6 @@ class ArtLayout:
         """Where a ship's sprite lines up in the passage row before sliding in (its top is the hull's)."""
         return sprite.x, at.PASSAGE_Y + sprite.h / 2
 
-    def ship_poses(self, state: GameState) -> dict[int, ShipPose]:
-        poses = {}
-        for p in state.players:
-            _, _, x, y = self.ship_place(state, p.index)
-            cx, cy = x + SHIP_L / 2, y + SHIP_H / 2
-            poses[p.index] = ShipPose(Placement(cx, cy, 0, 1.0), (cx, at.PASSAGE_Y + SHIP_H / 2))
-        return poses
-
     def _tray_rect(self, zone: ZoneId, count: int = 0) -> Optional[Rect]:
         """A tray stands on its owner's road: factory-bound on the left half, harbor-bound on the right,
         the containers in hand along the whole road."""
@@ -208,24 +196,20 @@ class ArtLayout:
         bids = [bank_bid(p, side) for p in range(self.players) for side in (Side.FACTORY, Side.HARBOR)]
         return list(dict.fromkeys([*zones_of(state), *bids, *extra]))
 
-    def zone_rects(self, state: GameState, extra: Iterable[ZoneId] = ()) -> list[tuple[ZoneId, Quad, int]]:
+    def zone_rects(self, state: GameState, extra: Iterable[ZoneId] = ()) -> list[tuple[ZoneId, Rect, int]]:
         found = []
         for zone in self._zones(state, extra):
             rect = self.rect_of(zone, state)
             if rect is not None:
-                found.append((zone, _quad(rect), ZONE_LAYER.get(zone.kind, 1)))
+                found.append((zone, rect, ZONE_LAYER.get(zone.kind, 1)))
         return found
 
     def zones_at(self, x: float, y: float, state: GameState, extra: Iterable[ZoneId] = ()) -> list[ZoneId]:
         """Every zone under the point, topmost first (the focus seat's first among equals)."""
-        hits = [(zone, layer) for zone, quad, layer in self.zone_rects(state, extra) if quad.bbox.contains(x, y)]
+        hits = [(zone, layer) for zone, rect, layer in self.zone_rects(state, extra) if rect.contains(x, y)]
         hits.sort(key=lambda hit: (-hit[1], hit[0].owner != self.focus))
         return [zone for zone, _ in hits]
 
     def zone_at(self, x: float, y: float, state: GameState, extra: Iterable[ZoneId] = ()) -> Optional[ZoneId]:
         hits = self.zones_at(x, y, state, extra)
         return hits[0] if hits else None
-
-    def quad_of(self, zone: ZoneId, state: GameState) -> Optional[Quad]:
-        rect = self.rect_of(zone, state)
-        return None if rect is None else _quad(rect)

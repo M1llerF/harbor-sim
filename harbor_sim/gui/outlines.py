@@ -1,20 +1,20 @@
 """Highlights as pixel art: the one way to mark a place, a piece or a box, on the table's own grid.
 
 `STYLES` is the whole system. What a mark means decides its form as well as its colour: a line along the foot of
-what can be chosen (its sign lights up as well, shapes.py), a thin line round what is chosen, a thick line for the target under the mouse, brackets for what has the
-keyboard. `paint` draws all marks together. A line runs on the outermost pixels of its shape, with a dark edge
-just outside. It never covers what it is told to keep in sight, nor the line of a stronger mark. What to keep
-is a number for each pixel: CLEAR of all marks, or FAINT, where a line may cross but without its dark edge."""
+what can be chosen (its sign lights up as well, shapes.py), a thin line round what is chosen, a thick line for the
+target under the mouse, brackets for what has the keyboard. `paint` draws all marks together. A line runs on
+the outermost pixels of its shape, with a dark edge just outside. It never covers what it is told to keep in
+sight, nor the line of a stronger mark. What to keep is a number for each pixel: CLEAR of all marks, or FAINT,
+where a line may cross but without its dark edge."""
 
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Iterable, NamedTuple, Optional, Sequence
+from typing import Iterable, NamedTuple, Optional
 
 import numpy as np
 from PIL import Image, ImageDraw
 
-from . import lettering
 from .tools.pixel.art.container_island import dilate, erode
 from .tools.pixel.art.master import MASTER
 
@@ -38,7 +38,6 @@ STYLES = {                                           # the strongest first
     "band": Style("white", "dashes"),                # a box drawn round pieces
     "tray": Style("grey1", "foot"),                  # a tray that stands on a board's road
     "active": Style("yellow", weight=2),             # whose turn it is
-    "step": Style("yellow"),                         # the turn's current step on the card
 }
 RANK = {style: k for k, style in enumerate(STYLES)}
 
@@ -122,14 +121,3 @@ def rect_points(x0: float, y0: float, x1: float, y1: float, grow: int = 0) -> Po
     """The corner pixels of a box whose far edges are just outside it."""
     x0, y0, x1, y1 = round(x0) - grow, round(y0) - grow, round(x1) - 1 + grow, round(y1) - 1 + grow
     return (x0, y0), (x1, y0), (x1, y1), (x0, y1)
-
-
-def lines(texts: Sequence[str], ink: str, ground: str = "") -> np.ndarray:
-    """A few centred lines of words, on a plate if there is a ground."""
-    w, pad = max(1, *map(lettering.width, texts)), 3 if ground else 0
-    a = np.zeros((lettering.LINE * len(texts) + 2 * pad - pad // 2, w + 2 * pad, 4), np.uint8)
-    if ground:
-        a[:] = (*MASTER[ground], 255)
-    for k, words in enumerate(texts):
-        lettering.stamp(a, words, pad + (w - lettering.width(words)) // 2, pad + k * lettering.LINE, MASTER[ink])
-    return a

@@ -36,7 +36,7 @@ def open_menu(app, at) -> None:
                 Pick("Time of day", CHOICES, app.hours.get(), lambda v: (app.hours.set(v), app.daytime.changed()), w),
                 Words("", gap=-5),
                 *(Item(label, leave_for(command), str(k)) for k, (label, command) in enumerate(commands, start=1))]
-    menu = app.menu = Panel("", rows, modal=False, popup=True, place=beside(*app.renderer.to_grid(*at)))
+    menu = app.menu = Panel("", rows, modal=False, popup=True, place=beside(*at))
     menu.build()
     app.menu_entries = commands
     app.post_menu(menu, at)

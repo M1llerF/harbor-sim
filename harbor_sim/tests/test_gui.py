@@ -119,14 +119,14 @@ def test_human_view_never_shows_hidden_information():
             session.revealed_cards()
 
 
-def _window(skin=None):
+def _window():
     tk = pytest.importorskip("tkinter")
     try:
         root = tk.Tk()
     except tk.TclError:
         pytest.skip("no display")
     from harbor_sim.gui.app import HarborApp
-    app = HarborApp(root, delay_ms=0, auto_close=True, skin=skin)  # auto_close: stays a window, not full screen
+    app = HarborApp(root, delay_ms=0, auto_close=True)  # auto_close: stays a window, not full screen
     root.geometry("1920x1080+0+0")
     root.update()
     return app
@@ -134,20 +134,11 @@ def _window(skin=None):
 
 @pytest.fixture
 def window():
-    """The window in the default look: the pixel table and its control strip."""
+    """The window: the pixel table and its control strip."""
     app = _window()
     yield app
     app.root.destroy()
     assert not app.errors            # (what Tk's callbacks raised: a timer's error stops no test by itself)
-
-
-@pytest.fixture
-def photo_window():
-    """The window in the photo look: the player-aid card and the move panel."""
-    app = _window("photo")
-    yield app
-    app.root.destroy()
-    assert not app.errors
 
 
 def strip_hot(app, **match):
@@ -183,7 +174,7 @@ class Pointer:
         return SimpleNamespace(x=cx - canvas.canvasx(0), y=cy - canvas.canvasy(0))
 
     def click(self, at):
-        """A press and release without moving: a click on the card, a piece or a place."""
+        """A press and release without moving: a click on the strip, a piece or a place."""
         controller = self.app.drag
         controller.press(self.event(*at))
         controller.release(self.event(*at))

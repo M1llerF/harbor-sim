@@ -1,8 +1,8 @@
 """Keyboard play: the fourth way to drive the running FlowRun, with one scheme everywhere.
 
-`KEYS` is the binding table. Each row names keys, the modes it works in, a command and the hint
-shown in the move panel. The mode comes from the session and the current flow step alone:
-- IDLE: your decision, no action running: the card's letters start actions,
+`KEYS` is the binding table. Each row names keys, the modes it works in and a command. The mode comes from
+the session and the current flow step alone:
+- IDLE: your decision, no action running: letters start actions,
 - CHOOSE: a Choose step with options (arrows or digits pick, Enter chooses),
 - AMOUNT: a Choose step over a range of amounts (type it, Enter sets it),
 - PRICE: a Place step whose pieces go onto your price lots (a digit is the price),
@@ -11,7 +11,7 @@ shown in the move panel. The mode comes from the session and the current flow st
   confirmation in the panel, which takes the keys.
 `KeyboardController.key(event)` finds the row and runs its command on the shared `Selection`
 and the app's own entry points (`start_entry`, `flow_op`, `end_turn`, `undo`), the same ones
-the card, board clicks and drags use. There are no per-action handlers."""
+the buttons, board clicks and drags use. There are no per-action handlers."""
 
 from __future__ import annotations
 
@@ -51,7 +51,6 @@ class Key:
     arg: Any = None
     shift: bool = False
     ctrl: bool = False
-    hint: str = ""      # shown in the move panel while the row applies ({prices} and {options} are filled in)
 
 
 def _letters(action: CardAction, letter: str) -> Key:
@@ -61,39 +60,38 @@ def _letters(action: CardAction, letter: str) -> Key:
 KEYS: tuple[Key, ...] = (
     Key(("space",), frozenset({M.WAIT}), "next", True, shift=True),
     Key(("space",), frozenset({M.WAIT}), "next", False),
-    Key(DIGITS, frozenset({M.CHOOSE}), "digit", hint="1-{options} choose"),
-    Key(("Up", "Left"), frozenset({M.CHOOSE}), "move", -1, hint="Up/Down highlight"),
+    Key(DIGITS, frozenset({M.CHOOSE}), "digit"),
+    Key(("Up", "Left"), frozenset({M.CHOOSE}), "move", -1),
     Key(("Down", "Right", "Tab"), frozenset({M.CHOOSE}), "move", 1),
     Key(("Tab",), frozenset({M.CHOOSE}), "move", -1, shift=True),
-    Key(("Return", "KP_Enter"), frozenset({M.CHOOSE}), "enter", hint="Enter choose"),
-    Key(DIGITS, frozenset({M.AMOUNT}), "digit", hint="type the amount"),
-    Key(("Up",), frozenset({M.AMOUNT}), "adjust", 1, hint="Up/Down one more or less"),
+    Key(("Return", "KP_Enter"), frozenset({M.CHOOSE}), "enter"),
+    Key(DIGITS, frozenset({M.AMOUNT}), "digit"),
+    Key(("Up",), frozenset({M.AMOUNT}), "adjust", 1),
     Key(("Down",), frozenset({M.AMOUNT}), "adjust", -1),
-    Key(("Return", "KP_Enter"), frozenset({M.AMOUNT}), "enter", hint="Enter set"),
-    Key(DIGITS, frozenset({M.PRICE}), "digit", hint="{prices} price"),
-    Key(DIGITS, frozenset({M.PICK}), "digit", hint="{picks} select"),
-    Key(("Left",), PLACING, "move", -1, hint="Left/Right container"),
+    Key(("Return", "KP_Enter"), frozenset({M.AMOUNT}), "enter"),
+    Key(DIGITS, frozenset({M.PRICE}), "digit"),
+    Key(DIGITS, frozenset({M.PICK}), "digit"),
+    Key(("Left",), PLACING, "move", -1),
     Key(("Right",), PLACING, "move", 1),
-    Key(("Tab", "Down"), PLACING, "jump", 1, hint="Tab next place"),
+    Key(("Tab", "Down"), PLACING, "jump", 1),
     Key(("Tab",), PLACING, "jump", -1, shift=True),
     Key(("Up",), PLACING, "jump", -1),
-    Key(("space",), PLACING, "toggle", hint="Space select"),
-    Key(("Left",), PLACING, "extend", -1, shift=True, hint="Shift+arrow more"),
+    Key(("space",), PLACING, "toggle"),
+    Key(("Left",), PLACING, "extend", -1, shift=True),
     Key(("Right",), PLACING, "extend", 1, shift=True),
-    Key(("a",), PLACING, "all", ctrl=True, hint="Ctrl+A all here"),
-    Key(("Return", "KP_Enter"), frozenset({M.PICK}), "enter", hint="Enter take them"),
-    Key(("Return", "KP_Enter"), frozenset({M.PRICE}), "enter", hint="Enter done"),
-    Key(("BackSpace",), FLOWING, "back", hint="Backspace undo"),
-    Key(("Escape",), FLOWING, "escape", hint="Esc cancel"),
+    Key(("a",), PLACING, "all", ctrl=True),
+    Key(("Return", "KP_Enter"), frozenset({M.PICK}), "enter"),
+    Key(("Return", "KP_Enter"), frozenset({M.PRICE}), "enter"),
+    Key(("BackSpace",), FLOWING, "back"),
+    Key(("Escape",), FLOWING, "escape"),
     _letters(A.BUILD, "b"), _letters(A.PRODUCE, "p"), _letters(A.FACTORY_PURCHASE, "f"),
     _letters(A.HARBOR_PURCHASE, "h"), _letters(A.SAIL, "s"), _letters(A.REPRICE, "r"), _letters(A.CALL_BANK, "c"),
     _letters(A.LOAD, "l"),
-    Key(("b", "p", "f", "h", "s", "r", "c", "l"), frozenset({M.IDLE}), "noop",
-        hint="B build, P produce, F factory buy, H harbor buy, S sail, R reprice, C call Bank, L load"),
-    Key(("plus", "equal", "KP_Add"), STARTING, "action", A.TAKE_LOAN, hint="+/- loan"),
+    Key(("b", "p", "f", "h", "s", "r", "c", "l"), frozenset({M.IDLE}), "noop"),
+    Key(("plus", "equal", "KP_Add"), STARTING, "action", A.TAKE_LOAN),
     Key(("minus", "KP_Subtract"), STARTING, "action", A.REPAY_LOAN),
-    Key(("e",), STARTING, "action", A.END_TURN, hint="E end turn"),
-    Key(("BackSpace",), frozenset({M.IDLE}), "undo", hint="Backspace undo"),
+    Key(("e",), STARTING, "action", A.END_TURN),
+    Key(("BackSpace",), frozenset({M.IDLE}), "undo"),
     Key(("g",), frozenset(M), "log"),
     Key(("m",), frozenset(M), "menu"),
 )
@@ -131,15 +129,6 @@ class KeyboardController:
 
     def rows(self, mode: Mode) -> list[Key]:
         return [row for row in KEYS if mode in row.modes]
-
-    def hint(self) -> str:
-        mode = self.mode()
-        if mode is M.WAIT:
-            return ""
-        fill = {"prices": _span(self.app.selection.prices()), "picks": _span(sorted(self.app.selection.by_digit())), "options": len(self._options())}
-        dead = ("back", "escape") if self.app.must_answer else ()
-        hints = [row.hint.format(**fill) for row in self.rows(mode) if row.hint and row.command not in dead]
-        return ", ".join(dict.fromkeys(hints))
 
     def digits_text(self) -> str:
         """What the digits do in a placing step, or which option Enter takes, for the flow bar."""

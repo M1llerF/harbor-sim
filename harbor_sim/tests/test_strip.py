@@ -26,6 +26,8 @@ def test_every_offered_action_has_a_button_dimmed_when_not_possible(window):
     # A dimmed button says why on hover and on a click, and starts nothing.
     dimmed = next(action for action, _, _ in TOOLBAR if not by_action[action].available)
     pointer = Pointer(app)
+    app._hover(pointer.event(*strip_point(app, action=dimmed)))
+    assert by_action[dimmed].reason in app.chrome.tooltip(app.hovered) and app.canvas.find_withtag("tooltip")
     pointer.click(strip_point(app, action=dimmed))
     assert app.session.flow is None and by_action[dimmed].reason in app.message_text
     assert not app.errors

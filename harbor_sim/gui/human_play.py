@@ -13,12 +13,12 @@ from ..interact.draft import Verdict
 from ..interact.flow_run import CardAction, Choose
 from ..moves import EndTurn
 from ..zones import SUPPLY, Piece, ZoneKind
-from .aid import menu_label
 from .animate import HUMAN_ANIMATION_MS, HUMAN_SHIP_MS
 from .dialogs import confirm_turn
 from .drag import Selected
 from .geometry import Rect
 from .keys import Mode
+from .offers import menu_label
 from .panels import Item as MenuItem, Panel, beside
 from .select import Item
 
@@ -51,7 +51,7 @@ class HumanPlay:
         return Verdict(False, "this needs your answer first")
 
     def start_action(self, action: CardAction) -> Verdict:
-        """Starts an action by name (a key, the same entries as the card's panel)."""
+        """Starts an action by name (a key, the same entries as the strip's button)."""
         if action is CardAction.END_TURN:
             return self.end_turn()
         catalog = self.session.catalog_ahead()
@@ -126,7 +126,7 @@ class HumanPlay:
         self.show_keys()
 
     def start_entry(self, entry: Entry) -> Verdict:
-        """Starts an entry from the card, a board menu or the panel (a free move plays at once)."""
+        """Starts an entry from the strip or a menu (a free move plays at once)."""
         played = self.session.moves_played
         verdict = self.session.start_flow(entry)
         self._after_human(verdict, played)
@@ -235,12 +235,10 @@ class HumanPlay:
 
     def _confirm_place(self, size, edges) -> tuple[int, int]:
         """Beside the human's own board, which stays in sight, and above the controls."""
-        controls = getattr(self.scene, "controls", None)
-        bottom = edges[3] if controls is None else int(controls.y0)
-        return edges[0] + (edges[2] - edges[0]) // 2 - 96, bottom - size[1] - 8
+        return edges[0] + (edges[2] - edges[0]) // 2 - 96, int(self.scene.controls.y0) - size[1] - 8
 
     def click(self, x: float, y: float, piece: Optional[int], state: int = 0) -> None:
-        """A click on the table (no drag): the card, a piece to place, an option's place, or a
+        """A click on the table (no drag): the strip, a piece to place, an option's place, or a
         board place's menu of what can be done there. Ctrl+click adds a container to the
         selection or takes it out. Shift+click selects the run from the highlighted one."""
         session = self.session
@@ -251,7 +249,7 @@ class HumanPlay:
         if hotspot is not None and not on_piece:
             self.chrome.click(hotspot, (x, y))
             return
-        if getattr(self.scene, "controls", None) is not None and self.scene.controls.contains(x, y) and not on_piece:
+        if self.scene.controls.contains(x, y) and not on_piece:
             return                                   # the strip, between its buttons
         if self.holding:                             # a click anywhere on the table goes on, like Space
             self.next()
@@ -351,7 +349,7 @@ class HumanPlay:
             return go
         menu = Panel("", [MenuItem(label, choose(command), str(k) if k < 10 else "")
                           for k, (label, command) in enumerate(rows, start=1)],
-                     modal=False, popup=True, place=beside(*self.renderer.to_grid(*at)))
+                     modal=False, popup=True, place=beside(*at))
         menu.build()
         self.menu, self.menu_entries = menu, rows
         self.post_menu(menu, at)

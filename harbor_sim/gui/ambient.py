@@ -114,8 +114,6 @@ class Ambience:
         self.program.next += self.clock
         if self.only and not self.program.only:
             print(f"The scene {self.only} cannot play in this game. It needs these companies: {', '.join(SCENES[self.only].needs)}.")
-        elif self.only and not self.app.skin.art:
-            print(f"The scene {self.only} cannot play on this table. Scenes play only on the pixel table.")
         if self.app.lively.get():
             self.after_id = self.app.root.after(TICK_MS, self._tick)
 
@@ -160,7 +158,7 @@ class Ambience:
     @property
     def _alive(self) -> bool:
         app = self.app
-        return bool(app.lively.get() and app.skin.art and app.drawn_state)
+        return bool(app.lively.get() and app.drawn_state)
 
     def place(self) -> None:
         """After a redraw: its items are gone, so it makes new ones."""

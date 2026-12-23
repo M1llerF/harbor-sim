@@ -47,7 +47,7 @@ class TurnMarks:
         app = self.app
         app.canvas.delete("marks")
         recap = app.recap
-        if recap is None or not hasattr(app.scene, "speech_spot") or app.drawn_state is None:
+        if recap is None or app.scene is None or app.drawn_state is None:
             return
         first = app.fresh if app.holding else max(0, len(recap.steps) - 1)     # what has not been seen yet
         key = (id(recap), len(recap.steps), first, app.holding, app.renderer.scale)

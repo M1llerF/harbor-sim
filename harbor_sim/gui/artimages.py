@@ -2,9 +2,9 @@
 
 Nothing is prepared on disk but the seating's backdrop, which takes a few seconds to draw and is
 cached in gui/assets/art/ (git-ignored) under a key of the art code and the seating, so a later
-game of the same seating starts at once. `ArtImages` has ImageBank's interface for the renderer:
-`get(asset, w, h, angle)` gives a PhotoImage of a sprite's pixels (from the scene's and the strip's
-asset tables) at the current scale, every logical pixel a square of scale x scale screen pixels."""
+game of the same seating starts at once. `ArtImages.get(asset)` gives a PhotoImage of a sprite's
+pixels (from the scene's and the strip's asset tables) at the current scale, every logical pixel a
+square of scale x scale screen pixels."""
 
 from __future__ import annotations
 
@@ -16,10 +16,9 @@ from typing import Iterable, Mapping, Optional
 import numpy as np
 from PIL import Image, ImageTk
 
-from .assets_index import ASSETS_DIR
 from .tools.pixel.art import table as at
 
-CACHE_DIR = ASSETS_DIR / "art"
+CACHE_DIR = Path(__file__).resolve().parent / "assets" / "art"
 ART_DIR = Path(at.__file__).resolve().parent
 MAX_SCALE = 8
 
@@ -55,8 +54,6 @@ class ArtImages:
     """PhotoImages of in-memory sprites at a whole-number scale. `sources` are asset tables
     (from a name to RGBA at 1x) looked up in order: the scene's, then the strip's."""
 
-    pixel_exact = True      # sprites are placed by their top-left corner on the scale's grid
-
     def __init__(self, master: tk.Misc, sources: Iterable[Mapping[str, np.ndarray]] = (), scale: int = 3):
         self.master = master
         self.sources = list(sources)
@@ -69,9 +66,9 @@ class ArtImages:
         """The largest whole scale that fits, at least 1."""
         return max(1, min(MAX_SCALE, int(ratio + 1e-6)))
 
-    def set_scale(self, scale: float) -> None:
+    def set_scale(self, scale: int) -> None:
         if scale != self.scale:
-            self.scale = int(scale)
+            self.scale = scale
             self.cache.clear()
 
     def forget(self, asset: str) -> None:
@@ -84,7 +81,7 @@ class ArtImages:
                 return found
         return None
 
-    def get(self, asset: str, w: int = 0, h: int = 0, angle: int = 0) -> Optional[tk.PhotoImage]:
+    def get(self, asset: str) -> Optional[tk.PhotoImage]:
         if asset not in self.cache:
             rgba = self.rgba(asset)
             if rgba is None:

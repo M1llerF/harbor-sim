@@ -7,11 +7,16 @@ import pytest
 
 from harbor_sim.gui.artimages import load_table
 from harbor_sim.components import PLAYER_COLORS
+from harbor_sim.engine import apply_events
 from harbor_sim.gui.artscene import ArtScene
 from harbor_sim.gui.sprites import Layer
 from harbor_sim.interact.pieces import PIECE_KINDS
 from harbor_sim.interact.session import GameConfig, GameSession
-from harbor_sim.zones import SUPPLY, Piece, ZoneKind, container_zones
+from harbor_sim.moves import Bid
+from harbor_sim.view import observe
+from harbor_sim.zones import SUPPLY, Piece, ZoneKind, container_zones, delivery_bid
+
+from .builders import delivering_game
 
 K = ZoneKind
 SEATINGS = ((4, 1), (3, 0))
@@ -48,10 +53,9 @@ def states():
 def test_every_zone_is_on_the_table_and_answers_a_click_at_its_centre(scenes, states):
     for (players, _), scene in scenes.items():
         for state in states[players]:
-            for zone, quad, _ in scene.zone_rects(state):
-                box = quad.bbox
-                assert 0 <= box.x0 < box.x1 <= 640 and 0 <= box.y0 < box.y1 <= 360, zone
-                assert zone in scene.zones_at(*box.center, state), zone
+            for zone, rect, _ in scene.zone_rects(state):
+                assert 0 <= rect.x0 < rect.x1 <= 640 and 0 <= rect.y0 < rect.y1 <= 360, zone
+                assert zone in scene.zones_at(*rect.center, state), zone
 
 
 def test_every_container_is_drawn_where_it_is(scenes, states):
@@ -71,5 +75,18 @@ def test_movable_pieces_name_their_zone(scenes, states):
             if sprite.token is not None and PIECE_KINDS[sprite.token.piece].draggable:
                 assert sprite.zone is not None, sprite
                 if sprite.layer in (Layer.PIECE, Layer.CARGO) and sprite.zone.kind is not K.SHIP:
-                    quad = scene.quad_of(sprite.zone, state)
-                    assert quad is not None and quad.bbox.contains(sprite.x, sprite.y), (sprite.zone, sprite)
+                    rect = scene.rect_of(sprite.zone, state)
+                    assert rect is not None and rect.contains(sprite.x, sprite.y), (sprite.zone, sprite)
+
+
+def test_a_sealed_bid_shows_its_amount_only_to_its_bidder(scenes):
+    """Player 1 seals a bid. The table looks the same to player 2 whatever it is, and player 1 sees the amount."""
+    def seen(seat: int, amount: int) -> list:
+        state = delivering_game()
+        apply_events(state, Bid(amount))
+        view = observe(state, seat)
+        return scenes[3, 0].layout(view.state, sealed_bidders=view.sealed_bidders)
+
+    assert any(sprite.zone == delivery_bid(1) for sprite in seen(2, 7))
+    assert seen(2, 7) == seen(2, 3)
+    assert seen(1, 7) != seen(1, 3)

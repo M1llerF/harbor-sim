@@ -50,8 +50,7 @@ class Thought:
 class Pacing:
     def toggle_pause(self) -> None:
         self.paused.set(not self.paused.get())
-        if self.chrome is not None:
-            self.chrome.paused_changed()
+        self.chrome.refresh()
         if self.paused.get():
             self._cancel_tick()
         elif self.holding:

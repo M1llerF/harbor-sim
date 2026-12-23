@@ -25,7 +25,7 @@ class Daylight:
         """Changes to a look once its pictures are made and `ready` says yes, then calls `done`."""
         self.stop()
         self.look, self.done, self.ready = look, done, ready
-        if hasattr(self.app.scene, "dressed"):  # (the photo table has no looks)
+        if self.app.scene is not None:
             self._step(self._made(), self._table())
 
     def stop(self) -> None:
