@@ -23,7 +23,6 @@ from .tools.pixel.art import container_island as ci
 from .tools.pixel.art import offshore_bank as ob
 from .tools.pixel.art import table as at
 from .tools.pixel.art.ship import DECK, L as SHIP_L
-from .workings import workings
 
 K = ZoneKind
 SIZE = (640, 360)
@@ -34,7 +33,6 @@ SUPPLY_RECT = Rect(333, at.STRIP, 485, 360)  # the control strip's supply block 
 ROAD_LOTS = (b3.LOTS_X[0], b3.LOTS_X[1])     # the trunk road between the lanes, where trays stand
 TRAY_PITCH = 11
 ZONE_LAYER = {K.DOCK: 0, K.SHIP: 5, K.IN_HAND: 4, K.BANK_BID: 3, K.DELIVERY_BID: 3}
-LIGHTHOUSES = ((411, 9), (413, 213))         # their lamps, on the table
 
 
 def _r(cell: str, x0, y0, x1, y1) -> Rect:
@@ -81,14 +79,6 @@ class ArtLayout:
         return x + SHIP_L / 2, y + SHIP_H if y < at.PASSAGE_Y else y
 
     water = (at.ROW_H + 1, at.BOTTOM - 1)                        # the strait's rows
-
-    def workings(self, state: GameState) -> list[tuple[int, str, int, int, str]]:
-        """What moves on the boards and islands (workings.py)."""
-        return workings(self, state)
-
-    def road(self, seat: int) -> Rect:
-        """A board's trunk road, for its truck."""
-        return _r(self.cell_of[seat], ROAD_LOTS[0], self.geo(seat).ROAD[0], ROAD_LOTS[1], self.geo(seat).ROAD[1])
 
     def geo(self, seat: int) -> b3.Geo:
         return b3.GEO[at.QUAY[self.cell_of[seat]]]

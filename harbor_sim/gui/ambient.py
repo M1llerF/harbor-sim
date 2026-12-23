@@ -1,30 +1,45 @@
-"""The harbor's own life, kept quiet: mostly still, with a puff of smoke, a glint on the water, a truck or a
-gull now and then. A company that has just made goods is the exception: its chimneys and machines (a conveyor,
-a roof fan, pipes) run for as long as that turn is on show, so movement says who is at work.
+"""The harbor's own life: glints on the water, the lighthouses, factories at work, and one small scene at a time
+(gui/happenings.py). Every factory works in shifts with short breaks of its own. One that has just made goods is
+busier for a while: its machine runs faster and its chimneys smoke more, so it still stands out.
 
-A new movement is a row in `LOOPS` (frames of pixels and how long each shows) and its place in
-workings.py; only smoke, which drifts, has code of its own.
-
-Everything moves in whole logical pixels, in the master palette, a few steps a second, like the rest of the
-pixel table. It only decorates: it reads the drawn state, moves canvas items by a pixel or draws its own, and
-the pieces' places (for clicks and drags) never change. `Ambience.place` runs after every redraw, as the
-renderer clears the table; the clock goes on, so nothing jumps."""
+Everything moves in whole logical pixels, in the master palette, a few steps a second. It only decorates: it reads
+the drawn state and the events shown, and draws items of its own. `Ambience.place` runs after every redraw, as the
+renderer clears the table; the clock goes on, so nothing jumps. Pictures are in art/frames.py."""
 
 from __future__ import annotations
 
+import itertools
 import random
-from dataclasses import dataclass
-from typing import Optional
+from typing import Iterable, Iterator, NamedTuple, Optional, Sequence
 
+import numpy as np
+from PIL import Image, ImageTk
+
+from ..events import Built, ContainersMoved
+from ..zones import SUPPLY, Piece
+from .animate import made_in_flow
+from .geometry import Point
+from .happenings import STILL, Board, Program, Seen
+from .places import Places, tinted
 from .pixels import hex_colour, photo, pixels
+from .sprites import Sprite
+from .tools.pixel.art import container_island as ci
+from .tools.pixel.art.companies import THEMES
 from .tools.pixel.art.frames import FRAMES
+from .tools.pixel.art.master import MASTER
+from .workings import LIGHTHOUSES, WORKINGS
 
 TICK_MS = 110
-PUFFS, PUFF_LIFE = 3, 33           # puffs in the air over a chimney, and how many ticks each lasts
+SHIFT, BREAK = (250, 500), (60, 130)     # how long a factory works and then rests (9 ticks are a second)
+OPENING = 10                       # how long a new factory waits before its first shift: its site is on show
+BUSY_TICKS = 75                    # how long it is busier after its goods came out
+PACE, BUSY_PACE = 4, 2             # ticks a frame of a machine shows
+HALF = 180                         # the table's middle row
+PUFF_LIFE = 33                     # how many ticks a puff of smoke lasts
+PUFF_EVERY, BUSY_PUFF_EVERY = 33, 11     # ticks between a chimney's puffs
 RISE, DRIFT = 11, 6                # how far a puff climbs and is carried east
-SMOKE_EVERY = 170                  # ticks between an idle chimney's little clouds; at work it smokes all the time
 GLINTS, GLINT_LIFE, GLINT_REST = 6, 14, 60
-GULL_EVERY, GULL_SPEED = 1400, 2     # about how many ticks between gulls (9 ticks are a second)
+OPEN_WATER = ("deep", "crest", "deep_dk")
 
 PUFF_ROWS = (                      # a light top left, b body, c shaded underside
     (".a.", "abb", ".c."),
@@ -36,35 +51,27 @@ PUFF_ROWS = (                      # a light top left, b body, c shaded undersid
 )
 SMOKE = {"grey1": {"a": "white", "b": "grey1", "c": "grey2"}, "white": {"a": "white", "b": "grey1", "c": "grey3"},
          "asphalt": {"a": "steel", "b": "steel_dk", "c": "asphalt"}}
-GULL = (("ww...ww", "..wkw..", "...w..."), ("..wkw..", ".wwwww.", "w..w..w"))
-TRUCK = ("kkkkkkkk.", "kccccckwk", "kccccckwk", "kkkkkkkk.")           # seen from above, driving east
-TRUCK_EVERY, TRUCK_SPEED = 900, 1      # about how many ticks between a board's trucks, and pixels a tick
+BEACON = ((("y.y.y", ".www.", "y.y.y"), (".....", ".www.", ".....")) + ((),) * 34, {"y": "yellow", "w": "white"})
+BEACON_PACE = 3
+
+Factory = tuple[int, str]          # seat and colour
+BELOW = "below"                    # the first word of the key of what lies below every piece
 
 
-def _belt(length: int, every: int, item: tuple[str, ...]) -> tuple:
-    """Frames of things moving along a line: `item` repeated, a pixel further in each frame."""
-    wide = [(row + "." * (every - len(row))) * (length // every + 2) for row in item]
-    return tuple(tuple(row[every - k:every - k + length] for row in wide) for k in range(every))
+class Puff(NamedTuple):
+    slot: int                      # which of the puffs in the air it is
+    born: int
+    x: float
+    y: float
+    look: str
 
 
-@dataclass(frozen=True)
-class Loop:
-    frames: tuple                      # pictures as rows of characters; () shows nothing
-    colours: dict
-    ticks: int = 1                     # how long each frame shows
-
-
-LOOPS = {
-    "belt": Loop(_belt(12, 6, ("ww.", "dd.")), {"w": "wood_lt", "d": "wood_dk"}, 2),           # crates between the silos
-    "pipe": Loop(_belt(28, 7, ("ss",)), {"s": "shallow_lt"}, 1),
-    "lamp": Loop((("rr", "rr"),) * 3 + (("dd", "dd"),) * 5, {"r": "red", "d": "red_dk"}, 2),
-    "fan": Loop((("b...b", "..k..", "b...b"), ("..b..", "b.k.b", "..b..")), {"b": "asphalt", "k": "ink"}, 1),
-    "weld": Loop((("w.w", ".y.", "w.w"), (), (".y.", "ywy", ".y."), (), ("w.w", ".y.", "w.w")) + ((),) * 26,
-                 {"w": "white", "y": "yellow"}, 1),
-    "beacon": Loop((("y.y.y", ".www.", "y.y.y"), (".....", ".www.", ".....")) + ((),) * 34, {"y": "yellow", "w": "white"}, 3),
-}
-
-LOOPS |= {name: Loop(*FRAMES[name], 2) for name in ("furnace_red", "flow_blue", "loom_yellow", "grain_green", "weld_white")}
+class Shown(NamedTuple):
+    """What a canvas item shows and where, so that only changes reach the canvas."""
+    item: int
+    image: object
+    x: float
+    y: float
 
 
 class Ambience:
@@ -73,18 +80,29 @@ class Ambience:
         self.rng = random.Random(7)
         self.clock = 0
         self.after_id: Optional[str] = None
+        self.only: Optional[str] = None        # a scene to show again and again, for checking it
+        self.program: Optional[Program] = None
+        self.shifts: dict[Factory, tuple[int, int]] = {}   # when its shift ends, and when the next begins
+        self.busy: dict[Factory, int] = {}                 # until when it is busier
+        self.puffs: list[Puff] = []
+        self.corners: dict[Factory, Point] = {}            # of the factories on the table as drawn
+        self.heard: set = set()
         self.pictures: dict = {}
         self.scale = 0
-        self.puffs: list[list] = []            # [canvas item, seat, x, y, colour, phase, picture shown]
-        self.loops: list[list] = []            # [canvas item, seat, what, phase, frame shown]
-        self.trucks: dict[int, list] = {}      # seat -> [canvas item, leaves at this tick, eastward]
+        self.items: dict[tuple, Shown] = {}    # by what they are; their order is the order they lie in
+        self.used: set[tuple] = set()
+        self.covered: set[int] = set()         # items of still pieces that a scene is playing
         self.glints: list[list] = []           # [canvas item, born, x, y]
-        self.gull: Optional[tuple[int, int]] = None    # (born, y)
-        self.gull_item: Optional[int] = None
+        self.open_water: Optional[np.ndarray] = None
 
     # --- the clock -------------------------------------------------------------------------------
     def start(self) -> None:
+        """A new game, or life switched on again."""
         self.stop()
+        session = self.app.session
+        self.shifts, self.busy, self.puffs, self.heard, self.open_water = {}, {}, [], set(), None
+        self.program = Program(session.config.seed, {p.index: p.color.value for p in session.committed.players}, self.only)
+        self.program.next += self.clock
         if self.app.lively.get():
             self.after_id = self.app.root.after(TICK_MS, self._tick)
 
@@ -101,117 +119,239 @@ class Ambience:
     def _tick(self) -> None:
         self.after_id = self.app.root.after(TICK_MS, self._tick)
         self.clock += 1
+        if self._alive:
+            self._smoke()
         self._show()
 
+    def hear(self, events: Iterable, before: Sequence[Sprite]) -> tuple:
+        """What to show of the table just drawn: the events, or the goods a running flow has laid out since the
+        drawing before. Their factories get busy."""
+        fresh = tuple(events) or made_in_flow(self.app.session.flow, before)
+        self.made(fresh, self.app.drawn_state.turn)
+        return fresh
+
+    def made(self, events: Iterable, turn: int) -> None:
+        """Makes the factories busy whose goods come out in these events; once a turn, so that laying out goods
+        and then confirming them is one piece of work."""
+        for event in events:
+            if isinstance(event, Built) and event.piece is Piece.FACTORY:
+                self.shifts[event.owner, event.color.value] = self.clock, self.clock + OPENING
+            if isinstance(event, ContainersMoved) and event.src == SUPPLY:
+                for colour, n in event.bag.items:
+                    seat = event.dst.owner
+                    if n and (turn, seat, colour) not in self.heard:
+                        self.heard.add((turn, seat, colour))
+                        self.busy[seat, colour.value] = self.clock + BUSY_TICKS
+
     # --- drawing ---------------------------------------------------------------------------------
-    def place(self) -> None:
-        """After a redraw: finds what can move in the new drawing and makes its items."""
+    @property
+    def _alive(self) -> bool:
         app = self.app
-        self.puffs, self.loops, self.glints, self.gull_item = [], [], [], None
+        return bool(app.lively.get() and app.skin.art and app.drawn_state)
+
+    def place(self) -> None:
+        """After a redraw: its items are gone, so it makes new ones."""
+        app = self.app
+        self.items, self.glints, self.covered = {}, [], set()
         app.canvas.delete("ambient")
-        if not app.lively.get() or not hasattr(app.scene, "workings") or app.drawn_state is None:
+        if not self._alive:
             return
         if self.scale != app.renderer.scale:
             self.scale, self.pictures = int(app.renderer.scale), {}
-        for seat, what, x, y, look in app.scene.workings(app.drawn_state):
-            phase = x * 7 + y                                 # so that no two boards move in step
-            if what == "smoke":
-                for n in range(PUFFS):
-                    self.puffs.append([self._item(), seat, x, y, look, n * PUFF_LIFE // PUFFS + phase, None])
-            else:
-                item = self._item()
-                app.canvas.coords(item, *app.renderer.to_canvas(x, y))
-                self.loops.append([item, seat, what, phase, None])
-        items = app.renderer.items
-        backdrop = items[0][0] if items and items[0] else None
-        for n in range(GLINTS):
+        places = Places(app.scene, app.drawn_state)
+        self.corners = {(player.index, built.value): places.factory_corner(player.index, built.value)
+                        for player in app.drawn_state.players for built in player.board.factories}
+        for _ in range(GLINTS):
             item = app.canvas.create_rectangle(0, 0, 0, 0, outline="", state="hidden", tags=("ambient",))
-            if backdrop is not None:
-                app.canvas.tag_raise(item, backdrop)
+            self._lower(item)
             self.glints.append([item, *self._glint()])
-        for seat in app.scene.cell_of:                        # on the road, under anything that stands there
-            item = self._item()
-            if backdrop is not None:
-                app.canvas.tag_raise(item, backdrop)
-            _, leaves, east = self.trucks.get(seat, (0, self.clock + self.rng.randrange(TRUCK_EVERY), True))
-            self.trucks[seat] = [item, leaves, east]
-        self.gull_item = self._item()
         self._show()
 
-    def _item(self) -> int:
-        return self.app.canvas.create_image(0, 0, anchor="nw", state="hidden", tags=("ambient",))
+    def _lower(self, item: int) -> None:
+        """Just above the backdrop, below every piece."""
+        items = self.app.renderer.items
+        if items and items[0]:
+            self.app.canvas.tag_raise(item, items[0][0])
 
     def _show(self) -> None:
-        self._smoke()
-        self._work()
-        self._drive()
+        if not self._alive or self.program is None:
+            return
+        self.used = set()
         self._water()
-        self._fly()
+        self._lights()
+        self._work()
+        self._scene()
+        for key, shown in self.items.items():
+            if key not in self.used and shown.image is not None:
+                self.app.canvas.itemconfigure(shown.item, state="hidden")
+                self.items[key] = shown._replace(image=None)
 
-    def _smoke(self) -> None:
-        canvas, renderer = self.app.canvas, self.app.renderer
-        working = self._working()
-        for puff in self.puffs:
-            item, seat, x, y, colour, phase, shown = puff
-            t = (self.clock + phase) % (PUFF_LIFE if seat == working else SMOKE_EVERY) / PUFF_LIFE
-            if t >= 1:
-                if shown is not None:
-                    canvas.itemconfigure(item, state="hidden")
-                    puff[-1] = None
-                continue
-            size = int(t * len(PUFF_ROWS))
-            if shown != size:
-                canvas.itemconfigure(item, image=self._picture(("puff", colour, size), PUFF_ROWS[size], SMOKE[colour]), state="normal")
-                puff[-1] = size
-            w, h = len(PUFF_ROWS[size][0]), len(PUFF_ROWS[size])
-            canvas.coords(item, *renderer.to_canvas(x - w // 2 + round(DRIFT * t * t), y - h - round(RISE * t)))
+    def _draw(self, key: tuple, image, x: float, y: float) -> None:
+        """Shows a picture at a table point. The same key is the same canvas item, and lies below higher keys."""
+        canvas, shown = self.app.canvas, self.items.get(key)
+        self.used.add(key)
+        if shown is None:
+            shown = Shown(canvas.create_image(0, 0, anchor="nw", tags=("ambient",)), None, 0, 0)
+            above = min((k for k in self.items if k > key), default=None)
+            if key[0] == BELOW:
+                self._lower(shown.item)
+            elif above is not None:
+                canvas.tag_lower(shown.item, self.items[above].item)
+        if shown.image is not image:
+            canvas.itemconfigure(shown.item, image=image, state="normal")
+        if (shown.x, shown.y) != (x, y) or shown.image is None:
+            canvas.coords(shown.item, *self.app.renderer.to_canvas(x, y))
+        self.items[key] = Shown(shown.item, image, x, y)
+
+    def _rests(self, key: tuple, y: float) -> bool:
+        """Whether something at work stays as it is this tick: the two halves of the table take turns, as the
+        canvas draws everything between two changes anew."""
+        if key in self.items and self.items[key].image is not None and self.clock % 2 == (y < HALF):
+            self.used.add(key)
+            return True
+        return False
+
+    def _picture(self, key, rows, colours):
+        if key not in self.pictures:
+            self.pictures[key] = photo(self.app.root, pixels(rows, colours), self.scale)
+        return self.pictures[key]
+
+    # --- what moves ------------------------------------------------------------------------------
+    def _lights(self) -> None:
+        frames, colours = BEACON
+        for x, y in LIGHTHOUSES:
+            frame = (self.clock // BEACON_PACE + x * 7 + y) % len(frames)
+            if frames[frame]:
+                self._draw(("light", x), self._picture(("beacon", frame), frames[frame], colours), x, y)
+
+    def _at_work(self) -> Iterator[tuple[Factory, Point, bool]]:
+        """The built factories that are working now, their corners, and whether they are busy."""
+        for factory, corner in self.corners.items():
+            if factory not in self.shifts:                          # it starts somewhere in a shift, so no two agree
+                self._new_shift(factory, self.rng.randrange(SHIFT[1]))
+            stops, starts = self.shifts[factory]
+            if self.clock >= starts:
+                self._new_shift(factory)
+            busy = self.clock < self.busy.get(factory, 0)
+            if busy or not stops <= self.clock < starts:
+                yield factory, corner, busy
+
+    def _new_shift(self, factory: Factory, gone: int = 0) -> None:
+        stops = self.clock + max(0, self.rng.randrange(*SHIFT) - gone)
+        self.shifts[factory] = stops, stops + self.rng.randrange(*BREAK)
 
     def _work(self) -> None:
-        """The factories' looping parts and the lighthouses."""
-        working = self._working()
-        for part in self.loops:
-            item, seat, what, phase, shown = part
-            loop = LOOPS[what]
-            if seat in (-1, working):
-                frame = (self.clock // loop.ticks + phase) % len(loop.frames)
-            elif shown is None:
-                continue                                      # at rest there is nothing to see
+        """The machines of the factories at work, and the smoke in the air."""
+        for (seat, colour), corner, busy in self._at_work():
+            for name, dx, dy in WORKINGS[colour]:
+                key = "machine", seat, name
+                if name != "smoke" and not self._rests(key, corner[1]):
+                    frames, colours = FRAMES[name]
+                    frame = (self.clock // (BUSY_PACE if busy else PACE) + seat) % len(frames)
+                    self._draw(key, self._picture((name, frame), frames[frame], colours), corner[0] + dx, corner[1] + dy)
+        for slot, born, x, y, look in self.puffs:
+            key = "puff", slot
+            if not self._rests(key, y):
+                t = min(1.0, (self.clock - born) / PUFF_LIFE)
+                size = min(int(t * len(PUFF_ROWS)), len(PUFF_ROWS) - 1)
+                rows = PUFF_ROWS[size]
+                self._draw(key, self._picture(("puff", look, size), rows, SMOKE[look]),
+                           x - len(rows[0]) // 2 + round(DRIFT * t * t), y - len(rows) - round(RISE * t))
+
+    def _smoke(self) -> None:
+        """New puffs from the chimneys at work; the old ones drift off by themselves."""
+        self.puffs = [puff for puff in self.puffs if self.clock - puff.born < PUFF_LIFE]
+        for (seat, colour), (x, y), busy in self._at_work():
+            for name, dx, dy in WORKINGS[colour]:
+                if name == "smoke" and (self.clock + 7 * seat + dx) % (BUSY_PUFF_EVERY if busy else PUFF_EVERY) == 0:
+                    slot = next(n for n in itertools.count() if all(puff.slot != n for puff in self.puffs))
+                    look = THEMES[self.app.drawn_state.players[seat].color.value]["smoke"]
+                    self.puffs.append(Puff(slot, self.clock, x + dx, y + dy, look))
+
+    def _scene(self) -> None:
+        state = self.app.drawn_state
+        self.program.tick(self.clock, state.turn, self._board)
+        self._cover()
+        for n, seen, under in self.program.cast(self.clock):
+            key = BELOW if under else "scene", n
+            if seen.picture == "sea_monster":
+                self._deep(key, seen)
+            elif seen.picture.startswith(STILL):
+                self._still(key, seen)
             else:
-                self.app.canvas.itemconfigure(item, state="hidden")
-                part[-1] = None
-                continue
-            if frame != shown:
-                rows = loop.frames[frame]
-                if rows:
-                    self.app.canvas.itemconfigure(item, image=self._picture((what, frame), rows, loop.colours), state="normal")
-                else:
-                    self.app.canvas.itemconfigure(item, state="hidden")
-                part[-1] = frame
+                self._actor(key, seen)
 
-    def _drive(self) -> None:
-        """A truck now and then along each board's road, on the right-hand lane."""
-        canvas, renderer, players = self.app.canvas, self.app.renderer, self.app.session.committed.players
-        for seat, truck in self.trucks.items():
-            item, leaves, east = truck
-            if self.clock < leaves:
-                continue
-            road, gone = self.app.scene.road(seat), (self.clock - leaves) * TRUCK_SPEED
-            length = len(TRUCK[0])
-            if gone > road.w - length:
-                truck[1:] = self.clock + self.rng.randrange(TRUCK_EVERY // 2, TRUCK_EVERY * 2), not east
-                canvas.itemconfigure(item, state="hidden")
-                continue
-            colour = players[seat].color.value
-            rows = TRUCK if east else tuple(row[::-1] for row in TRUCK)
-            canvas.itemconfigure(item, image=self._picture(("truck", colour, east), rows, {
-                "k": "ink", "w": "white", "c": "steel" if colour == "black" else colour}), state="normal")
-            canvas.coords(item, *renderer.to_canvas(road.x0 + gone if east else road.x1 - length - gone,
-                                                    road.y0 + 5 if east else road.y0))
+    def _cover(self) -> None:
+        """Hides the still pieces the scene plays, and shows them again when it is over."""
+        scene, renderer = self.program.scene, self.app.renderer
+        names = scene.plays if scene else ()
+        covered = {item for sprite, items in zip(renderer.sprites, renderer.items) if sprite.style in names for item in items}
+        for item in covered ^ self.covered:
+            self.app.canvas.itemconfigure(item, state="hidden" if item in covered else "normal")
+        self.covered = covered
 
-    def _working(self) -> Optional[int]:
-        """The seat whose factories have just made goods."""
-        recap = self.app.recap
-        return recap.seat if recap is not None and any(step.parts[0] == "makes" for step in recap.steps) else None
+    def _board(self, seat: int) -> Board:
+        board = self.app.drawn_state.players[seat].board
+        return Board(self.app.scene.cell_of[seat], len(board.factories), board.warehouses)
+
+    def _actor(self, item: tuple, seen: Seen) -> None:
+        frames, colours = FRAMES[seen.picture]
+        rows, x, y = frames[seen.frame], seen.x, seen.y
+        if seen.west:
+            rows = tuple(row[::-1] for row in rows)
+        if seen.cut:
+            side, line = seen.cut
+            if side == "below":
+                rows = rows[:max(0, int(line) - y)]
+            elif side == "above":
+                gone = max(0, int(line) - y)
+                rows, y = rows[gone:], y + gone
+            elif side == "right":
+                rows = tuple(row[:max(0, int(line) - x)] for row in rows)
+            else:
+                gone = max(0, int(line) - x)
+                rows, x = tuple(row[gone:] for row in rows), x + gone
+        if not rows or not rows[0]:
+            return
+        main, shade = self._livery(self.program.scene.seat)
+        key = (seen.picture, seen.frame, seen.west, len(rows), len(rows[0]), x - seen.x, y - seen.y, main)
+        self._draw(item, self._picture(key, rows, tinted(colours, main, shade)), x, y)
+
+    def _still(self, item: tuple, seen: Seen) -> None:
+        """A still piece's own picture, moved from its place."""
+        sprite = next((s for s in self.app.renderer.sprites if s.style == seen.picture), None)
+        if sprite is None:
+            return
+        key = sprite.asset, seen.west
+        if key not in self.pictures:
+            own = self.app.scene.assets[sprite.asset]
+            self.pictures[key] = photo(self.app.root, own[:, ::-1] if seen.west else own, self.scale)
+        self._draw(item, self.pictures[key], sprite.x - sprite.w / 2 + seen.x, sprite.y - sprite.h / 2 + seen.y)
+
+    def _livery(self, seat: Optional[int]) -> tuple[str, str]:
+        if seat is None:
+            return "ink", "asphalt_dk"
+        colour = self.app.session.committed.players[seat].color.value
+        return ("steel", "red_dk") if colour == "black" else ci.PLAYER[colour]
+
+    def _deep(self, item: tuple, seen: Seen) -> None:
+        """A dark shape under the water: it darkens open water only, so quays and shores stay above it."""
+        table = self.app.scene.table.a
+        if self.open_water is None:
+            self.open_water = np.any([np.all(table == MASTER[c], axis=-1) for c in OPEN_WATER], axis=0)
+        rows, colours = FRAMES[seen.picture]
+        letters = np.array([list(row) for row in rows[seen.frame]])
+        h, w = letters.shape
+        x0, x1 = max(0, seen.x), min(table.shape[1], seen.x + w)
+        if x0 >= x1:
+            return
+        part, water = letters[:, x0 - seen.x:x1 - seen.x], self.open_water[seen.y:seen.y + h, x0:x1]
+        rgba = np.zeros((*part.shape, 4), np.uint8)
+        for letter, name in colours.items():
+            rgba[(part == letter) & water] = (*MASTER[name], 255)
+        big = Image.fromarray(rgba, "RGBA").resize((part.shape[1] * self.scale, h * self.scale), Image.NEAREST)
+        self.pictures["sea_monster"] = ImageTk.PhotoImage(big, master=self.app.root)
+        self._draw(item, self.pictures["sea_monster"], x0, seen.y)
 
     def _water(self) -> None:
         canvas, renderer = self.app.canvas, self.app.renderer
@@ -232,25 +372,3 @@ class Ambience:
     def _glint(self) -> tuple[int, int, int]:
         """When and where the next glint shows."""
         return self.clock + self.rng.randrange(GLINT_REST), self.rng.randrange(4, 630), self.rng.randrange(*self.app.scene.water)
-
-    def _fly(self) -> None:
-        if self.gull is None:
-            if self.rng.random() * GULL_EVERY < 1:
-                self.gull = (self.clock, self.rng.randrange(self.app.scene.water[0], self.app.scene.water[1] - 8))
-            return
-        born, y = self.gull
-        x = (self.clock - born) * GULL_SPEED - 8
-        if x > 640:
-            self.gull = None
-            self.app.canvas.itemconfigure(self.gull_item, state="hidden")
-            return
-        beat = (self.clock // 3) % 2
-        lift = (0, 1, 2, 1)[(self.clock // 6) % 4]
-        self.app.canvas.itemconfigure(self.gull_item, image=self._picture(("gull", beat), GULL[beat], {"w": "white", "k": "ink"}),
-                                      state="normal")
-        self.app.canvas.coords(self.gull_item, *self.app.renderer.to_canvas(x, y - lift))
-
-    def _picture(self, key, rows, colours):
-        if key not in self.pictures:
-            self.pictures[key] = photo(self.app.root, pixels(rows, colours), self.scale)
-        return self.pictures[key]

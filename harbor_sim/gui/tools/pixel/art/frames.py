@@ -40,12 +40,6 @@ TRUCK_E = ("kkkkkkkk.",
            "kCCCCDkwk",
            "kCCCCDkwk",
            "kkkkkkkk.")
-HAULER_E = ("kkkkkkkkkkkkk.",
-            "kssssssssskCwk",
-            "kasasasasakCwk",
-            "kasasasasakCwk",
-            "kssssssssskCwk",
-            "kkkkkkkkkkkkk.")
 TRUCK = {"k": "ink", "w": "white", "s": "steel", "a": "steel_dk"}
 GARAGE_ROWS = 6                     # rows of a side lane the garage takes, at the end away from the quay
 GARAGE_DARK = 3                     # of those, the rows nearest the panel where a truck is out of sight
@@ -198,10 +192,26 @@ def leviathan(k, frames=6):
     return g.rows()
 
 
+def outlined(*frames):
+    """The pictures with an ink line around them, a pixel larger on every side, to stand out on any ground."""
+    out = []
+    for rows in frames:
+        g = Grid(len(rows[0]) + 2, len(rows) + 2)
+        inside = np.pad(np.array([list(row) for row in rows]), 1, constant_values=".")
+        body = inside != "."
+        edge = np.zeros_like(body)
+        edge[1:] |= body[:-1]
+        edge[:-1] |= body[1:]
+        edge[:, 1:] |= body[:, :-1]
+        edge[:, :-1] |= body[:, 1:]
+        g.a[:] = np.where(body, inside, np.where(edge, "k", "."))
+        out.append(g.rows())
+    return tuple(out)
+
+
 FRAMES = {
     # roads
     "truck_e": ((TRUCK_E,), TRUCK), "truck_n": ((turned(TRUCK_E),), TRUCK), "truck_s": ((mirrored(turned(TRUCK_E)),), TRUCK),
-    "hauler_e": ((HAULER_E,), TRUCK), "hauler_n": ((turned(HAULER_E),), TRUCK),
     "garage": ((GARAGE,), {"g": "grey3", "a": "asphalt_dk", "k": "ink", "y": "yellow"}),
     "garage_top": ((mirrored(GARAGE),), {"g": "grey3", "a": "asphalt_dk", "k": "ink", "y": "yellow"}),
     # factories at work
@@ -216,16 +226,20 @@ FRAMES = {
     # building sites
     "site_factory": (site(33, 24, 4, 20), SITE), "site_warehouse": (site(31, 19, 3, 16), SITE),
     # company life
-    "person_stand": (((".kk.", ".ss.", "CCCC", "CCCC", "sCCs", ".DD.", ".DD."),), PERSON),
-    "person_walk": (((".kk.", ".ss.", "CCCC", "CCCC", ".CC.", ".DD.", "D..D"),
-                     (".kk.", ".ss.", "CCCC", "CCCC", ".CC.", ".DD.", ".DD.")), PERSON),
-    "person_mop": (((".kk....", ".ss....", "CCCCw..", "CCCC.w.", ".CC..w.", ".DD...w", ".DD..mm"),
-                    (".kk....", ".ss..w.", "CCCCsw.", "CCCC.w.", ".CC..w.", ".DD..w.", ".DD.mm.")), PERSON),
-    "gull_perch": ((("..ww.", "..wky", "gwww.", ".o.o."), (".....", ".wwww", "gwwky", ".o.o.")), GULL),
-    "gull_fly": ((("ww...ww", "..wkw..", "...w..."), ("..wkw..", ".wwwww.", "w..w..w")), GULL),
-    "gull_fish": ((("ww...ww", "..wkw..", "...w...", "..fffb.", "...f.b."),
-                   ("..wkw..", ".wwwww.", "w..w..w", "..fffb.", "...f.b.")), GULL),
-    "splat": ((("ww.", "www"), (".w.", "w..")), GULL),
+    "person_stand": (outlined((".kk.", ".ss.", "CCCC", "CCCC", "sCCs", ".DD.", ".DD.")), PERSON),
+    "person_walk": (outlined((".kk.", ".ss.", "CCCC", "CCCC", ".CC.", ".DD.", "D..D"),
+                             (".kk.", ".ss.", "CCCC", "CCCC", ".CC.", ".DD.", ".DD.")), PERSON),
+    "person_mop": (outlined((".kk....", ".ss....", "CCCCw..", "CCCC.w.", ".CC..w.", ".DD...w", ".DD..mm"),
+                            (".kk....", ".ss..w.", "CCCCsw.", "CCCC.w.", ".CC..w.", ".DD..w.", ".DD.mm.")), PERSON),
+    "gull_perch": (outlined(("...ww.", "...wky", "gwwww.", ".gww..", "..o.o."),
+                            ("......", "..wwww", "gwwwky", ".gww..", "..o.o.")), GULL),
+    "gull_fly": (outlined(("ww.....ww", ".ww...ww.", "..wwwww..", "...gwky.."),
+                          (".........", "...www...", ".wwwwwww.", "ww.gwkyww")), GULL),
+    "gull_fish": (outlined(("ww.....ww", ".ww...ww.", "..wwwww..", "...gwky..", "...fffb..", "....f.b.."),
+                           (".........", "...www...", ".wwwwwww.", "ww.gwkyww", "...fffb..", "....f.b..")), GULL),
+    "drop": ((("w", "w", "g"),), GULL),
+    "splat": (((".ww..", "wwwwg", ".gwww", "..g.."), (".....", ".wwg.", "..gw.", ".....")), GULL),
+    "duck_walk": (outlined((".yy..", ".yko.", "yyyy.", "yyyy.", ".o.o."), (".yy..", ".yko.", "yyyy.", "yyyy.", "..oo.")), DUCK),
     "duck_box": ((("......", "......", "......", "kkkkkk", "kdddkk", "klllwk", "kwwwwk", "kkkkkk"),
                   ("......", "......", "kkkkk.", "..yy.k", "kykyok", "klllwk", "kwwwwk", "kkkkkk"),
                   (".yy..k", "yykyok", "yyyy.k", ".yyy.k", "kyyykk", "klllwk", "kwwwwk", "kkkkkk"),

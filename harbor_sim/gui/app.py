@@ -40,7 +40,7 @@ from ..interact.game_record import GAMES_DIR
 from ..interact.session import GameConfig, GameSession
 from ..state import GameState
 from .ambient import Ambience
-from .animate import PAYMENT, plan
+from .animate import play_events
 from .artimages import ArtImages, load_table
 from .artscene import ArtScene
 from .dialogs import Setup, final_scores, message, question, rules, shortcuts
@@ -307,6 +307,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.drag.selected = None
         self.renderer.draw(sprites)
         self.chrome.place()
+        fresh = self.ambience.hear(events, before)
         self.ambience.place()
         self.marks.place()
         self.bubbles.place()
@@ -320,9 +321,8 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         if chosen:
             self.drag.selected = Selected(chosen[0].token, chosen[0].zone, tuple(self.selection.all_targets()))
         self.show_keys(panel=False)
-        if events:
-            tweens = plan(events, before, sprites, skip, getattr(self.scene, "payment", PAYMENT))
-            self.animator.play(tweens, ship_ms if any(t.route for t in tweens) else animation_ms)
+        if fresh:
+            play_events(self, fresh, before, sprites, skip, animation_ms, ship_ms)
 
     def banner(self) -> str:
         session = self.session

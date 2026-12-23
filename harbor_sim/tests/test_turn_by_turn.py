@@ -225,34 +225,21 @@ def test_one_conversation_at_a_time_and_gone_with_its_turn(window):
 
 
 def test_the_harbor_lives_without_moving_the_game(window):
-    app = window
-    app.start(GameConfig(players=4, human_seat=None, bots=["heuristic"] * 4, seed=14))
-    app._cancel_tick()
-    app.ambience.stop()
-    while app.session.committed.turn < 26:
-        app.session.bot_step()
-    app.holding = False
-    app.refresh()
-    pieces = [item for items in app.renderer.items for item in items]
-    places = [app.canvas.coords(item) for item in pieces]
-
-    def shown(seat=None):
-        return sum(app.canvas.itemcget(part[0], "state") == "normal" for part in app.ambience.loops if part[1] == seat)
-    maker = next(part[1] for part in app.ambience.loops if part[1] >= 0)
-    for working in (None, maker):
-        app.ambience._working = lambda: working
-        most = 0
-        for _ in range(200):
-            app.ambience.clock += 1
-            app.ambience._show()
-            most = max(most, shown(maker))
-        assert bool(most) == (working is not None)                  # machines run only where goods were just made
-    assert places == [app.canvas.coords(item) for item in pieces]   # ships and pieces lie still
-    kinds = {what for _, what, *_ in app.scene.workings(app.drawn_state)}
-    assert {"smoke", "fan", "beacon"} <= kinds
-    app.lively.set(False)
-    app.ambience.switched()
-    assert not app.canvas.find_withtag("ambient")
+    """The same seed plays the same game with the harbor's life on and off."""
+    app, games = window, []
+    for life in (True, False):
+        app.lively.set(life)
+        app.start(GameConfig(players=4, human_seat=None, bots=["heuristic"] * 4, seed=14))
+        app._cancel_tick()
+        while app.session.committed.turn < 26:
+            app.session.bot_step()
+            app.refresh(app.session.last_events)
+            for _ in range(30):
+                app.ambience.stop()
+                app.ambience._tick()
+        assert bool(app.canvas.find_withtag("ambient")) == life
+        games.append((app.session.log, app.session.committed))
+    assert games[0] == games[1]
 
 
 def test_a_new_table_has_one_house_bot():

@@ -4,6 +4,11 @@
 before the move and the one drawn after it. A tween either moves a sprite of the new drawing
 (it starts at its old place and goes home) or flies a ghost sprite (a banknote for a payment).
 
+What happens together plays in order: a ship sails first, and only when it has landed do its gangway and lines
+show, its new goods come aboard and its owner pay (each tween's `window`). On the pixel table `places`
+(gui/places.py) says where goods and money start and end when the event only says "the supply", such as the door
+of the factory that made them, and which doors and building sites show meanwhile.
+
 A ship sails a route of poses instead of a straight line (`ship_route`): it backs out of its
 berth to the berth's approach point, turns toward where it is going through the 15-degree
 headings, glides to the new berth's approach point, turns to the berth's heading and slides in
@@ -21,11 +26,15 @@ import tkinter as tk
 from dataclasses import dataclass, replace
 from typing import Callable, Collection, NamedTuple, Optional, Sequence
 
+from ..containers import Bag
 from ..events import Built, CashPaid, ContainersMoved, Event, ShipMoved
+from ..interact.flow_run import CardAction
 from ..interact.pieces import Token, container, ship_token
-from ..zones import SUPPLY, ZoneId
+from ..state import Side
+from ..zones import SUPPLY, ZoneId, ZoneKind
 from .geometry import Point, heading_to, rotate
 from .photo_layout import HEADINGS, OVERLAY_SIZES
+from .places import CRATE_OUT, SITE_DONE, Places
 from .sprites import Layer, Sprite
 
 FRAME_MS = 16
@@ -129,6 +138,14 @@ class Tween:
     offset: Point = (0.0, 0.0)      # where a rider sits on the ship, in the ship's frame
     spin: int = 0                   # a rider's angle relative to the ship's heading
     times: tuple[float, ...] = ()   # when the route reaches each pose (else by distance)
+    window: tuple[float, float] = (0.0, 1.0)    # the part of the animation it moves in; it waits before and after
+    shows: tuple[float, float] = (0.0, 1.0)     # the part it is seen in (a piece of the drawing stays from then on)
+    waits: Optional[Sprite] = None              # how it looked before it set off, if not as it looks now
+
+    def progress(self, t: float) -> float:
+        """How far along its way it is when `t` of the whole animation has passed."""
+        since, until = self.window
+        return _ease(min(1.0, max(0.0, (t - since) / (until - since))))
 
     def at(self, t: float) -> tuple[float, float, Optional[int]]:
         """Position and (for a ship or its cargo) the prepared angle at t."""
@@ -143,39 +160,154 @@ class Tween:
 PAYMENT = ("bill-01", *OVERLAY_SIZES["bill-01"])   # what flies with a payment: asset, w, h
 
 
+LANDED = 0.72         # a ship that has business where it goes is there after this share of the animation
+STAGGER = 0.3         # goods moved together set off one after another, over this share of their time
+
+
 def plan(events: Sequence[Event], before: Sequence[Sprite], after: Sequence[Sprite],
-         skip: Collection[tuple[ZoneId, ZoneId]] = (), payment: tuple[str, int, int] = PAYMENT) -> list[Tween]:
+         skip: Collection[tuple[ZoneId, ZoneId]] = (), payment: tuple[str, int, int] = PAYMENT, places=None) -> list[Tween]:
     """Tweens for the events. Moves in `skip` (src, dst) were already made by hand on screen;
-    `payment` is the scene's picture of money in flight."""
-    tweens: list[Tween] = []
+    `payment` is the scene's picture of money in flight; `places` knows the pixel table's doors and sites."""
     claimed: set[int] = set()
+    sails = [e for e in events if isinstance(e, ShipMoved) and (e.src, e.dst) not in skip]
+    business = any(isinstance(e, ContainersMoved) or isinstance(e, CashPaid) and e.amount > 0 for e in events)
+    landed = LANDED if sails and business else 1.0
+    then = (landed, 1.0) if sails and business else (0.0, 1.0)
+    goods: list[Tween] = []
+    made: list[tuple[int, str]] = []
     for event in events:
         match event:
             case ContainersMoved(src=src, dst=dst, bag=bag) if (src, dst) not in skip:
+                tweens = []
                 for color, n in bag.items:
-                    tweens += _slides(container(color), src, dst, n, before, after, claimed)
+                    found = _slides(container(color), src, dst, n, before, after, claimed, places)
+                    if src == SUPPLY and any(t.route for t in found):
+                        made.append((dst.owner, color.value))
+                    tweens += found
+                goods += _in_turn(tweens, (CRATE_OUT, 1.0) if made else then)
             case Built(piece=piece, color=color, dst=dst) if (SUPPLY, dst) not in skip:
-                tweens += _slides(Token(piece, color), SUPPLY, dst, 1, before, after, claimed)
-            case ShipMoved(owner=owner, src=src, dst=dst) if (src, dst) not in skip:
-                tweens += _sail(owner, before, after, claimed)
+                token = Token(piece, color)
+                goods += _slides(token, SUPPLY, dst, 1, before, after, claimed) if places is None else \
+                    _rises(token, dst, places.site(event), before, after, claimed)
             case CashPaid(payer=payer, payee=payee, amount=amount) if amount > 0:
-                tweens += _payment(payer, payee, before, after, payment)
-    return tweens
+                goods += [replace(t, window=then, shows=then) for t in _payment(payer, payee, before, after, payment, places, events)]
+    ships: list[Tween] = []
+    for event in sails:
+        ships += [replace(t, window=(0.0, landed)) for t in _sail(event.owner, before, after, claimed)]
+        ships += _fittings(event.owner, before, after, claimed, landed)
+    doors = [] if places is None else [_picture(p) for p in places.doors(made)]
+    sites = [] if places is None or skip else [_picture(p) for p in places.sites(events)]
+    return ships + doors + goods + sites
+
+
+def made_in_flow(flow, before: Sequence[Sprite]) -> tuple[Event, ...]:
+    """The goods a running flow has just laid out for its player to price: they have only now left the factories."""
+    if flow is None:
+        return ()
+    fresh = []
+    for zone, bag in flow.draft.staged.items():
+        if zone.kind is ZoneKind.IN_HAND and zone.key is Side.FACTORY and flow.flow.action is CardAction.PRODUCE \
+                and not any(s.zone == zone and s.token is not None for s in before):
+            fresh.append(ContainersMoved(SUPPLY, zone, Bag.of(bag)))
+    return tuple(fresh)
+
+
+def play_events(app, events: Sequence[Event], before: Sequence[Sprite], after: Sequence[Sprite],
+                skip: Collection[tuple[ZoneId, ZoneId]], duration_ms: int, ship_ms: int) -> None:
+    """Shows what happened on the table the window has just drawn. Goods laid out in a running flow come with no
+    duration of their own."""
+    laid_out = app.session.flow is not None and not duration_ms
+    if laid_out and app.delay.get() > 0:
+        duration_ms = HUMAN_ANIMATION_MS
+    places = Places(app.scene, app.drawn_state) if app.skin.art else None
+    tweens = plan(events, before, after, skip, getattr(app.scene, "payment", PAYMENT), places)
+    sails = any(isinstance(event, ShipMoved) for event in events)
+    app.animator.play(tweens, ship_ms if sails else duration_ms)
+
+
+def _picture(prop) -> Tween:
+    return _still(Sprite(*prop.at, prop.w, prop.h, Layer.LABEL, prop.asset), prop.shows)
+
+
+def _still(sprite: Sprite, shows: tuple[float, float]) -> Tween:
+    """A picture that only shows for a while."""
+    return Tween((sprite.x, sprite.y), (sprite.x, sprite.y), ghost=sprite, shows=shows)
+
+
+def _in_turn(tweens: list[Tween], window: tuple[float, float]) -> list[Tween]:
+    """The tweens setting off one after another within the window."""
+    since, until = window
+    step = STAGGER * (until - since) / max(1, len(tweens) - 1)
+    last = step * (len(tweens) - 1)
+    found = []
+    for k, t in enumerate(tweens):
+        leaves = since + k * step
+        if t.waits is not None and leaves > 0:
+            found.append(_still(t.waits, (0.0, leaves)))
+        waiting = t.waits is None and not t.route
+        found.append(replace(t, window=(leaves, until - last + k * step), shows=(0.0 if waiting else leaves, 1.0)))
+    return found
 
 
 def _slides(token: Token, src: ZoneId, dst: ZoneId, n: int, before: Sequence[Sprite],
-            after: Sequence[Sprite], claimed: set[int]) -> list[Tween]:
+            after: Sequence[Sprite], claimed: set[int], places=None) -> list[Tween]:
     starts = [s for s in before if s.zone == src and s.token == token]
     ends = [k for k, s in enumerate(after) if s.zone == dst and s.token == token and k not in claimed]
-    if not starts:
+    pile = None
+    if ends and places is not None and places.stacked(dst):
+        pile, ends = (after[ends[0]].x, after[ends[0]].y), []
+    from_supply = places is not None and src == SUPPLY
+    if from_supply and sum(s.zone == dst and s.token == token for s in before) >= len(ends):
+        return []                                       # laid out by hand already
+    middle = places.middle(src) if places is not None and not starts else None
+    if not starts and middle is None and not from_supply:
         return []
     tweens = []
     for k in range(min(n, len(ends))):
         index = ends[-1 - k]
         claimed.add(index)
-        start = starts[max(0, len(starts) - 1 - k)]
-        tweens.append(Tween((start.x, start.y), (after[index].x, after[index].y), sprite=index))
+        end = after[index].x, after[index].y
+        way = places.way(src, dst, token.color.value, end) if from_supply else None
+        if way is not None:
+            tweens.append(Tween(way[0], end, sprite=index, route=tuple(Pose(x, y, 0) for x, y in way)))
+        elif starts or middle is not None:
+            start = starts[max(0, len(starts) - 1 - k)] if starts else None
+            tweens.append(Tween((start.x, start.y) if start else middle, end, sprite=index,
+                                waits=start if start and start.asset != after[index].asset else None))
+    goal = pile or (places.middle(dst) if places is not None else None)
+    if goal is not None and starts and starts[0].asset:  # a place too full to draw them all: they are seen going in
+        for k in range(len(tweens), min(n, len(starts))):
+            start = starts[len(starts) - 1 - k]
+            tweens.append(Tween((start.x, start.y), goal, ghost=start))
     return tweens
+
+
+def _rises(token: Token, dst: ZoneId, site: Point, before: Sequence[Sprite], after: Sequence[Sprite],
+           claimed: set[int]) -> list[Tween]:
+    """A new building stands on its plot once the sheets around the site are up."""
+    def here(s: Sprite) -> bool:
+        return math.dist((s.x, s.y), site) < 6 and s.w < 60 and bool(s.asset)
+    new = next((k for k, s in enumerate(after) if s.zone == dst and s.token == token and here(s)), None)
+    if new is None:
+        return []
+    claimed.add(new)
+    spot = after[new].x, after[new].y
+    plot = [_still(s, (0.0, SITE_DONE)) for s in before if here(s) and s.token is None]
+    return [*plot, Tween(spot, spot, sprite=new, shows=(SITE_DONE, 1.0))]
+
+
+def _fittings(owner: int, before: Sequence[Sprite], after: Sequence[Sprite], claimed: set[int], landed: float) -> list[Tween]:
+    """The gangway and lines at a ship's new berth show once it is there."""
+    end = next((s for s in after if s.token == ship_token(owner)), None)
+    known = {s.asset for s in before}
+    if end is None or not end.sideways:
+        return []
+    found = []
+    for k, s in enumerate(after):
+        if s.asset and s.asset not in known and k not in claimed and s.token is None and s.zone is None and s.carrier is None \
+                and abs(s.x - end.x) < end.w / 2 + 8 and abs(s.y - end.y) < end.h / 2 + 12:
+            found.append(Tween((s.x, s.y), (s.x, s.y), sprite=k, shows=(landed, 1.0)))
+    return found
 
 
 def _sail(owner: int, before: Sequence[Sprite], after: Sequence[Sprite], claimed: set[int]) -> list[Tween]:
@@ -248,9 +380,14 @@ def make_way(mover: int, route: tuple[Pose, ...], after: Sequence[Sprite], claim
 
 
 def _payment(payer: ZoneId, payee: ZoneId, before: Sequence[Sprite], after: Sequence[Sprite],
-             payment: tuple[str, int, int] = PAYMENT) -> list[Tween]:
-    start = _anchor(payer, before) or _anchor(payer, after)
-    end = _anchor(payee, after) or _anchor(payee, before)
+             payment: tuple[str, int, int] = PAYMENT, places=None, events: Sequence[Event] = ()) -> list[Tween]:
+    if places is not None and SUPPLY in (payer, payee):
+        till = places.till(payee if payer == SUPPLY else payer, events)
+        start = till if payer == SUPPLY else _anchor(payer, before)
+        end = till if payee == SUPPLY else _anchor(payee, after)
+    else:
+        start = _anchor(payer, before) or _anchor(payer, after) or (places and places.middle(payer))
+        end = _anchor(payee, after) or _anchor(payee, before) or (places and places.middle(payee))
     if start is None or end is None or start == end:
         return []
     asset, w, h = payment
@@ -265,10 +402,11 @@ def _anchor(zone: ZoneId, sprites: Sequence[Sprite]) -> Optional[Point]:
 @dataclass
 class _Motion:
     items: list[int]
-    where: Callable[[float], tuple[float, float, Optional[int]]]
+    tween: Tween
     sprite: Optional[Sprite]   # re-imaged when its angle changes
     at: Point                  # where the items are now, table units
     angle: Optional[int]
+    hidden: bool = False
 
 
 class Animator:
@@ -297,15 +435,15 @@ class Animator:
             if tween.ghost is not None:
                 items = self.renderer.draw_sprite(replace(tween.ghost, x=tween.start[0], y=tween.start[1]))
                 self.ghosts += items
-                motion = _Motion(items, tween.at, None, tween.start, None)
+                motion = _Motion(items, tween, None, tween.start, None)
             else:
                 sprite = self.renderer.sprites[tween.sprite]
                 items = self.renderer.items[tween.sprite]
-                motion = _Motion(items, tween.at, sprite if sprite.asset else None, (sprite.x, sprite.y), sprite.angle)
-                self._set(motion, tween.at(0))
+                motion = _Motion(items, tween, sprite if sprite.asset else None, (sprite.x, sprite.y), sprite.angle)
             self.running.append(motion)
             for item in items:
                 self.canvas.tag_raise(item)
+            self._set(motion, 0.0)
         self._step(0, max(1, duration_ms // FRAME_MS))
 
     def glide(self, items: list[int], start: Point, end: Point, duration_ms: int,
@@ -314,11 +452,18 @@ class Animator:
         self.finish()
         self.done = done
         tween = Tween(start, end)
-        self.running.append(_Motion(items, tween.at, None, start, None))
+        self.running.append(_Motion(items, tween, None, start, None))
         self._step(0, max(1, duration_ms // FRAME_MS))
 
-    def _set(self, motion: _Motion, where: tuple[float, float, Optional[int]]) -> None:
-        x, y, angle = where
+    def _set(self, motion: _Motion, t: float) -> None:
+        """Puts a motion's items where they are when `t` of the animation has passed."""
+        since, until = motion.tween.shows
+        hidden = t < since or t > until
+        if hidden != motion.hidden:
+            motion.hidden = hidden
+            for item in motion.items:
+                self.canvas.itemconfigure(item, state="hidden" if hidden else "normal")
+        x, y, angle = motion.tween.at(motion.tween.progress(t))
         s = self.renderer.scale
         if getattr(self.renderer.images, "pixel_exact", False):     # whole logical pixels only
             x, y = motion.at[0] + round(x - motion.at[0]), motion.at[1] + round(y - motion.at[1])
@@ -333,9 +478,9 @@ class Animator:
             motion.angle = angle
 
     def _step(self, frame: int, frames: int) -> None:
-        t = _ease(min(frames, frame + 1) / frames)
+        t = min(frames, frame + 1) / frames
         for motion in self.running:
-            self._set(motion, motion.where(t))
+            self._set(motion, t)
         if frame + 1 >= frames:
             self.after_id = None
             self.finish()
@@ -348,7 +493,7 @@ class Animator:
             self.canvas.after_cancel(self.after_id)
             self.after_id = None
         for motion in self.running:
-            self._set(motion, motion.where(1.0))
+            self._set(motion, 1.0)
         for item in self.ghosts:
             self.canvas.delete(item)
         self.ghosts, self.running, self.images = [], [], []
