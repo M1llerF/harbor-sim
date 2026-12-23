@@ -46,6 +46,7 @@ from .artscene import ArtScene
 from .dialogs import Setup, final_scores, message, question, rules, shortcuts
 from .drag import DragController, Selected
 from .highlights import Highlights
+from .hours import Hours
 from .human_play import HumanPlay
 from .keys import KeyboardController
 from .legacy import LegacyChrome
@@ -110,6 +111,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.marks = TurnMarks(self)
         self.lively = tk.BooleanVar(value=lively)           # whether chimneys smoke, trucks drive and so on
         self.ambience = Ambience(self)
+        self.hours = tk.StringVar(value="cycle")            # the time of day: "cycle", or always "day" or "night"
         # Tk scales fonts with the screen DPI but not pixel sizes; `ui_zoom` scales the rest to match.
         self.ui_zoom = max(1.0, root.winfo_fpixels("1i") / 96)
         root.title("Harbor Sim")
@@ -121,6 +123,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self._build()
         root.bind("<Key>", self._key)
         root.bind("<F11>", lambda _: self.toggle_full_screen())
+        self.daytime = Hours(self)
 
     def px(self, pixels: float) -> int:
         return int(pixels * self.ui_zoom)
@@ -278,6 +281,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.bubbles.start()
         self.refresh()
         self.ambience.start()
+        self.daytime.start()
         self.canvas.focus_set()
         self._schedule_tick()
 

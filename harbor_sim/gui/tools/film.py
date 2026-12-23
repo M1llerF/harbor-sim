@@ -29,6 +29,7 @@ from .turn_exam import photograph
 
 SIZE = (640, 360)
 WINDOW = (664, 384)          # a little larger, so no scroll bars show
+PHOTO_SCALE = 3              # the photo table does not get smaller than this window
 DELAY = 700
 RARE = (TakeLoan, Reprice, RepayLoan)      # moves the bots seldom choose, which `moves` plays for them once
 
@@ -150,7 +151,7 @@ def moves(out: Path, seeds: list[int], players: int = 4) -> None:
     """Films the first case of every kind of move: eight pictures from its first frame to its last."""
     seen: set[str] = set()
     for seed in seeds:
-        film, rare = Film(seed, players=players), list(RARE)
+        film, rare = Film(seed, players=players, scale=1 if players < 5 else PHOTO_SCALE), list(RARE)
         while not film.session.over and film.session.state.turn < 120:
             legal = legal_moves(film.session.committed) if film.session.state.turn > 12 else []
             move = next((m for kind in rare[:1] for m in legal if isinstance(m, kind)), None)

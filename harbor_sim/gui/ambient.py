@@ -21,9 +21,10 @@ from .animate import made_in_flow
 from .geometry import Point
 from .happenings import STILL, Board, Program, Seen
 from .places import Places, tinted
-from .pixels import hex_colour, photo, pixels
+from .pixels import photo, pixels
 from .sprites import Sprite
 from .tools.pixel.art import container_island as ci
+from .tools.pixel.art import looks
 from .tools.pixel.art.companies import THEMES
 from .tools.pixel.art.frames import FRAMES
 from .tools.pixel.art.master import MASTER
@@ -39,6 +40,7 @@ PUFF_LIFE = 33                     # how many ticks a puff of smoke lasts
 PUFF_EVERY, BUSY_PUFF_EVERY = 33, 11     # ticks between a chimney's puffs
 RISE, DRIFT = 11, 6                # how far a puff climbs and is carried east
 GLINTS, GLINT_LIFE, GLINT_REST = 6, 14, 60
+SHINES = {name: looks.LAMP for name in ("furnace_red", "loom_yellow", "weld_white", "lamp_black")}     # not dark at night
 OPEN_WATER = ("deep", "crest", "deep_dk")
 
 PUFF_ROWS = (                      # a light top left, b body, c shaded underside
@@ -211,9 +213,16 @@ class Ambience:
             return True
         return False
 
-    def _picture(self, key, rows, colours):
+    def relit(self) -> None:
+        """The table has another look: everything shows in it from now on."""
+        self.pictures = {}
+        self.items = {key: shown._replace(image=None) for key, shown in self.items.items()}
+        self._show()
+
+    def _picture(self, key, rows, colours, tag=looks.SCENE):
         if key not in self.pictures:
-            self.pictures[key] = photo(self.app.root, pixels(rows, colours), self.scale)
+            picture = looks.apply(pixels(rows, colours), self.app.scene.look, tag)
+            self.pictures[key] = photo(self.app.root, picture, self.scale)
         return self.pictures[key]
 
     # --- what moves ------------------------------------------------------------------------------
@@ -222,7 +231,7 @@ class Ambience:
         for x, y in LIGHTHOUSES:
             frame = (self.clock // BEACON_PACE + x * 7 + y) % len(frames)
             if frames[frame]:
-                self._draw(("light", x), self._picture(("beacon", frame), frames[frame], colours), x, y)
+                self._draw(("light", x), self._picture(("beacon", frame), frames[frame], colours, looks.LAMP), x, y)
 
     def _at_work(self) -> Iterator[tuple[Factory, Point, bool]]:
         """The built factories that are working now, their corners, and whether they are busy."""
@@ -248,7 +257,7 @@ class Ambience:
                 if name != "smoke" and not self._rests(key, corner[1]):
                     frames, colours = FRAMES[name]
                     frame = (self.clock // (BUSY_PACE if busy else PACE) + seat) % len(frames)
-                    self._draw(key, self._picture((name, frame), frames[frame], colours), corner[0] + dx, corner[1] + dy)
+                    self._draw(key, self._picture((name, frame), frames[frame], colours, SHINES.get(name, looks.SCENE)), corner[0] + dx, corner[1] + dy)
         for slot, born, x, y, look in self.puffs:
             key = "puff", slot
             if not self._rests(key, y):
@@ -315,7 +324,7 @@ class Ambience:
             return
         main, shade = self._livery(self.program.scene.seat)
         key = (seen.picture, seen.frame, seen.west, len(rows), len(rows[0]), x - seen.x, y - seen.y, main)
-        self._draw(item, self._picture(key, rows, tinted(colours, main, shade)), x, y)
+        self._draw(item, self._picture(key, rows, tinted(colours, main, shade), SHINES.get(seen.picture, looks.SCENE)), x, y)
 
     def _still(self, item: tuple, seen: Seen) -> None:
         """A still piece's own picture, moved from its place."""
@@ -348,7 +357,7 @@ class Ambience:
         part, water = letters[:, x0 - seen.x:x1 - seen.x], self.open_water[seen.y:seen.y + h, x0:x1]
         rgba = np.zeros((*part.shape, 4), np.uint8)
         for letter, name in colours.items():
-            rgba[(part == letter) & water] = (*MASTER[name], 255)
+            rgba[(part == letter) & water] = (*looks.tone(name, self.app.scene.look), 255)
         big = Image.fromarray(rgba, "RGBA").resize((part.shape[1] * self.scale, h * self.scale), Image.NEAREST)
         self.pictures["sea_monster"] = ImageTk.PhotoImage(big, master=self.app.root)
         self._draw(item, self.pictures["sea_monster"], x0, seen.y)
@@ -367,7 +376,7 @@ class Ambience:
             long = (1, 3, 4, 3, 1)[min(4, age * 5 // GLINT_LIFE)]
             x0, y0 = renderer.to_canvas(x - long // 2 + age // 5, y)
             canvas.coords(item, x0, y0, x0 + long * self.scale, y0 + self.scale)
-            canvas.itemconfigure(item, fill=hex_colour("foam" if long == 4 else "crest"), state="normal")
+            canvas.itemconfigure(item, fill="#%02x%02x%02x" % looks.tone("foam" if long == 4 else "crest", self.app.scene.look), state="normal")
 
     def _glint(self) -> tuple[int, int, int]:
         """When and where the next glint shows."""

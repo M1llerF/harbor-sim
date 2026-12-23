@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .hours import CHOICES
 from .panels import Item, Panel, Pick, Row, Words, beside
 
 STEPPING = (("move", "After each move"), ("turn", "After each turn"), ("off", "Never"))
@@ -32,6 +33,7 @@ def open_menu(app, at) -> None:
                 Pick("Speech bubbles", SWITCH, app.talking.get(), lambda _: app.toggle_talk(), w),
                 Pick("Smoke, trucks, gulls", SWITCH, app.lively.get(),
                      lambda v: (app.lively.set(v), app.ambience.switched()), w),
+                Pick("Time of day", CHOICES, app.hours.get(), lambda v: (app.hours.set(v), app.daytime.changed()), w),
                 Words("", gap=-5),
                 *(Item(label, leave_for(command), str(k)) for k, (label, command) in enumerate(commands, start=1))]
     menu = app.menu = Panel("", rows, modal=False, popup=True, place=beside(*app.renderer.to_grid(*at)))

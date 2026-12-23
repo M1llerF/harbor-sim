@@ -14,6 +14,7 @@ from .geometry import Point
 from .pixels import pixels
 from .tools.pixel.art import board_layout as b3
 from .tools.pixel.art import container_island as ci
+from .tools.pixel.art import looks
 from .tools.pixel.art import table as at
 from .tools.pixel.art.buildings import DRIVE
 from .tools.pixel.art.frames import DOORS, FRAMES
@@ -131,7 +132,8 @@ class Places:
         for frame, since, until in shows:
             asset, rows = f"{name}-{frame}-{company[0]}", frames[frame]
             if asset not in self.scene.assets:
-                self.scene.assets[asset] = pixels(rows, tinted(colours, *company))
+                self.scene.pictures[asset] = pixels(rows, tinted(colours, *company)), looks.SCENE
+                self.scene.assets[asset] = self.scene.dressed(asset, self.scene.look)
             w, h = len(rows[0]), len(rows)
             at_ = middle if corner is None else (corner[0] + w / 2, corner[1] + h / 2)
             props.append(Prop(asset, w, h, at_, (since, until)))

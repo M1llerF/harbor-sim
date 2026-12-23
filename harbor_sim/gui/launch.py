@@ -10,6 +10,7 @@ from ..interact.bots import BOT_KINDS
 from ..interact.session import GameConfig
 from .app import HarborApp
 from .happenings import SCENES
+from .hours import CHOICES
 from .skins import DEFAULT_SKIN, SKINS
 
 DEMO_DELAY_MS = 15
@@ -27,6 +28,7 @@ def parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     parser.add_argument("--skin", choices=tuple(SKINS), default=DEFAULT_SKIN,
                         help=f"the table's look (default {DEFAULT_SKIN}; photo if its images are not built)")
     parser.add_argument("--scene", choices=tuple(SCENES), help="show one of the harbor's small scenes again and again")
+    parser.add_argument("--time", choices=[choice for choice, _ in CHOICES], default="cycle", help="the time of day")
     return parser.parse_args(argv)
 
 
@@ -47,6 +49,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     app = HarborApp(root, delay_ms=delay, auto_close=args.auto_close, postscript=args.postscript, skin=args.skin,
                     stepping="off" if args.demo else "move", lively=True)
     app.ambience.only = args.scene
+    app.hours.set(args.time)
     if args.demo:
         config = GameConfig(players=args.players, human_seat=None, bots=[args.bot] * args.players, seed=args.seed)
         root.after(50, lambda: app.start(config))
