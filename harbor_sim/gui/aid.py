@@ -154,8 +154,8 @@ class AidCard:
             sprites.append(Sprite(x, area.y0 + 80, round(step), FONT, Layer.LABEL, text=short, font=FONT * 1.05,
                                   style="plate"))
         sprites.append(Sprite(area.center[0], area.y0 + 132, round(area.w - 12), FONT, Layer.LABEL, font=FONT * 0.72,
-                              text=f"* ${C.TWO_VALUE_FULL} with all 5 colours on your island, else "
-                                   f"${C.TWO_VALUE_PARTIAL}.\nYour most common island colour scores nothing."))
+                              text=f"* ${C.TWO_VALUE_FULL} with all 5 on your island,\nelse ${C.TWO_VALUE_PARTIAL}. The most common\n"
+                                   "colour there scores nothing."))
         return sprites
 
     def draw(self, catalog: Optional[ActionCatalog], stage: Optional[Stage]) -> None:
