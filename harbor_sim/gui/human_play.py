@@ -284,7 +284,10 @@ class HumanPlay:
         if not entries:
             self.message("Nothing to do there now.")
             return
-        self.offer([(menu_label(entry), lambda e=entry: self._start_with(e, sprite)) for entry in entries], (x, y))
+        replaces_an_action = flow is not None
+        missed_a_piece = sprite is None and entries[0].action is CardAction.REPRICE
+        self.offer([(menu_label(entry), lambda e=entry: self._start_with(e, sprite)) for entry in entries], (x, y),
+                   force_menu=replaces_an_action or missed_a_piece)
 
     def _start_with(self, entry: Entry, sprite) -> None:
         """Starts an action from the board. The piece that was clicked is in hand if the action can move it."""

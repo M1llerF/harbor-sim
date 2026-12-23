@@ -18,8 +18,9 @@ from harbor_sim.state import Location, Side, setup_game
 from harbor_sim.view import observe
 from harbor_sim.zones import SUPPLY, Piece, dock, lot, track
 
-from .builders import W, game, stock
+from .builders import B, W, game, stock
 from .test_gui import Pointer, photo_window, seat_session, strip_point, window  # noqa: F401  (fixtures)
+from .test_keys import stocked
 
 
 def test_the_card_draws_dimmed_panels_and_the_turn_step(photo_window):
@@ -61,6 +62,24 @@ def test_a_board_menu_starts_the_chosen_entry(window):
     stored = lot(Side.FACTORY, 0, 2)
     pointer.click(pointer.sprite(stored, container(app.session.state.players[0].board.factories[0])))
     assert [label for label, _ in app.menu_entries] == ["Produce (pay the $1 wage)", "Reprice: factory store"]
+    assert not app.errors
+
+
+def test_a_missed_crate_and_then_your_own_lot_start_nothing(window):
+    app, pointer = window, Pointer(window)
+    app.paused.set(True)
+    app.post_menu = lambda menu, at: None
+    empty_lot = lot(Side.HARBOR, 0, 5)
+    for clicks in (0, 2):                             # a miss takes no crate, and a double click puts it back
+        seat_session(app, stocked(), human=0)
+        for _ in range(clicks):
+            pointer.click(pointer.sprite(lot(Side.FACTORY, 1, 2), container(B)))
+        pointer.click(pointer.region(empty_lot))
+        flow = app.session.flow
+        assert flow is None or (flow.flow.name, flow.taken) == ("Factory Purchase", 0)
+    assert [label for label, _ in app.menu_entries] == ["Reprice: harbor store"]
+    app.menu.invoke(0)
+    assert app.session.flow.flow.name == "Reprice"
     assert not app.errors
 
 
