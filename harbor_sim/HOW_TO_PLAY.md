@@ -7,13 +7,16 @@ From the folder that contains `harbor_sim/`:
 python -m harbor_sim.gui                  # setup dialog, then play
 python -m harbor_sim.gui --demo           # watch 4 heuristic bots play a whole game
 python -m harbor_sim.gui --demo --players 5 --seed 3 --auto-close
+python -m harbor_sim.gui --demo --bot house   # watch the house bot play itself
 ```
 
 In the setup dialog you pick:
 - 3 to 5 players and the game length (short, standard or extended: more containers per colour means a longer game);
 - your seat, or "None" to watch the bots;
+- your colour, any of the five companies (the bots take the other colours in order);
 - a bot for every other seat:
-  - **Heuristic (default)**: the hand-tuned rule-based bot.
+  - **House bot (strongest)**, the default: it searches ahead and thinks for about half a second per decision. It is only offered where its engine can be compiled (it needs `g++`) or already has been. Your games against it are recorded in `harbor_sim/runs/ai/human_games/`, with what the bot was thinking, so its play can be reviewed.
+  - **Heuristic**: the hand-tuned rule-based bot.
   - **Evolved**: the same bot with the parameters found by the strategy search. It is only offered when `harbor_sim/runs/best_params.json` (or a `runs/*/best_params.json`) exists. The dialog says which file it loaded.
   - **Random**: picks a random legal move.
 - a seed, to replay the same deal. Leave it blank for a random one.
@@ -21,53 +24,88 @@ In the setup dialog you pick:
 Who goes first is drawn at random.
 
 ## The window
-**The table** is drawn from photos of the real components and laid out like a real table. It is centred in the window and drawn as large as the window allows. If the window is very small, scroll it (mouse wheel for up and down).
-- **Your board** is the large one at the bottom. The opponents sit around the table in turn order, clockwise from your left, each board turned to face the islands: at 3 and 4 players one on each side, high up beside the islands, and one across the table; at 5 players two across. On every board:
-  - the name plate (top left) shows the player's cash and loans. The player whose decision is pending has a yellow plate;
-  - the **factory track** (left column) holds the factories built, the **warehouse track** (right column) the warehouses;
-  - the **harbor store**: the five lots across the middle, priced $6 to $2;
-  - the **factory store**: the four lots along the bottom, priced $4 to $1;
-  - the four notches along the top edge are the **harbor dock**, where opponents' ships moor nose-in to buy from this harbor.
-- **The two islands** sit in the middle, with a channel between them where docked ships lie:
-  - **Container Island** (left): one hexagon per player colour holds that player's **island** containers, which score at the end. Ships delivering there moor in the bay on its left.
-  - **The Off-Shore Bank** (right):
-    - the three container lots I, II and III along the top;
-    - the three cash lots, the round "$" markers at the bottom, with the cash on each;
-    - one hexagon per player colour: that player's **Bank holding area**;
-    - ships moor in the bay on its right.
-  - The unused **auction tokens** rest right beside the Bank's container lots. A lot under auction carries a token and a line such as "Teal bids $5"; for a cash lot the line sits above the **Bank bid trays** ("Bid: factory", "Bid: harbor"), right of the Bank's foot, which show the containers bid.
-- **The open sea** is all the water around the islands. Each player's ship at sea has its spot near their board.
-- **The supply** (left of your board): one container per colour, one factory per colour and a warehouse, each with the number left. The game ends when 2 container colours run out.
-- **Trays** beside your board appear while an action needs them: "New: for your factory" (made by Produce), "For your harbor" and "Bought" (a Factory Purchase), and "In hand" on the left (containers to reshelve or to place in the Bank). An opponent's "In hand" tray appears beside their board.
-- **The player-aid card** sits under your board, with **your scoring card** to its left and **the actions used this turn** ("1 of 2 used") to its right. Opponents' scoring cards stay hidden until the final score table.
-- During a delivery, each player who has handed in a sealed bid gets a blue bid marker under their name plate. Amounts appear ("bid $5") only once the bids are revealed. Your own bid is always shown to you.
+The table is pixel art on a 640 x 360 grid, shown full screen at a whole-number scale, so every pixel is a square: 3x on a 1080p screen, 2x at 720p, 4x at 1440p and 6x at 4K. **F11** turns full screen off and on. The first game at a new seating takes a few seconds to prepare the table; later games start at once. Five-player games use the photo table (see "The photo table" below). `--skin photo` asks for the photo table at any player count.
+
+**The table** is a strait between four company boards. The Off-Shore Bank sits in the middle of the top row and Container Island in the middle of the bottom row. Ships sail and anchor in the strait.
+- **Your board** is the one at the bottom left. The opponents follow clockwise in turn order: top left, top right, then bottom right. At 3 players the bottom right is open sea. The top boards are mirrored, so every quay faces the strait. Each board has:
+  - the **company panel** at the outer edge: logo, name, cash, loans, and the storage used in the factory and the harbor (for example 3/4). A number in red means full;
+  - the **factory track** (left column, with its costs) and the **warehouse track** (right column);
+  - the **harbor store**: five lots priced $6 to $2, along the quay;
+  - the **factory store**: four lots priced $4 to $1, behind it;
+  - four **berths** along the quay, where opponents' ships moor to buy.
+- **The Off-Shore Bank** has:
+  - the three container lots I, II and III;
+  - three cash vaults, each showing the cash on it;
+  - one holding bay per company;
+  - the bid counter;
+  - four berths.
+- **Container Island** has four berths and one pad per company. A company's pad holds its **island** containers, which score at the end. When there are more than the pad can show, a chip such as "+3" shows the rest.
+- **Ships at sea** anchor in the strait, each near its own board. A ship never turns: it slides out of its berth to the strait, along it, and into the next berth. A ship anchored in its way moves aside and back.
+- **Trays** float beside your board while an action needs them: new containers from Produce, what a Factory Purchase bought, containers to reshelve or to place in the Bank.
+- **During a delivery**, each bidder's road shows **BID** once their sealed bid is in, and an amount such as **BID $5** once the bids are revealed. Your own bid is always shown to you.
 - The window title shows the seed, the turn, the moves played, the loan cards and the auction tokens left.
 
-The two bottom corners of the table hold the panels, so the table can use the whole window:
-- **Your move** (bottom right, right of your board):
-  - the status line: whose decision is pending and what kind;
-  - the current step of the action you are taking, with its options (numbered buttons, or a number box with **Set**), **Done**, **Back** and **Cancel**;
-  - how many containers are selected, and what they cost ("3 selected ($8)");
-  - **Undo** and **End turn (E)**;
-  - a red line that says why something was refused;
-  - at the bottom, the keys that work in the current step.
-- **Game log** (bottom left, left of the supply): every move in plain English, bots' moves included. Opponents' delivery bids show as "places a sealed bid" until the round's bids are revealed. Under it are the **bot delay** slider (0 to 2 s per bot move; bot moves are animated within that time, and 0 shows them at once), **Pause/Resume** and **New game...**.
+**Rivals play one move at a time.** After each move of a rival, the game waits for you:
+
+- Press **Space**, the yellow **NEXT** button, or click the table for the next move. **Shift+Space** goes to the end of that rival's turn.
+- The strip tells the turn in numbered steps, with the new one bright. The same number stands on the board beside the dotted trail of what moved. The plates by the money show what each company gained or paid. The yellow frame marks whose turn it is.
+- **Wait for Next**, in the menu, chooses between a stop after each move, a stop after each turn, or none. With none, each move still stays long enough to read; **Reading time without Next** makes that shorter or longer.
+
+**Your rivals talk.** Each company has a character: Rosa (orange), The Duchess (purple), Old Finn (teal), Pip (pink) and Mr. Crane (black). They speak in bubbles from their ships, one conversation at a time. A bubble goes once you have had time to read it, or when its turn is over. The LOG keeps every word.
+- When they name a number for a sealed bid, it is sometimes their real bid and sometimes a bluff. Some keep their word far more often than others.
+- "I suspect your best colour is red" is a real suspicion, and it can be wrong. The house bot says what it actually believes about the scoring cards; the simpler bots guess from the bids everyone has seen.
+- The bots do not listen to the talk, and it never changes how they play. Nobody's scoring card is ever given away.
+- **Who's who**, in the menu, shows what each rival seems to be up to, how they have been bidding, and how often a number they named was true. The menu also hides the bubbles.
+- To add or change lines, edit the files in `interact/voices/`, then run `python -m harbor_sim.interact.voice_lines` to check them.
+
+**The control strip** runs along the bottom. From left to right:
+- **Turn**: the badge of whose turn it is, the turn number, the three turn steps and your actions left. The steps are 1 pay loan interest, 2 win a Bank auction, 3 take 2 actions. While a rival plays, this shows their colour and turn, and the middle of the strip tells what they do.
+- **The actions**: BUILD, MAKE (Produce), BUY-F (Factory Purchase), BUY-H (Harbor Purchase), SAIL, PRICE (Reprice) and BANK (Call Bank).
+  - A button is dimmed when its action is not possible now. Hover over it to see why, for example "once per turn", "can't afford" or "your ship is not docked at an opponent's harbor".
+  - Beside the buttons, the **LOAN**, **REPAY** and **LOAD** chips appear when they can be used.
+- **The flow bar** takes the place of the actions while one runs. It shows:
+  - the action and its current step;
+  - the step's options as buttons, or **CHOOSE** for a menu when there are many; for an amount, - and + buttons around it;
+  - **DONE**, **BACK** and **CANCEL**;
+  - how many containers are selected and what they cost ("3 selected ($8)").
+
+  While others play, the bar says what they are doing, with the latest log line. A decision you must answer (a delivery bid, accepting a bid...) opens here by itself.
+- **The supply**: containers and factories left per colour, then warehouses and loan cards left. You can drag its pieces onto your board. The game ends when 2 container colours run out. The unused **auction token** rides on the BANK button: drag it onto a Bank lot.
+- **Your scoring card**: what each colour on Container Island is worth to you. Opponents' cards stay hidden until the final score table.
+- **UNDO** and **END TURN**.
+- **LOG** opens the game log over the right side of the table: every move in plain English, bots' moves included. Opponents' delivery bids show as "places a sealed bid" until they are revealed. **Esc** or LOG closes it.
+- **The menu** (three lines) holds:
+  - Wait for Next: after each move, after each turn, or never, and the reading time without it;
+  - Smoke, trucks and gulls: the harbor's own movement, on or off;
+  - the bot delay: 0 to 2 s per bot move, with each move animated within it;
+  - Pause/Resume;
+  - New game...;
+  - the rules;
+  - the keyboard shortcuts (also **?**).
+
+When something is refused, a note above the strip says why. It goes away after a few seconds.
+
+### The photo table
+The photo table is drawn from photos of the real components. It is used for 5 players, or with `--skin photo`.
+- Your board is at the bottom. The opponents sit around the table, each board turned to face the islands.
+- The player-aid card under your board starts actions: click a panel. A dimmed panel says why on hover. Your scoring card is to its left.
+- **Your move**, right of your board, shows the running action's step with its buttons, Undo and End turn, a red line with the reason for a refusal, and the keys that work now.
+- The **game log**, the bot delay, Pause and New game are at the bottom left.
 
 ## Making moves
 ### Guided actions
-Every action follows its steps on the player-aid card. The automatic parts happen by themselves: Produce pays the $1 wage and makes the containers; a Factory Purchase moves what you bought to your harbor tray. You make only the real choices: what to build, where to sail, which seller, which lot, prices, how much to bid. You can never drop a container just anywhere: while you hold a piece, only the places that the current step allows light up.
+Every action follows its steps, as on the player-aid card. The automatic parts happen by themselves: Produce pays the $1 wage and makes the containers; a Factory Purchase moves what you bought to your harbor tray. You make only the real choices: what to build, where to sail, which seller, which lot, prices, how much to bid. You can never drop a container just anywhere: while you hold a piece, only the places that the current step allows light up.
 
-While an action runs, the places it involves are outlined with a dashed yellow line, and the panel shows its current step. **Done** finishes a step that places containers: anything still in a tray goes to the price the default pricing gives its colour. **Back** takes back your last choice or placement within the action; **Cancel** drops the action.
+While an action runs, the places it involves are outlined with a dashed yellow line, and the flow bar shows its current step. **Done** finishes a step that places containers: anything still in a tray goes to the price the default pricing gives its colour. **Back** takes back your last choice or placement within the action; **Cancel** drops the action.
 
 ### Four ways to act
-The card, the board, drags and the keyboard (next section) all do the same thing: they choose an action and fill in its steps. Mix them freely.
-1. **Click the card.** Click a panel on the player-aid card under your board to start that action.
-   - Panels you cannot use now are dimmed. Hover over one to see why, for example "once per turn", "can't afford" or "your ship is not docked at an opponent's harbor".
-   - The Build panel has two halves: line A builds a factory (a menu lists the colours you can build, with their cost) and line B a warehouse.
-   - **Free actions**: the "Request Loan" line takes a $10 loan, the "Repay Loan" line repays one.
-   - The anchor boxes: **Container Island** sails there to deliver, **Off-Shore Bank** loads from your holding area when your ship is at the Bank, and **Opponent's Harbor** sails to an opponent's harbor (a menu if there are several).
-   - The red **END TURN** button in the card's empty strip ends your turn.
-   - The TURN STEPS banner outlines the current stage: paying loan interest, winning a Bank auction, or taking your 2 actions.
+The strip, the board, drags and the keyboard (next section) all do the same thing: they choose an action and fill in its steps. Mix them freely.
+1. **Click the strip.** Click an action button to start that action.
+   - BUILD gives a menu of what you can build: each factory colour, and a warehouse, with their costs.
+   - The other buttons start their action, and the flow bar asks for its choices: SAIL where to, BUY-F whom to buy from.
+   - **Free actions**: LOAN takes a $10 loan and REPAY repays one. When both are possible they share one chip, with a menu. LOAD loads from your holding area when your ship is at the Bank.
+   - **END TURN** ends your turn.
+   - On the photo table, the player-aid card's panels do the same.
 2. **Click the board.** Click a place on the table for a small menu of what you can do there. If there is only one thing, it starts at once. Examples:
    - your factory track: build each factory colour you can, with its cost; your warehouse track: build a warehouse;
    - an opponent's factory lots: buy from that player;
@@ -76,39 +114,41 @@ The card, the board, drags and the keyboard (next section) all do the same thing
    - your own lots: Produce, or Reprice that store.
 
    Inside an action you can also **click to place**: click a container (in a tray, or on your lots), then click the place where it goes. The places it may go light up while it is selected. Click it again to let go.
-3. **Drag pieces**, as at a real table. While you hold a piece, every place that would take it is outlined in yellow. Drop it on one of them; if the drop doesn't fit, the piece slides back and the red line says why. A drag can also start an action:
+3. **Drag pieces**, as at a real table. While you hold a piece, every place that would take it is outlined in yellow. Drop it on one of them; if the drop doesn't fit, the piece slides back and a note says why. A drag can also start an action:
    - your ship onto a dock or the open sea: Sail;
-   - a factory or a warehouse from the supply onto your track: Build;
+   - a factory or a warehouse from the supply (in the strip) onto your track: Build;
    - an auction token onto a Bank lot: Call Bank on it;
    - a container from an opponent's factory lot into your "Bought" tray: buy from that player;
    - a container between your own lots: Produce (when you have not produced this turn) or Reprice.
 
 ### Moving several containers at once
-Select several containers, then move them all with one gesture. The selected ones have a cyan frame, and the panel says how many ("3 selected").
+Select several containers, then move them all with one gesture. The selected ones have a cyan frame, and the flow bar says how many ("3 selected").
 - **Ctrl+click** a container to add it to the selection or take it out. **Shift+click** selects the run from the last one you clicked.
 - **Draw a box**: press on empty table (not on a piece) and drag. The movable containers inside the box are selected (with Ctrl held, added).
 - **Drag** any selected container, and the whole selection goes with it. Or **click a place**, and they all go there.
-- In a picking step (buying, loading, putting containers onto a Bank bid) the selection *is* the pick: **Done** or Enter takes them.
-- A group move is one step: **Back** or Backspace takes it all back. If any container of the group can't go (no room, not enough cash), none of them moves, and the red line says why.
+- In a picking step (buying, loading, putting containers onto a Bank bid) the selection *is* the pick: **Done** or Enter takes them. Each container you can take shows a number: press it to select that container (again to unselect), for example **1**, **2**, **3**, then **Enter**.
+- A group move is one step: **Back** or Backspace takes it all back. If any container of the group can't go (no room, not enough cash), none of them moves, and a note says why.
 
 ## The keyboard
-You can play a whole game without the mouse. The keys follow the action that is running; the bottom of the **Your move** panel lists the ones that work now.
+You can play a whole game without the mouse. The keys follow the action that is running. **?** lists them; on the photo table, the bottom of the **Your move** panel lists the ones that work now.
 
 | Key | What it does |
 |---|---|
 | **B P F H S R C L** | Start an action: Build, Produce, Factory purchase, Harbor purchase, Sail, Reprice, Call Bank, Load from the Bank |
 | **E** | End turn (Enter confirms in the dialog) |
 | **+** / **−** | Take a loan / repay one |
-| **1**–**9** | In a list of options: choose that option. When placing on your lots: the **price**, $1–$4 in the factory, $2–$6 in the harbor; the selected containers (or the highlighted one) go onto that lot. A price you can't use is refused, with the prices you can use. For an amount (a bid): type it |
+| **1**–**9** | In a list of options: choose that option. When placing on your lots: the **price**, $1–$4 in the factory, $2–$6 in the harbor; the selected containers (or the highlighted one) go onto that lot. A price you can't use is refused, with the prices you can use. For an amount (a bid): type it. When picking (buying, loading): select the container with that number (**0** is the tenth); **Enter** takes the selected ones |
 | **↑ ↓** | In a list: move the highlight. For an amount: one more or less. When placing: the previous or next place |
 | **← →** | When placing: the previous or next container in the same place |
 | **Tab** / **Shift+Tab** | Next or previous option, or place |
-| **Space** | Select the highlighted container, or let it go |
+| **Space** | On a rival's turn: their next move (Shift+Space: to the end of their turn). In your own action: select the highlighted container, or let it go |
 | **Shift+← →** | Add the next container to the selection |
 | **Ctrl+A** | Select everything in the highlighted place; press again for everything that can move |
 | **Enter** | Choose the highlighted option, set the amount, take the selection in a picking step, or **Done** |
 | **Backspace** | Take back the last choice or placement (a group move counts as one); with no action running, **Undo** |
-| **Esc** | Clear the selection; else cancel the action |
+| **Esc** | Close the log; else clear the selection; else cancel the action |
+| **F11** | Full screen off and on |
+| **?** | The keyboard shortcuts |
 
 The highlighted container has a white frame; the selected ones a cyan frame. While you price containers, each lot you can use shows its price, and in a list the highlighted option's places are outlined in white.
 
@@ -131,7 +171,7 @@ You confirm your turn in a dialog that lists the turn's actions and says why it 
 
 The dialog offers **Confirm**, **Undo last** (takes back the latest action; closing the dialog does the same) and, when the latest action had steps, **Back**, which reopens it at its last step so you can change a choice or a placement. The bots wait until you confirm.
 
-Answers to other players' decisions are single actions that open by themselves in the panel: a sealed delivery bid (enter the amount, press **Set**, then choose the loans or press **Done**), accepting a bid or buying the cargo out, reshelving outbid containers, placing won containers in the Bank, and seizing. They count as soon as they are complete.
+Answers to other players' decisions are single actions that open by themselves in the flow bar: a sealed delivery bid (type the amount or use - and +, click the amount to set it, then choose the loans or press **Done**), accepting a bid or buying the cargo out, reshelving outbid containers, placing won containers in the Bank, and seizing. They count as soon as they are complete.
 
 ## The rules as implemented
 Your aim is the most money at the end. Your total is cash, plus island points, plus leftovers, minus $11 per unpaid loan.

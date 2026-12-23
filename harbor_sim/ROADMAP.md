@@ -1430,3 +1430,53 @@ Stopped early: the user redirected the table design (equal grid, one pixel size,
 **Feedback handled:** trucks and trains removed, factories redrawn, whole-hexagon pads, clean company signs, no baked numerals, no money art, lighter pads, neutral hold decks.
 
 **Checks:** full suite 269 passed (after fixing the PNG signature constant in `test_pixel_assets.py`); `--demo --auto-close` exits 0 with the pixel skin.
+
+## Handoff: Phase 15 (the approved pixel table in the game)
+
+The approved art, the strait layout and the control strip are wired into the window. `python -m harbor_sim.gui` opens the pixel table full screen at a whole-number scale (3x at 1080p). Five-player games, and `--skin photo`, use the photo table with the player-aid card and the move panel.
+
+**How it fits together**
+- **The art makes its own pieces.** `gui/tools/pixel/art/layers.py` gives each cell one ordered step list. The static steps are drawn once into a backdrop. The live steps (buildings, plots, lot cargo, panel numbers, ships, holds, Bank lots and bids, island pads) become RGBA pieces: what the step changes, with the later static shadows on it. The backdrop plus its pieces equals the approved render, pixel for pixel; `test_pixel_art.py` checks every board case, the Bank and the island.
+- **`table.Table(seats)`** is one seating's backdrop and piece cache. `artimages.load_table` caches it in `gui/assets/art/table-<key>.npz`, which is git-ignored. The key is a hash of the art code, the seating and the seed. A cold build takes about 2-3 s, and the window shows "Preparing the table..." meanwhile.
+- **`gui/artscene.py` ArtScene** has TableScene's interface: `layout`, `zones_at`, `zone_at`, `zone_rects`, `quad_of`, `ship_poses`, `stacked`, `size`. Its zone rectangles come from the art modules' own geometry.
+  - Seats: the focus seat bottom left, then clockwise (top left, top right, bottom right); at 3 players the bottom right is open sea.
+  - Ships always face east (`Sprite.sideways`). Each seat has a home anchorage place in the strait.
+  - New small items, pending the user's approval: tray frames, BID chips on the roads, the "+n" chip in a full pad's bottom row (8 containers shown), the coin that flies with a payment, the auction token on the BANK button.
+- **`gui/artimages.py` ArtImages** gives the renderer images without files. Each sprite's RGBA is scaled N times with numpy and becomes a PhotoImage. `fit_scale` gives the largest whole N that fits. `pixel_exact` places sprites by their top-left corner. The `ui` factor sizes lines and native text.
+- **`renderer.py`** has the integer mode: `use(skin, images)`, `ui(size)` and a tooltip that flips above near the bottom.
+- **`gui/strip.py`** holds the strip. `StripPainter` paints the approved mock (sheets 06h-06j) at 1x and records its hotspots as data. `StripChrome` puts it in the window:
+  - the strip sprite and its native text;
+  - the flow bar: options as buttons, or a menu; for an amount, - and +;
+  - the toast;
+  - the LOG overlay, closed by Esc;
+  - the menu: bot delay, Pause, New game, Rules, Keyboard shortcuts.
+
+  BUILD lists the build choices, as the card's Build halves did. LOAN and REPAY share a chip when both are possible.
+- **`gui/legacy.py` LegacyChrome** is the old card, the move panel and the log, unchanged in behaviour. The app calls whichever chrome the game's skin needs through one face: `start`, `sprites`, `place`, `draw`, `refresh`, `hotspot_at`, `tooltip`, `click`, `message`/`message_text`, `paused_changed`, `log_clear`/`log_append`.
+- **`animate.py`**: `ship_route(..., sideways=True)` goes out, along the passage row and in, without turning. `make_way` slides a ship anchored across the route aside and back, using timed keyframes (`Tween.times`). On the pixel table pieces move in whole logical pixels.
+- **Keys**: F11 turns full screen on and off, `?` opens the shortcuts, and Esc closes the log first.
+
+**Removed**: the Phase 14 pack pipeline (`tools/pixel/compose.py`, `pieces.py`, `slices.py`, `palette.py`, `prepare_assets --skin pixel`), the `pixel` skin, the scene's board marks (`BOARD_MARKS`, `printed`), and `test_pixel_assets.py` and `test_board_marks.py`. `tools/pixel/font.py` and `tools/pixel/art/` stay.
+
+**Also in this phase (from play-testing)**
+- Your colour: `setup_game(colors=...)`, `GameConfig.colors` and a "Your colour" box in the setup dialog. The deal does not depend on the colours.
+- Picking by number: in a picking step each container shows a number badge; its digit (0 for the tenth) toggles it, and Enter takes everything selected. Before, Enter took only the highlighted container.
+- Delivery bids are shown on the bid chip ("BID $n") once placed, and the outcome step lists them ("bids: Pink $15, Teal $12") with the amounts on its buttons ("accept Pink's $15 (+$30)", "buy out for $15 (2 loans)").
+- Game over: the strip names the winner and the totals, and the menu gets "Final scores" to reopen the score table.
+- A Container Island pad with more than 10 containers shows 8 and a "+n" chip.
+
+**Decisions**
+- Pillow is now a runtime dependency of the GUI: the approved art library draws with it (palette snapping, text, logos), and ArtImages makes PhotoImages with `ImageTk`. The engine, the bots and everything outside `gui/` stay standard library and numpy.
+- The pixel table is full screen, because a 1080p screen fits 3x only without the taskbar and title bar. `--auto-close` runs stay in a window.
+- The photo table stays for 5 players until a five-seat strait layout is drawn and approved.
+
+**Known differences**
+- The FOUR compose differs from the approved sheet by 1545 strait pixels (deep to deep_dk): the depth pass now runs before the ships, so it no longer depends on where ships are.
+- A sealed delivery bid is set by clicking the amount button (or Enter), not with a Set button.
+
+**Checks**
+- New tests: `test_art_scene.py` (zones hit-test to themselves, pieces on the table above the strip, ships face east, only the master palette, make-way never overlaps) and `test_strip.py`.
+- `test_gui`, `test_input` and `test_keys` run on the pixel table. The card test runs on a photo window (`photo_window` fixture).
+- `--demo --auto-close` exits 0 at 3, 4 and 5 players with no missing images.
+- At 3x a redraw takes about 20-25 ms, and a refresh with the strip about 100-160 ms.
+- In-game screenshots are in `art_review/07_ingame_*`.
