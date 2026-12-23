@@ -71,7 +71,7 @@ class ArtLayout:
             return sum(containers_in(state, zone).values()) > len(ci.PAD_SLOTS)
         return zone.kind in self.stacked_kinds
 
-    speech_lane = (at.PASSAGE_Y, at.BOTTOM)                      # open water beside every dock, for the bubbles
+    speech_lane = (at.PASSAGE_Y, at.BOTTOM)                      # the row ships only sail through, for the bubbles
 
     def speech_spot(self, state: GameState, seat: int) -> tuple[float, float]:
         """Where a seat's speech bubble points: the middle of its ship's side, on the side of the open water."""
