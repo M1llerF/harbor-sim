@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 runs/
 gui/assets/pixel/
+gui/assets/art/
+ai/native/house-*.dll
+ai/native/building-*.tmp

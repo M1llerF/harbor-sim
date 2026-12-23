@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.claude/
+runs/
+art_review/
+asset_packs/
+chrome-profile/
+delete_openai_data.py
+Container Game Photos.zip
+Container_Rulebook_v9_EN2_BGG.pdf
+instruction_graphic.png
+example_of_ship_with_containers.webp
