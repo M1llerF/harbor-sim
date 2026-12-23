@@ -234,6 +234,11 @@ def _bid_amounts(run: FlowRun) -> range:
     return range(0, run.view.me.cash + C.LOAN_AMOUNT * _loans_open(run) + 1)
 
 
+def _bid_text(run: FlowRun, amount: int) -> str:
+    loans = -(-(amount - run.view.me.cash) // C.LOAN_AMOUNT)
+    return f"${amount}" + (f" with {loans} loan{'s' if loans > 1 else ''}" if loans > 0 else "")
+
+
 def _bid_loans(run: FlowRun) -> list[int]:
     return [k for k in range(_loans_open(run) + 1) if run.choices["amount"] <= run.view.me.cash + C.LOAN_AMOUNT * k]
 
@@ -279,7 +284,8 @@ FLOWS: tuple[ActionFlow, ...] = (
         Choose("made", "Which factories produce", _produced,
                text=lambda run, bag: ", ".join(c.value for c in bag.colors()) or "nothing (no room)"),
         Auto("Pay $1 to the player on your right and produce one container per factory", _produce),
-        Place("prices", "Set factory prices", (P.TRAY_TO_FACTORY, P.FACTORY_SHUFFLE), fill=_fill_prices(Side.FACTORY)),
+        Place("prices", "Set factory prices", (P.TRAY_TO_FACTORY, P.FACTORY_SHUFFLE), fill=_fill_prices(Side.FACTORY),
+              from_supply=True),
     ), lambda run: Produce(layout(run.draft, Side.FACTORY))),
     ActionFlow("Factory Purchase", CardAction.FACTORY_PURCHASE, _is(FactoryPurchase), (
         Choose("seller", "Buy from", lambda m, run: m.seller, text=_name,
@@ -311,15 +317,16 @@ FLOWS: tuple[ActionFlow, ...] = (
     ActionFlow("Call Bank", CardAction.CALL_BANK, _is(StartBankAuction, RaiseBankBid), (
         Choose("lot", "Place the auction token on a Bank lot", _bank_lot_of, text=_lot_text, short=_lot_word,
                zones=lambda run, zone: (zone,), drag=P.TOKEN_TO_LOT, picks=_dst),
-        Choose("amount", "Cash bid", lambda m, run: m.bid.amount, options=_cash_bid_range,
+        Choose("amount", "Cash bid", lambda m, run: m.bid.amount, options=_cash_bid_range, text=_bid_text,
                when=_bidding(K.BANK_LOT)),
         Place("bid", "Put containers from your lots onto the bid", (P.BID_FROM_FACTORY, P.BID_FROM_HARBOR),
               minimum=_container_bid_size, when=_bidding(K.BANK_CASH)),
     ), _bank_call),
     ActionFlow("Delivery bid", CardAction.BID, _is(Bid), (
-        Choose("amount", "Sealed bid", lambda m, run: m.amount, options=_bid_amounts),
+        Choose("amount", "Sealed bid", lambda m, run: m.amount, options=_bid_amounts, text=_bid_text),
         Choose("loans", "Loans to take for the bid", lambda m, run: m.loans, options=_bid_loans,
-               default=lambda run: _bid_loans(run)[0]),
+               default=lambda run: _bid_loans(run)[0], asked=True,
+               text=lambda run, k: f"{k or 'no'} loan{'s' if k > 1 else ''}"),
     ), lambda run: Bid(run.choices["amount"], run.choices["loans"])),
     ActionFlow("Accept or buy out", CardAction.OUTCOME, _is(AcceptBid, BuyOut), (
         Choose("outcome", "Accept a bid, or buy the cargo", lambda m, run: m, text=_outcome_text, short=_outcome_word),

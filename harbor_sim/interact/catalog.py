@@ -248,16 +248,17 @@ class ActionCatalog:
         return zones
 
     def for_drag(self, token: Token, src: ZoneId) -> list[Entry]:
-        """The entries a drag of this piece from src could start or advance."""
+        """The entries a drag of this piece from src could start or advance. What the place itself offers comes
+        first: a container moved within your store is repriced, though it could move while producing too."""
         entries = []
         if self.flow is not None and self.flow.targets(token, src):
             entries.append(self._current())
-        for flow in self.flows():
-            if self._start(flow).targets(token, src):
-                entries.append(Entry(flow.action, flow.name, flow.name))
         for entry in self.at_zone(src):
             if entry.prefill and not entry.current and self.run(entry).targets(token, src):
                 entries.append(entry)
+        for flow in self.flows():
+            if self._start(flow).targets(token, src):
+                entries.append(Entry(flow.action, flow.name, flow.name))
         return list(dict.fromkeys(entries))
 
     def targets(self, token: Token, src: ZoneId) -> list[ZoneId]:

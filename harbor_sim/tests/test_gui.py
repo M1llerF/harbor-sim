@@ -211,6 +211,7 @@ def window(capfd):
     app = _window(capfd)
     yield app
     app.root.destroy()
+    assert not app.errors            # (what Tk's callbacks raised: a timer's error stops no test by itself)
 
 
 @pytest.fixture
@@ -219,6 +220,7 @@ def photo_window(capfd):
     app = _window(capfd, "photo")
     yield app
     app.root.destroy()
+    assert not app.errors
 
 
 def strip_hot(app, **match):
@@ -347,14 +349,16 @@ def test_scripted_drags_play_moves_through_the_engine(window):
 def test_window_plays_bots_with_animation(window):
     app = window
     app.delay.set(30)
-    app.start(GameConfig(players=3, human_seat=None, bots=["heuristic"] * 3, seed=5))
-    app._cancel_tick()
-    for _ in range(25):
-        app._tick()
+    app.lively.set(True)
+    for players in (3, 5):                    # the pixel table and the photo table
+        app.start(GameConfig(players=players, human_seat=None, bots=["heuristic"] * players, seed=5))
         app._cancel_tick()
-        app.root.update()
-    assert app.session.moves_played == 25
-    assert not app.errors and not app.renderer.images.missing
+        for _ in range(25):
+            app._tick()
+            app._cancel_tick()
+            app.root.update()
+        assert app.session.moves_played == 25
+        assert not app.errors and not app.renderer.images.missing
 
 
 def test_auction_token_drags_from_its_rest_onto_a_bank_lot(window):

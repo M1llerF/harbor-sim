@@ -33,6 +33,7 @@ SHORTCUTS = (
     ("Space while placing", "Select the container, or let it go"),
     ("Shift+arrow, Ctrl+A", "Select more, select all of them here"),
     ("Enter", "Take what is selected, or finish"),
+    ("G, M", "The game log, the menu"),
     ("F11", "Full screen on or off"),
     ("?", "This list"),
 )
@@ -179,7 +180,10 @@ def rules() -> Panel:
             continue
         indent = 8 * ((len(line) - len(line.lstrip())) // 2)
         listed = words[:2] == "- "
-        rows.append(Words(words, "white" if listed or indent else "yellow", indent + (6 if listed else 0),
-                          gap=1 if listed or indent else 5))
+        topic, _, rest = line[2:].partition("**") if line.startswith("**") else ("", "", words)
+        if topic:
+            rows.append(Words(topic.rstrip("."), "yellow", gap=6))
+        if rest.strip():
+            rows.append(Words(rest.strip(), "white", indent + (6 if listed else 0), gap=1 if listed or indent or topic else 4))
     panel = Panel("The rules", rows, lambda: [Button("Close", panel.close, "Esc", go=True)], room=330, tall=230)
     return panel

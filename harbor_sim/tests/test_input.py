@@ -248,7 +248,7 @@ def test_the_same_turn_three_ways(window):
         """Puts each new container from the tray where "Done" put it in (a)."""
         for (price, c), n in placed.items():
             for _ in range(n):
-                src = tray(0, Side.FACTORY)
+                src = SUPPLY if way == "drag" else tray(0, Side.FACTORY)
                 move(pointer.sprite(src, container(c)), pointer.region(lot(Side.FACTORY, 0, price)))
 
     # (b) Board clicks: the factory track's menu, your factory lot's menu, then click-to-place.
@@ -270,19 +270,12 @@ def test_the_same_turn_three_ways(window):
     pointer.click(button(CardAction.END_TURN))
     confirm()
 
-    # (c) Drags: the factory from the supply onto the track; a stored container to $3 and back
-    # starts Produce; the new containers from the tray onto their lots.
+    # (c) Drags: the factory from the supply onto the track, then the new containers from the supply onto
+    # their lots; the first of them starts Produce.
     way = "drag"
     seat_session(app, start.clone(), human=0)
     verdict, _ = pointer.drag(pointer.sprite(SUPPLY, factory(color)), pointer.region(track(Piece.FACTORY, 0)))
     assert verdict, app.message_text
-    verdict, _ = pointer.drag(pointer.sprite(lot(Side.FACTORY, 0, 2), container(stored_color)),
-                              pointer.region(lot(Side.FACTORY, 0, 3)))
-    assert verdict and app.session.flow.flow.name == "Produce", app.message_text
-    verdict, _ = pointer.drag(pointer.sprite(lot(Side.FACTORY, 0, 3), container(stored_color)),
-                              pointer.region(lot(Side.FACTORY, 0, 2)))
-    assert verdict, app.message_text
-
     def drag(piece, target):
         verdict, _ = pointer.drag(piece, target)
         assert verdict, app.message_text

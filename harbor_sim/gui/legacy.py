@@ -177,7 +177,7 @@ class LegacyChrome(StripChrome):
                 options = flow.options()
                 if isinstance(options, range):
                     value = int(app.keys.amount) if app.keys.amount else options[0]
-                    fixed += [("-", "on", "amount", -1), (f"Set ${value}", "go", "choose", value), ("+", "on", "amount", 1)]
+                    fixed += [("-", "on", "amount", -1), (f"Set {step.text(flow, value)}", "go", "choose", value), ("+", "on", "amount", 1)]
                 else:
                     options = list(options)
                     cursor = min(app.keys.option, len(options) - 1)

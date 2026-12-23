@@ -94,6 +94,8 @@ KEYS: tuple[Key, ...] = (
     Key(("minus", "KP_Subtract"), STARTING, "action", A.REPAY_LOAN),
     Key(("e",), STARTING, "action", A.END_TURN, hint="E end turn"),
     Key(("BackSpace",), frozenset({M.IDLE}), "undo", hint="Backspace undo"),
+    Key(("g",), frozenset(M), "log"),
+    Key(("m",), frozenset(M), "menu"),
 )
 
 
@@ -123,7 +125,7 @@ class KeyboardController:
 
     def _follow(self, flow) -> None:
         """A new step starts with its first option highlighted and no amount typed."""
-        step = (id(flow), flow.index, len(flow._history))
+        step = (flow, flow.index, len(flow._history))      # (the flow itself: a number could come back with the next one)
         if step != self._step:
             self._step, self.option, self.amount = step, 0, ""
 
@@ -163,6 +165,12 @@ class KeyboardController:
 
     def _noop(self, arg, name) -> None:
         pass
+
+    def _log(self, arg, name) -> None:
+        self.app.chrome.open_log(self.mode() is M.WAIT and not self.app.chrome.log_open)
+
+    def _menu(self, arg, name) -> None:
+        self.app.chrome.open_menu()
 
     def _move(self, delta: int, name) -> None:
         if self.mode() is M.CHOOSE:
@@ -230,7 +238,12 @@ class KeyboardController:
                 self.app.flow_op("choose", options[min(self.option, len(options) - 1)])
         elif mode is M.AMOUNT:
             options = flow.options()
-            self.app.flow_op("choose", int(self.amount) if self.amount else options[0])
+            amount = int(self.amount) if self.amount else options[0]
+            if amount in options:
+                self.app.flow_op("choose", amount)
+            else:
+                self.amount = ""
+                self.app.message(f"Choose ${options[0]} to ${options[-1]}.")
         elif mode is M.PICK:
             self.app.take_selection()
         else:

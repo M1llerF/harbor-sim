@@ -136,15 +136,18 @@ class StripPainter(Sheet):
 
     def recap(self, steps, players, note: str = "", fresh: int = 0):
         """The turn told step by step, numbered as on the board; `note` when there is nothing to tell yet.
-        The first `fresh` steps were seen before and stand back."""
+        The first `fresh` steps were seen before and stand back. Where a long turn has no room, a button
+        counts the earlier steps and opens the log at that turn."""
         x0, x1 = FLOW_X
         self.cv.paint(rect(self.cv, x0, 2, x1, 26), "asphalt_dk")
         if not steps:
             lettering.stamp(self.a, note, x0 + 5, 9, M["grey1"])
             return
-        for space in (6, 3, 1):                  # a long turn stands closer; what still finds no room is the start
-            rows, x = [[]], x0 + 3
-            for number, step in enumerate(steps, start=1):
+        told = list(enumerate(steps, start=1))
+        for hidden, space in ((0, 6), (0, 3), *((k, 1) for k in range(len(told)))):     # a long turn stands closer
+            label = f"{hidden} earlier" if hidden else ""
+            rows, x = [[]], x0 + 3 + (self.button_width(label) + 5 if hidden else 0)
+            for number, step in told[hidden:]:
                 w = 10 + sum(self.part_width(part) + 3 for part in step.parts)
                 if x + w > x1 and rows[-1]:
                     rows.append([])
@@ -153,7 +156,9 @@ class StripPainter(Sheet):
                 x += w + space
             if len(rows) <= 2:
                 break
-        rows = rows[-2:]
+        if hidden:
+            self.button(x0 + 2, 2 if len(rows) > 1 else 7, label, "hot", command="log", value="turn",
+                        tip="The whole turn, in the log (G)")
         for k, row in enumerate(rows):
             y = 3 + 12 * k if len(rows) > 1 else 9
             for x, number, step in row:
@@ -254,7 +259,7 @@ class StripPainter(Sheet):
     def menu(self, log_open=False):
         x0, x1 = BLOCKS["menu"]
         self.tool(x0, x1, "LOG", state="hot" if log_open else "on", y0=2, y1=14)
-        self.spot(x0, 2, x1, 14, "Log", command="log", tip="The game log")
+        self.spot(x0, 2, x1, 14, "Log", command="log", tip="The game log (G)")
         self.tool(x0, x1, icon=[r.ljust(7) for r in MENU], state="on", y0=15, y1=26)
         self.spot(x0, 15, x1, 26, "Menu", command="menu", tip="Turn by turn or not, bot delay, new game, rules, shortcuts")
 

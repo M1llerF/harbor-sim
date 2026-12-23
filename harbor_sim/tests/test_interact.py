@@ -202,13 +202,14 @@ def test_produce_makes_only_the_forced_containers_and_places_them_only_on_factor
         verdict = run.place(container(R), new, dst)
         assert not verdict, dst
         assert dst not in run.targets(container(R), new)
-    assert not run.place(container(R), SUPPLY, lot(Side.FACTORY, 0, 1))      # nothing straight from the supply
+    assert not run.place(container(W), SUPPLY, lot(Side.FACTORY, 0, 1))       # nothing extra from the supply
     assert not run.place(container(W), new, lot(Side.FACTORY, 0, 1))          # only what was made
     assert not run.place(container(R), new, lot(Side.FACTORY, 0, 1), 2)
     assert not run.place(container(R), lot(Side.FACTORY, 0, 2), lot(Side.HARBOR, 0, 2))
     assert run.preview == before and run.draft.gestures == []
     assert set(run.targets(container(R), new)) == {lot(Side.FACTORY, 0, p) for p in C.FACTORY_LOT_PRICES}
-    assert run.place(container(B), new, lot(Side.FACTORY, 0, 4))
+    assert run.place(container(B), SUPPLY, lot(Side.FACTORY, 0, 4))           # the supply's piece stands for the new one
+    assert run.staged[new] == Counter({R: 1}) and not run.place(container(B), SUPPLY, lot(Side.FACTORY, 0, 4))
     assert run.place(container(R), lot(Side.FACTORY, 0, 2), lot(Side.FACTORY, 0, 3))  # repricing stored ones is allowed
     assert run.done() and run.complete                                         # the red left in the tray is placed
     move = run.compose()

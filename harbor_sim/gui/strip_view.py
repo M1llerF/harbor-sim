@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from .. import components as C
 from ..decisions import ChooseAction
+from ..interact.describe import money
 from ..interact.flow_run import Choose
 from ..interact.recap import Who
 from ..state import GameState, Stage
@@ -126,7 +127,7 @@ def _choices(app, flow, room: int) -> list[tuple]:
     keys, step, options = app.keys, flow.step, flow.options()
     if isinstance(options, range):
         value = int(keys.amount) if keys.amount else options[0]
-        return [("-", "on", "amount", -1, "Less (Down)"), (f"Set ${value}", "go", "choose", value, f"Set ${value} (Enter)"),
+        return [("-", "on", "amount", -1, "Less (Down)"), (f"Set {step.text(flow, value)}", "go", "choose", value, "Set it (Enter)"),
                 ("+", "on", "amount", 1, "More (Up)")]
     options = list(options)
     cursor = min(keys.option, len(options) - 1) if options else 0
@@ -145,7 +146,7 @@ def game_over_lines(session) -> tuple[str, str]:
         return "Game stopped: it stalled, so nobody wins.", "The final scores are in the menu."
     line = "Game over. Winner: " + " and ".join(names[w] for w in session.winners()) + "."
     totals = sorted(session.scores(), key=lambda s: -s.total)
-    return line, "  ".join(f"{names[s.player].split()[0]} ${s.total}" for s in totals)
+    return line, "  ".join(f"{names[s.player].split()[0]} {money(s.total)}" for s in totals)
 
 
 def revealed_bids(state: GameState, sealed: set) -> tuple:

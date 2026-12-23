@@ -125,10 +125,10 @@ class StripChrome:
         app = self.app
         session = app.session
         if hot.command == "log":
-            self.toggle_log()
+            self.open_log(hot.value == "turn")
             return
         if hot.command == "menu":
-            open_menu(app, at)
+            self.open_menu(at)
             return
         if hot.command == "next":
             app.next()
@@ -209,9 +209,18 @@ class StripChrome:
         x = (SW - picture.shape[1]) // 2
         canvas.create_image(*renderer.to_canvas(x, TOP - 3 - picture.shape[0]), image=self._note, anchor="nw", tags=("toast",))
 
-    def toggle_log(self) -> None:
-        self.log_panel.toggle()
+    def open_log(self, at_turn: bool = False) -> None:
+        """Opens or closes the log; `at_turn`: opens it at the turn on show."""
+        if at_turn:
+            self.log_panel.show_turn()
+        else:
+            self.log_panel.toggle()
         self.refresh()
+
+    def open_menu(self, at=None) -> None:
+        """The menu, at a table point or (by its key) at the middle of the table's lower edge."""
+        w, h = self.app.scene.size
+        open_menu(self.app, at or (w * 0.4, h * 0.9))
 
     def log_clear(self) -> None:
         self.log_panel.clear()

@@ -74,6 +74,7 @@ class Choose:
     picks: Optional[Callable[[FlowRun, Token, ZoneId], Any]] = None
     effect: Optional[Callable[[FlowRun, Any], None]] = None    # shows the choice in the preview
     default: Optional[Callable[[FlowRun], Any]] = None         # what "Done" picks
+    asked: bool = False                                        # asked even with one option: a last word before it counts
     when: Optional[Callable[[FlowRun], bool]] = None
 
 
@@ -86,6 +87,7 @@ class Place:
     minimum: Union[int, Callable[[FlowRun], int]] = 0           # pieces that must be moved
     limit: Optional[Callable[[FlowRun], int]] = None           # most pieces that may be moved
     when: Optional[Callable[[FlowRun], bool]] = None
+    from_supply: bool = False        # new goods: the supply's containers stand for those in the tray
     goes_on: bool = False                                      # open until something else is started (a purchase)
 
 
@@ -195,7 +197,7 @@ class FlowRun:
                         self.error = f"{step.label.lower()} cannot be {self.prefill[step.field]!r} now"
                         return
                     self._set(step, self.prefill[step.field])
-                elif len(options) == 1:
+                elif len(options) == 1 and not step.asked:
                     self.auto.add(step.field)
                     self._set(step, options[0])
                 else:
@@ -277,6 +279,7 @@ class FlowRun:
             return self._choose(value) if not isinstance(value, Verdict) else value
         if not isinstance(step, Place):
             return Verdict(False, "there is nothing to place now")
+        src = self._source(step, token, src)
         counted = 0 if self.draft.is_tray(src) or self._within_store(src, dst) else count
         if step.limit is not None and counted and self.taken + counted > step.limit(self):
             return Verdict(False, "no room for more")
@@ -304,6 +307,12 @@ class FlowRun:
                 if not verdict:
                     return verdict
         return OK
+
+    def _source(self, step: Place, token: Token, src: ZoneId) -> ZoneId:
+        """The tray that holds the piece, where the supply's pieces stand for the new ones there."""
+        if step.from_supply and src.kind is K.SUPPLY:
+            return next((tray for tray, held in self.staged.items() if held[token.color] > 0), src)
+        return src
 
     @staticmethod
     def _within_store(src: ZoneId, dst: ZoneId) -> bool:
@@ -363,6 +372,7 @@ class FlowRun:
             zones = dict.fromkeys(z for v in self.options() for z in step.zones(self, v))
             return [z for z in zones if not isinstance(self._picked(step, token, src, z), Verdict)]
         if isinstance(step, Place):
+            src = self._source(step, token, src)
             found = self.draft.targets(token, src, self.patterns(step))
             if step.limit is not None and self.taken >= step.limit(self) and not self.draft.is_tray(src):
                 return [zone for zone in found if self._within_store(src, zone)]

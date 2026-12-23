@@ -286,6 +286,7 @@ class Panel:
     widget: Optional[tk.Canvas] = field(default=None, init=False)
     shown: list[Row] = field(default_factory=list, init=False)
     footer: dict[str, Button] = field(default_factory=dict, init=False)
+    first: Optional[int] = field(default=None, init=False)   # the row to have on top at the next painting
     span: int = field(default=0, init=False)      # rows of pixels that are out of view
 
     # --- contents ------------------------------------------------------------------------------------
@@ -330,6 +331,8 @@ class Panel:
         foot = BUTTON_H + 11 if buttons else 5
         view = min(sum(heights), room_h - top - foot, *([self.tall] if self.tall else []))
         self.span = max(0, sum(heights) - view)
+        if self.first is not None:
+            self.scroll, self.first, self.end = sum(heights[:self.first]), None, False
         self.scroll = self.span if self.end else min(self.scroll, self.span)
         sheet = Sheet(width + 2 * PAD + (SCROLL_W if self.span else 0), top + view + foot, "ink")
         sheet.box(1, 1, sheet.w - 1, sheet.h - 1, "asphalt_dk")
@@ -511,6 +514,8 @@ class Panels:
     def key(self, name: str, shift: bool = False) -> bool:
         """Gives a key to the panel on top; True if it ends there (always, while the game is held)."""
         panel = self.top
+        if panel is None and name in ("Prior", "Next") and self.stack:      # the log, or the Who's who
+            return self.stack[-1].key(name)
         return panel is not None and (panel.key(name, shift) or panel.modal)
 
     def edges(self) -> tuple[int, int, int, int]:

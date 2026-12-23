@@ -21,6 +21,15 @@ class LogPanel:
     def open(self) -> bool:
         return self.panel is not None and self.panel.open
 
+    def show_turn(self) -> None:
+        """Opens the log with the first line of the turn on show on top."""
+        if not self.open:
+            self.toggle()
+        shown = self.lines[-KEPT:]
+        start = f"--- Turn {self.app.recap.turn}:" if self.app.recap is not None else "--- Turn"
+        self.panel.first = max((k for k, (line, _) in enumerate(shown) if line.startswith(start)), default=None)
+        self.panel.refresh()
+
     def toggle(self) -> None:
         if self.open:
             self.panel.close()
