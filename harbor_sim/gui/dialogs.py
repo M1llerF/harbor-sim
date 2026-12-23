@@ -9,10 +9,12 @@ from typing import Callable, Optional
 
 from .. import components as C
 from ..interact import describe
-from ..interact.session import BOT_KINDS, GameConfig
+from ..interact.session import BOT_KINDS, GameConfig, house_bot_problem
 
 LENGTHS = tuple(C.CONTAINERS_PER_COLOR)
 SPECTATE = "None (watch the bots)"
+# Who sits at a new table, seat by seat after yours: one house bot, as several of them can stall a game.
+TABLE = ("heuristic", "house", "heuristic", "evolved", "heuristic")
 
 
 class SetupDialog(tk.Toplevel):
@@ -24,11 +26,16 @@ class SetupDialog(tk.Toplevel):
         self.title("Harbor Sim - new game")
         self.resizable(False, False)
         self.result: Optional[GameConfig] = None
-        self.kinds = [kind for kind in BOT_KINDS if kind != "evolved" or evolved_available]
+        self.house_problem = house_bot_problem()
+        self.kinds = [kind for kind in BOT_KINDS if (kind != "evolved" or evolved_available)
+                      and (kind != "house" or not self.house_problem)]
         previous = previous or GameConfig()
         self.players = tk.IntVar(value=previous.players)
         self.length = tk.StringVar(value=previous.length)
         self.human = tk.StringVar()
+        mine = (previous.colors[previous.human_seat] if previous.colors and previous.human_seat is not None
+                and previous.human_seat < len(previous.colors) else C.PLAYER_COLORS[0])
+        self.colour = tk.StringVar(value=mine.value.title())
         self.seed = tk.StringVar(value="")
         self.bot_vars: list[tk.StringVar] = []
         self.previous_bots = list(previous.bots)
@@ -49,27 +56,44 @@ class SetupDialog(tk.Toplevel):
         self.human_box = ttk.Combobox(frame, textvariable=self.human, state="readonly", width=24)
         self.human_box.grid(row=2, column=1, sticky="w")
         self.human_box.bind("<<ComboboxSelected>>", lambda _: self._rebuild_seats())
-        ttk.Label(frame, text="Seed (blank = random)").grid(row=3, column=0, sticky="w")
-        ttk.Entry(frame, textvariable=self.seed, width=12).grid(row=3, column=1, sticky="w")
+        ttk.Label(frame, text="Your colour").grid(row=3, column=0, sticky="w")
+        colour_box = ttk.Combobox(frame, values=[c.value.title() for c in C.PLAYER_COLORS], textvariable=self.colour,
+                                  state="readonly", width=12)
+        colour_box.grid(row=3, column=1, sticky="w")
+        colour_box.bind("<<ComboboxSelected>>", lambda _: self._set_human_choices(self._human_seat()))
+        ttk.Label(frame, text="Seed (blank = random)").grid(row=4, column=0, sticky="w")
+        ttk.Entry(frame, textvariable=self.seed, width=12).grid(row=4, column=1, sticky="w")
         self.seats = ttk.LabelFrame(frame, text="Seats (the first player is drawn at random)", padding=6)
-        self.seats.grid(row=4, column=0, columnspan=2, sticky="ew", pady=8)
+        self.seats.grid(row=5, column=0, columnspan=2, sticky="ew", pady=8)
         note = "Evolved bot: " + ("loaded from " + evolved_note.split("harbor_sim")[-1]
                                   if evolved_available else f"unavailable ({evolved_note})")
-        ttk.Label(frame, text=note, wraplength=360, foreground="#555").grid(row=5, column=0, columnspan=2, sticky="w")
+        if self.house_problem:
+            note += f"\nHouse bot: unavailable ({self.house_problem})"
+        ttk.Label(frame, text=note, wraplength=360, foreground="#555").grid(row=6, column=0, columnspan=2, sticky="w")
         buttons = ttk.Frame(frame)
-        buttons.grid(row=6, column=0, columnspan=2, pady=(10, 0))
+        buttons.grid(row=7, column=0, columnspan=2, pady=(10, 0))
         ttk.Button(buttons, text="Start", command=self._ok).pack(side="left", padx=4)
         ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side="left", padx=4)
         self._set_human_choices(previous.human_seat)
 
-    def _seat_label(self, seat: int) -> str:
-        return f"Seat {seat + 1} ({C.PLAYER_COLORS[seat].value.title()})"
+    def _colours(self, human: Optional[int]) -> tuple:
+        """Each seat's colour: yours as chosen, the others the remaining colours in order."""
+        count = self.players.get()
+        if human is None:
+            return C.PLAYER_COLORS[:count]
+        mine = C.PlayerColor(self.colour.get().lower())
+        others = iter(c for c in C.PLAYER_COLORS if c is not mine)
+        return tuple(mine if seat == human else next(others) for seat in range(count))
+
+    def _seat_label(self, seat: int, human: Optional[int] = None) -> str:
+        return f"Seat {seat + 1} ({self._colours(human)[seat].value.title()})"
 
     def _set_human_choices(self, seat: Optional[int]) -> None:
         count = self.players.get()
-        choices = [self._seat_label(k) for k in range(count)] + [SPECTATE]
+        seat = None if seat is None else min(seat, count - 1)
+        choices = [self._seat_label(k, k) for k in range(count)] + [SPECTATE]   # each with your colour
         self.human_box.configure(values=choices)
-        self.human.set(SPECTATE if seat is None else choices[min(seat, count - 1)])
+        self.human.set(SPECTATE if seat is None else choices[seat])
         self._rebuild_seats()
 
     def _human_seat(self) -> Optional[int]:
@@ -84,8 +108,8 @@ class SetupDialog(tk.Toplevel):
         self.bot_vars = []
         human = self._human_seat()
         for seat in range(count):
-            ttk.Label(self.seats, text=self._seat_label(seat), width=18).grid(row=seat, column=0, sticky="w")
-            label = old[seat] if seat < len(old) and old[seat] in self._kind_labels() else BOT_KINDS["heuristic"]
+            ttk.Label(self.seats, text=self._seat_label(seat, human), width=18).grid(row=seat, column=0, sticky="w")
+            label = old[seat] if seat < len(old) and old[seat] in self._kind_labels() else BOT_KINDS[self._usual(seat, human)]
             var = tk.StringVar(value=label)
             self.bot_vars.append(var)
             if seat == human:
@@ -93,6 +117,10 @@ class SetupDialog(tk.Toplevel):
             else:
                 ttk.Combobox(self.seats, values=self._kind_labels(), textvariable=var, state="readonly",
                              width=20).grid(row=seat, column=1, sticky="w")
+
+    def _usual(self, seat: int, human: Optional[int]) -> str:
+        kind = TABLE[(seat - (human or 0)) % self.players.get()]
+        return kind if kind in self.kinds else "heuristic"
 
     def _kind_labels(self) -> list[str]:
         return [BOT_KINDS[kind] for kind in self.kinds]
@@ -103,9 +131,10 @@ class SetupDialog(tk.Toplevel):
             self.seed.set("")
             return
         by_label = {BOT_KINDS[kind]: kind for kind in self.kinds}
-        self.result = GameConfig(players=self.players.get(), length=self.length.get(), human_seat=self._human_seat(),
-                                 bots=[by_label.get(var.get(), "heuristic") for var in self.bot_vars],
-                                 seed=int(text) if text else None)
+        human = self._human_seat()
+        self.result = GameConfig(players=self.players.get(), length=self.length.get(), human_seat=human,
+                                 bots=[by_label.get(var.get(), self.kinds[0]) for var in self.bot_vars],
+                                 seed=int(text) if text else None, colors=tuple(self._colours(human)))
         self.destroy()
 
 

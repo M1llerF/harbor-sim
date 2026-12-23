@@ -1,21 +1,21 @@
-"""8x8 company emblems (approved by the user 2026-12-21), hand-drawn from the 16x16 logos, for small places (island pads, bid tags).
+"""8x8 company emblems (approved by the user 2026-12-21; crab, octopus and shrimp redrawn 2026-12-22), hand-drawn from the 16x16 logos, for small places (island pads, bid tags).
 Keys: . clear, k ink, o company colour, d its shade, w white, l light grey, r red, y yellow."""
 EMBLEMS = {     # white silhouettes on the company-colour chip
-    "orange": ["w.w..w.w",      # crab, claws up
-               "ww....ww",
-               ".w....w.",
+    "orange": ["ww....ww",      # crab, claws up
+               "w......w",
+               "ww.ww.ww",
+               ".wwwwww.",
                ".wkwwkw.",
-               "wwwwwwww",
                ".wwwwww.",
                "w.w..w.w",
                "........"],
     "purple": ["..wwww..",      # octopus
                ".wwwwww.",
-               "wwkwwkww",
-               "wwwwwwww",
+               ".wkwwkw.",
                ".wwwwww.",
-               "ww.ww.ww",
-               "w..w..w.",
+               "wwwwwwww",
+               "w.w..w.w",
+               "w.w..w.w",
                "........"],
     "teal": ["..kkkk..",        # gull in a sailor cap
              ".kkkkkk.",
@@ -25,14 +25,14 @@ EMBLEMS = {     # white silhouettes on the company-colour chip
              "..wwww..",
              ".wwwwww.",
              "........"],
-    "pink": ["...www..",        # shrimp, curled
-             "..wkwww.",
-             ".ww...w.",
-             ".ww.....",
-             ".ww..ww.",
-             "..wwwww.",
-             "...www..",
-             "........"],
+    "pink": ["..www.w.",      # shrimp, curled
+               ".wwwww.w",
+               "wwwwkww.",
+               "www.....",
+               "www...ww",
+               ".wwwwwww",
+               "..www..w",
+               "........"],
     "black": ["...ll...",       # shark, jaws open
               "..llll..",
               ".llllll.",

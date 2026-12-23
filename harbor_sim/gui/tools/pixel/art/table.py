@@ -191,6 +191,16 @@ class Table:
     def island(self, cargo, ships=()):
         return self.lift("island", island_steps(cargo, ships, self.seated))
 
+    def on_top(self, cell, key, draw):
+        """A piece drawn over a cell's finished backdrop, nothing covering it (a tray's container, a chip)."""
+        ident = (cell, "on top", key)
+        if ident not in self.cache:
+            back = self.backs[cell]
+            x, y = CELLS[cell]
+            p = layers.lift(back, [layers.Step("on top", draw, live=key)], 0, after=len(back.painted))
+            self.cache[ident] = None if p is None else _snapped_piece(p.moved(x, y))
+        return ident, self.cache[ident]
+
     def at_sea(self, x, y, player, cargo=()):
         """A ship on open water at (x, y) and its holds: lifted on the patch of water under it."""
         ident = ("sea", x, y, player)

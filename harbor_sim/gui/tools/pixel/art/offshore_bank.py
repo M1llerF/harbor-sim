@@ -413,9 +413,10 @@ def trees(cv, land):
 
 def dock_steps(ships):
     """Ships moored at the berths, west to east: (player, cargo) each; the ship and each hold are pieces."""
-    from .board import hold_steps
+    from .board import berths, hold_steps
     out = []
-    for b, (sx, (player, load)) in enumerate(zip(SHIP_X, ships)):
+    for b, (player, load) in berths(ships):
+        sx = SHIP_X[b]
         out.append(Step(f"ship {b}", lambda cv, sx=sx, p=player: cv.blit_pixels(ship2(sx, SHIP_Y, p), shadow=((1, 1), (1, 2))),
                         live=("ship", b, player), group=f"berth {b}"))
         out += hold_steps(sx, SHIP_Y, load, ("hold", b), f"berth {b}")

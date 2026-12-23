@@ -131,9 +131,10 @@ def _own(step, shape):
     return np.any(blank.a != SENTINEL, axis=-1)
 
 
-def lift(back: Backdrop, steps, index: int) -> Optional[Piece]:
+def lift(back: Backdrop, steps, index: int, after: Optional[int] = None) -> Optional[Piece]:
     """Live step `index` as a piece: what it paints (found by drawing it on a blank too, so pixels it paints
-    in the colour already there count) and the shadow it casts, on the backdrop with its group under it."""
+    in the colour already there count) and the shadow it casts, on the backdrop with its group under it.
+    `after` overrides how many static steps it is drawn after (all of them, for a piece on top)."""
     s = steps[index]
     cv = _ci().Canvas(back.a.copy())
     for t in steps[:index]:
@@ -142,7 +143,7 @@ def lift(back: Backdrop, steps, index: int) -> Optional[Piece]:
     own = _own(s, back.a.shape)
     before = cv.a.copy()
     s.draw(cv)
-    over, dark = back.covers(sum(t.live is None for t in steps[:index]))
+    over, dark = back.covers(sum(t.live is None for t in steps[:index]) if after is None else after)
     mask = (own | np.any(before != cv.a, axis=-1)) & ~over
     for k in range(1, int(dark[mask].max(initial=0)) + 1):    # later shadows fall on the piece too
         cv.shade(mask & (dark >= k))

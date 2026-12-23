@@ -6,8 +6,9 @@ shown in the move panel. The mode comes from the session and the current flow st
 - CHOOSE: a Choose step with options (arrows or digits pick, Enter chooses);
 - AMOUNT: a Choose step over a range of amounts (type it, Enter sets it);
 - PRICE: a Place step whose pieces go onto your price lots (a digit is the price);
-- PICK: a Place step whose pieces go to one place each (Space selects, Enter takes them);
-- WAIT: nothing to do (bots, or the turn awaits its confirmation in the dialog).
+- PICK: a Place step whose pieces go to one place each (a digit or Space selects, Enter takes them);
+- WAIT: nothing to choose: a rival's turn (Space goes on to the next move), or yours awaits its
+  confirmation in the dialog.
 `KeyboardController.key(event)` finds the row and runs its command on the shared `Selection`
 and the app's own entry points (`start_entry`, `flow_op`, `end_turn`, `undo`), the same ones
 the card, board clicks and drags use. There are no per-action handlers."""
@@ -57,6 +58,8 @@ def _letters(action: CardAction, letter: str) -> Key:
 
 
 KEYS: tuple[Key, ...] = (
+    Key(("space",), frozenset({M.WAIT}), "next", True, shift=True),
+    Key(("space",), frozenset({M.WAIT}), "next", False),
     Key(DIGITS, frozenset({M.CHOOSE}), "digit", hint="1–{options} choose"),
     Key(("Up", "Left"), frozenset({M.CHOOSE}), "move", -1, hint="↑/↓ highlight"),
     Key(("Down", "Right", "Tab"), frozenset({M.CHOOSE}), "move", 1),
@@ -67,7 +70,7 @@ KEYS: tuple[Key, ...] = (
     Key(("Down",), frozenset({M.AMOUNT}), "adjust", -1),
     Key(("Return", "KP_Enter"), frozenset({M.AMOUNT}), "enter", hint="Enter set"),
     Key(DIGITS, frozenset({M.PRICE}), "digit", hint="{prices} price"),
-    Key(DIGITS, frozenset({M.PICK}), "digit"),
+    Key(DIGITS, frozenset({M.PICK}), "digit", hint="1–9 select"),
     Key(("Left",), PLACING, "move", -1, hint="←/→ container"),
     Key(("Right",), PLACING, "move", 1),
     Key(("Tab", "Down"), PLACING, "jump", 1, hint="Tab/↓ next place"),
@@ -105,7 +108,7 @@ class KeyboardController:
 
     def mode(self) -> Mode:
         session = self.app.session
-        if session is None or not session.human_to_move or session.pending_commit:
+        if session is None or not session.human_to_move or session.pending_commit or self.app.holding:
             return M.WAIT
         flow = session.flow
         if flow is None:
@@ -154,6 +157,9 @@ class KeyboardController:
         options = flow.options()
         return [] if isinstance(options, range) else list(options)
 
+    def _next(self, arg, name) -> None:
+        self.app.next(whole_turn=arg)
+
     def _noop(self, arg, name) -> None:
         pass
 
@@ -197,7 +203,22 @@ class KeyboardController:
         elif mode is M.PRICE:
             self.app.move_selection(price=digit)
         else:
-            self.app.message("This step takes pieces rather than pricing them: Space selects, Enter takes them.")
+            self._pick(10 if digit == 0 else digit)
+
+    def _pick(self, number: int) -> None:
+        """A picking step: the container with this number badge joins the selection, or leaves it
+        (Enter then takes them all, as one step)."""
+        selection = self.app.selection
+        items = selection.items
+        count = min(len(items), 10)
+        if not 1 <= number <= count:
+            span = f"1 to {count}" if count < 10 else "1 to 9, or 0 for the tenth"
+            self.app.message(f"Press {span}: the numbers on the containers." if items else "Nothing to take here now.")
+            return
+        item = items[number - 1]
+        selection.toggle(item)
+        selection.set_cursor(item)
+        self.app.sync_held()
 
     def _enter(self, arg, name) -> None:
         mode = self.mode()

@@ -118,6 +118,12 @@ def gable(cv, x0, x1, y0, ridge, eave, base, lit, dark, wall, light=None):
     cv.paint(rect(cv, x0, eave, x1, eave + 1), "ink")
 
 
+# What moves at each factory, from its top-left corner (gui/ambient.py plays it): (what, x, y).
+WORKINGS = {"red": (("smoke", 7, 2), ("smoke", 28, 4)), "yellow": (("smoke", 5, 2),),
+            "blue": (("pipe", 2, 21), ("lamp", 7, 4)), "green": (("belt", 11, 2),),
+            "white": (("fan", 22, 7), ("weld", 6, 9))}
+
+
 def factory(cv, x0, y0, color, th):
     x1, y1 = x0 + 33, y0 + 25
     o, d = ci.CONTAINER_RGB[color]
@@ -132,7 +138,6 @@ def factory(cv, x0, y0, color, th):
         cv.paint(rect(cv, x0 + 11, y0 + 19, x0 + 15, y0 + 23), "red_dk")        # furnace glow
         cylinder(cv, x0 + 28.5, y0 + 3, 2, 17, "ink", "ink", "steel_dk", "steel")
         cv.paint(rect(cv, x0 + 26, y0 + 8, x0 + 31, y0 + 10), o)                 # stack band
-        cv.blit(x0 + 29, y0, [".gg", "gwwg", ".gg"], {"g": "grey1", "w": "white"}, shadow=())
     elif color == "blue":         # chemical works: two tanks, pipe rack, control house
         cylinder(cv, x0 + 8, y0 + 3, 6, 9, o, lt, d, o)
         cylinder(cv, x0 + 21, y0 + 5, 5, 8, o, lt, d, o)
@@ -729,9 +734,14 @@ def steps(player, state, ships=(), quay="top"):
     h_use = (sum(len(v) for v in state["harbor"].values()), state["warehouses"])
     out.append(Step("panel values", lambda cv: panel_values(cv, state["cash"], state["loans"], f_use, h_use, g),
                     live=("panel", state["cash"], state["loans"], f_use, h_use)))
-    for b, (sx, (p, load)) in enumerate(zip(SHIP_X, ships)):
-        out += berth_steps(b, sx, p, load, g)
+    for b, (p, load) in berths(ships):
+        out += berth_steps(b, SHIP_X[b], p, load, g)
     return out
+
+
+def berths(ships):
+    """(berth, (player, cargo)) for docked ships: a list fills the berths from the west, a dict names them."""
+    return sorted(ships.items()) if isinstance(ships, dict) else list(enumerate(ships))
 
 
 def berth_steps(b, sx, player, load, g):

@@ -26,7 +26,7 @@ from ..state import GameState
 from ..zones import ZoneId
 from .animate import Animator
 from .renderer import Renderer
-from .scene import Sprite, TableScene, region_of
+from .scene import Sprite, TableScene
 
 RETURN_MS = 180
 CLICK_SLOP = 4  # screen pixels the pointer may wander between press and release of a click
@@ -118,7 +118,7 @@ class DragController:
         riders = [k for k, other in enumerate(self.renderer.sprites) if other.carrier == sprite.token]
         original = [item for k in (*carried, *riders) for item in self.renderer.items[k]]
         carried = [item for k in (*carried, *riders) for item in self.renderer.draw_sprite(self.renderer.sprites[k])]
-        if not region_of(sprite.zone, self.host.drawn_state).stacked:  # one piece comes off a stack
+        if not self.host.scene.stacked(sprite.zone, self.host.drawn_state):  # one piece comes off a stack
             for item in original:
                 self.renderer.canvas.itemconfigure(item, state="hidden")
         self.drag = _Drag(sprite.token, sprite.zone, sprite, carried, original, targets,

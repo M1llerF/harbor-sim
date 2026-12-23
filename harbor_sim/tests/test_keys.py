@@ -93,6 +93,10 @@ KEY_TURNS = [
      [HarborPurchase(lots((3, G), (4, R)))]),
     ("sail with a harbor purchase", stocked, ["s", "3", "space", "Tab", "space", "Return"],
      [Sail(Location.HARBOR, 2, HarborPurchase(lots((3, G), (4, R))))]),
+    # In a picking step each container has a number: its digit selects it (again: unselects), Enter takes them.
+    ("harbor purchase by numbers", docked, ["h", "1", "3", "3", "2", "Return"], [HarborPurchase(lots((3, G), (4, R)))]),
+    ("factory purchase by numbers", stocked, ["f", "Return", "1", "2", "3", "Return", "5", "5", "6", "Return"],
+     [FactoryPurchase(1, lots((2, B), (3, Y, 2)), lots((3, B), (4, Y), (5, B), (5, Y), (6, Y)))]),
     ("reprice", stocked, ["r", "6", "5", "Tab", "2", "Return"], [Reprice(Side.HARBOR, lots((2, Y), (5, B)))]),
     ("bank container bid", stocked, ["c", "3", "space", "Return"],
      [StartBankAuction(0, ContainerBid(Lots.of({}), lots((3, B))))]),
@@ -104,7 +108,7 @@ def test_key_only_turns_reach_the_states_of_session_moves(window, name, make, ke
     app = window
     seat(app, make())
     press(app, *keys)
-    assert app.session.flow is None and app.session.turn_moves() == moves, app.message_label.cget("text")
+    assert app.session.flow is None and app.session.turn_moves() == moves, app.message_text
     assert repr(app.session.state) == reference(make(), *moves)
     assert not app.errors
 
@@ -126,7 +130,7 @@ def test_a_disallowed_price_digit_is_refused_with_a_reason(window):
     press(app, "p")
     before = (repr(app.session.state), app.session.flow.moved)
     press(app, "7")
-    assert "No $7 lot" in app.message_label.cget("text") and "$1/$2/$3/$4" in app.message_label.cget("text")
+    assert "No $7 lot" in app.message_text and "$1/$2/$3/$4" in app.message_text
     assert (repr(app.session.state), app.session.flow.moved) == before
     press(app, "Escape", "Escape")
     assert app.session.flow is None
@@ -135,11 +139,11 @@ def test_a_disallowed_price_digit_is_refused_with_a_reason(window):
 def test_hint_names_the_keys_of_the_current_step(window):
     app = window
     seat(app, stocked())
-    assert "P produce" in app.hint.cget("text")
+    assert "P produce" in app.keys.hint()
     press(app, "p")
-    assert "1–4" in app.hint.cget("text") or "1-4" in app.hint.cget("text")
+    assert "1–4" in app.keys.hint() or "1-4" in app.keys.hint()
     press(app, "Escape", "s")
-    assert "Enter" in app.hint.cget("text")
+    assert "Enter" in app.keys.hint()
 
 
 PRODUCED = [Produce(lots((2, W), (2, G), (2, R)))]
@@ -149,7 +153,7 @@ def test_keyboard_group_select_and_a_digit_equal_single_moves(window):
     app = window
     seat(app, stocked())
     press(app, "p", "Control-a")
-    assert len(app.selection.chosen) == 3 and "3 selected" in app.picked.cget("text")
+    assert len(app.selection.chosen) == 3 and "3 selected" in app.picked_text()
     press(app, "2")
     assert app.session.flow.moved == 3 and not app.selection.chosen
     press(app, "BackSpace")  # the group goes back as one step
@@ -185,7 +189,7 @@ def test_band_and_group_picks_in_a_purchase_equal_single_picks(window):
     bought = [FactoryPurchase(1, lots((2, B), (3, Y, 2)), lots((3, B), (4, B), (4, Y, 3)))]
     seat(app, stocked())
     press(app, "f", "Return", "Control-a", "Control-a")
-    assert len(app.selection.chosen) == 3 and "3 selected ($8)" in app.picked.cget("text")
+    assert len(app.selection.chosen) == 3 and "3 selected ($8)" in app.picked_text()
     press(app, "Return", "Control-a", "4", "Return")
     assert app.session.turn_moves() == bought
     by_keys = repr(app.session.state)
@@ -226,7 +230,7 @@ def test_a_refused_group_move_changes_nothing(window):
     press(app, "f", "Return", "Control-a", "Control-a")
     before = (repr(app.session.state), app.session.flow.moved, app.session.flow.choices)
     press(app, "Return")
-    assert app.message_label.cget("text") == "Not enough cash." and app.session.flow is not None
+    assert app.message_text == "Not enough cash." and app.session.flow is not None
     assert (repr(app.session.state), app.session.flow.moved, app.session.flow.choices) == before
 
 

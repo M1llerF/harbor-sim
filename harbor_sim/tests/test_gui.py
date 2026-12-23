@@ -185,8 +185,7 @@ def test_score_table_text():
     assert describe.card_summary(card) == "white $10, green $10/5, red $6, blue $4, yellow $2"
 
 
-@pytest.fixture
-def window(capfd):
+def _window(capfd, skin=None):
     tk = pytest.importorskip("tkinter")
     try:
         # On Windows, Tk start-up intermittently fails while pytest redirects the std handles.
@@ -195,10 +194,37 @@ def window(capfd):
     except tk.TclError:
         pytest.skip("no display")
     from harbor_sim.gui.app import HarborApp
-    app = HarborApp(root, delay_ms=0)
+    app = HarborApp(root, delay_ms=0, auto_close=True, skin=skin)  # auto_close: stays a window, not full screen
+    root.geometry("1920x1080+0+0")
     root.update()
+    return app
+
+
+@pytest.fixture
+def window(capfd):
+    """The window in the default look: the pixel table and its control strip."""
+    app = _window(capfd)
     yield app
-    root.destroy()
+    app.root.destroy()
+
+
+@pytest.fixture
+def photo_window(capfd):
+    """The window in the photo look: the player-aid card and the move panel."""
+    app = _window(capfd, "photo")
+    yield app
+    app.root.destroy()
+
+
+def strip_hot(app, **match):
+    """The control strip's button whose fields equal `match` (name, action, command, value)."""
+    found = [hot for hot in app.chrome.painter.hot if all(getattr(hot, k) == v for k, v in match.items())]
+    assert found, (match, [hot.name for hot in app.chrome.painter.hot])
+    return found[0]
+
+
+def strip_point(app, **match):
+    return strip_hot(app, **match).rect.center
 
 
 def seat_session(app, state, human):
@@ -273,17 +299,17 @@ def test_scripted_drags_play_moves_through_the_engine(window):
     seller_color = app.session.state.players[seller].board.factories[0]
     verdict, _ = pointer.drag(pointer.sprite(seller_lot, container(seller_color)),
                               pointer.region(lot(Side.FACTORY, 2, 1)))
-    assert not verdict and app.message_label.cget("text") and app.session.flow is None
+    assert not verdict and app.message_text and app.session.flow is None
 
     # Factory purchase by dragging: the seller's container into my bought tray, then from my harbor tray
     # onto my $4 harbor lot, then Done. That is the second action: the turn must be confirmed.
     verdict, targets = pointer.drag(pointer.sprite(seller_lot, container(seller_color)),
                                     pointer.region(tray(0, "bought")))
-    assert verdict and tray(0, "bought") in targets, app.message_label.cget("text")
+    assert verdict and tray(0, "bought") in targets, app.message_text
     assert app.flow_op("done")  # picked: the Auto step moves them to my harbor tray
     verdict, _ = pointer.drag(pointer.sprite(tray(0, Side.HARBOR), container(seller_color)),
                               pointer.region(lot(Side.HARBOR, 0, 4)))
-    assert verdict, app.message_label.cget("text")
+    assert verdict, app.message_text
     assert app.flow_op("done")
     assert any(line.startswith(f"{names()[0]} buys") for line in app.session.log[-4:])
     assert app.session.state.players[0].board.harbor_district.lots[4][seller_color] == 1
@@ -297,7 +323,7 @@ def test_scripted_drags_play_moves_through_the_engine(window):
                                     pointer.region(dock(Location.HARBOR, 1)))
     assert verdict and dock(Location.HARBOR, 1) in targets
     verdict, _ = pointer.drag(pointer.sprite(lot(Side.HARBOR, 1, 3), container(W)), pointer.region(ship(0)))
-    assert verdict, app.message_label.cget("text")
+    assert verdict, app.message_text
     before = app.session.state
     assert app.flow_op("done")
     sail = Sail(Location.HARBOR, 1, HarborPurchase(Lots.of({3: Counter({W: 1})})))
@@ -307,9 +333,9 @@ def test_scripted_drags_play_moves_through_the_engine(window):
     # A sealed delivery bid through the amount control; it is committed at once.
     seat_session(app, delivering_game(), human=1)
     assert app.start_entry(entry(app, "Delivery bid"))
-    amount = next(frame for frame in app.controls.winfo_children() if getattr(frame, "control", "") == "amount")
-    amount.value.set("3")
-    amount.button.invoke()
+    while strip_hot(app, command="choose").value < 3:      # the flow bar's + until $3, then $3 sets it
+        pointer.click(strip_point(app, command="amount", value=1))
+    pointer.click(strip_point(app, command="choose"))
     assert app.session.flow.choices == {"amount": 3}
     assert app.flow_op("done") and app.session.turn is None
     assert describe.describe_move(Bid(3), delivering_game(), 1, names()) in app.session.log
@@ -337,7 +363,20 @@ def test_auction_token_drags_from_its_rest_onto_a_bank_lot(window):
     token = Token(Piece.AUCTION_TOKEN)
     start = pointer.sprite(SUPPLY, token)
     verdict, targets = pointer.drag(start, pointer.region(bank_lot(1)))
-    assert verdict, app.message_label.cget("text")
+    assert verdict, app.message_text
     assert bank_lot(1) in targets and bank_cash(0) in targets
     assert app.session.flow.flow.name == "Call Bank" and app.session.flow.choices["lot"] == bank_lot(1)
     assert not app.errors and not app.renderer.images.missing
+
+
+def test_the_setup_dialog_lets_you_pick_your_colour(window):
+    from harbor_sim.components import PlayerColor as P
+    from harbor_sim.gui.dialogs import SetupDialog
+    dialog = SetupDialog(window.root, False, "none")
+    dialog.colour.set("Black")
+    dialog._set_human_choices(2)
+    dialog._ok()
+    config = dialog.result
+    assert config.human_seat == 2 and config.colors == (P.ORANGE, P.PURPLE, P.BLACK, P.TEAL)
+    window.start(config)
+    assert window.session.state.players[2].color is P.BLACK and not window.errors

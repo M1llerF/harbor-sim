@@ -21,7 +21,7 @@ from harbor_sim.view import observe
 from harbor_sim.zones import SUPPLY, Piece, ZoneKind, bank_cash, bank_lot, dock, lot, track
 
 from .builders import W, game, stock
-from .test_gui import Pointer, seat_session, window  # noqa: F401  (the window fixture)
+from .test_gui import Pointer, photo_window, seat_session, strip_point, window  # noqa: F401  (fixtures)
 
 K = ZoneKind
 
@@ -87,25 +87,25 @@ def test_card_dimming_follows_the_catalog():
     assert checked[True] and checked[False]
 
 
-def test_the_card_draws_dimmed_panels_and_the_turn_step(window):
-    app, pointer = window, Pointer(window)
+def test_the_card_draws_dimmed_panels_and_the_turn_step(photo_window):
+    app, pointer = photo_window, Pointer(photo_window)
     seat_session(app, game(4, first=0), human=0)
     catalog = app.session.catalog()
     by_action = catalog.by_action()
     expected = {h.name: availability(catalog, by_action, h) for h in AID_HOTSPOTS}
-    assert app.aid.state == expected
+    assert app.chrome.aid.state == expected
     dimmed = [h for h in AID_HOTSPOTS if not expected[h.name].available and h.action is not CardAction.END_TURN]
     images = [item for item in app.canvas.find_withtag("aid") if app.canvas.type(item) == "image"]
     assert dimmed and len(images) == len(dimmed)
     # Hovering a dimmed panel tells why.
     repay = next(h for h in AID_HOTSPOTS if h.action is CardAction.REPAY_LOAN)
-    x, y = app.aid.hotspot_rect(repay).center
+    x, y = app.chrome.aid.hotspot_rect(repay).center
     app._hover(pointer.event(x, y))
     tip = [app.canvas.itemcget(i, "text") for i in app.canvas.find_withtag("tooltip") if app.canvas.type(i) == "text"]
     assert tip == ["Repay Loan: no loan to repay"]
     # Clicking it does nothing but say so.
     pointer.click((x, y))
-    assert app.session.flow is None and "no loan to repay" in app.message_label.cget("text")
+    assert app.session.flow is None and "no loan to repay" in app.message_text
     # The current turn step is outlined.
     outlines = [app.canvas.coords(i) for i in app.canvas.find_withtag("aid") if app.canvas.type(i) == "rectangle"]
     step = TURN_STEPS[app.session.state.turn_state.stage].on(app.scene.card)
@@ -206,8 +206,8 @@ def crafted_turn_state():
 
 
 def test_the_same_turn_three_ways(window):
-    """Build a factory and Produce, then End turn and confirm: by card clicks, by board-click menus
-    and click-to-place, and by drags. All three commit the same state."""
+    """Build a factory and Produce, then End turn and confirm: by the control strip's buttons, by
+    board-click menus and click-to-place, and by drags. All three commit the same state."""
     app, pointer = window, Pointer(window)
     app.paused.set(True)  # the bots wait, so the committed states can be compared
     app.post_menu = lambda menu, x, y: None
@@ -216,8 +216,8 @@ def test_the_same_turn_three_ways(window):
     build_label = f"Build: {color.value} factory ($6)"
     results = {}
 
-    def hotspot(name):
-        return app.aid.hotspot_rect(next(h for h in AID_HOTSPOTS if h.name == name)).center
+    def button(action):
+        return strip_point(app, action=action)
 
     def invoke(label):
         labels = [text for text, _ in app.menu_entries]
@@ -231,17 +231,17 @@ def test_the_same_turn_three_ways(window):
         assert app.confirm_dialog is None and app.session.turn is None
         results[way] = app.session.committed.clone()
 
-    # (a) The card: Build A gives a menu of colours; Produce starts its flow, Done sets the default prices.
-    way = "card"
+    # (a) The strip: BUILD gives a menu of what can be built; MAKE starts Produce, Done sets the default prices.
+    way = "strip"
     seat_session(app, start.clone(), human=0)
-    pointer.click(hotspot("Build A: a factory"))
+    pointer.click(button(CardAction.BUILD))
     invoke(build_label)
     after_build = app.session.state.clone()
-    pointer.click(hotspot("Produce"))
+    pointer.click(button(CardAction.PRODUCE))
     assert app.session.flow is not None and app.session.flow.flow.name == "Produce"
     assert app.flow_op("done")
     assert not app.session.pending_commit  # a loan can still be repaid: the turn goes on
-    pointer.click(hotspot("End turn"))
+    pointer.click(button(CardAction.END_TURN))
     confirm()
 
     placed = default_produce_layout(after_build)
@@ -265,12 +265,12 @@ def test_the_same_turn_three_ways(window):
 
     def click_to_place(piece, target):
         pointer.click(piece)
-        assert app.drag.selected is not None, app.message_label.cget("text")
+        assert app.drag.selected is not None, app.message_text
         pointer.click(target)
         assert app.drag.selected is None
     place_new(click_to_place)
     assert app.flow_op("done")
-    app.end_button.invoke()
+    pointer.click(button(CardAction.END_TURN))
     confirm()
 
     # (c) Drags: the factory from the supply onto the track; a stored container to $3 and back
@@ -278,25 +278,25 @@ def test_the_same_turn_three_ways(window):
     way = "drag"
     seat_session(app, start.clone(), human=0)
     verdict, _ = pointer.drag(pointer.sprite(SUPPLY, factory(color)), pointer.region(track(Piece.FACTORY, 0)))
-    assert verdict, app.message_label.cget("text")
+    assert verdict, app.message_text
     verdict, _ = pointer.drag(pointer.sprite(lot(Side.FACTORY, 0, 2), container(stored_color)),
                               pointer.region(lot(Side.FACTORY, 0, 3)))
-    assert verdict and app.session.flow.flow.name == "Produce", app.message_label.cget("text")
+    assert verdict and app.session.flow.flow.name == "Produce", app.message_text
     verdict, _ = pointer.drag(pointer.sprite(lot(Side.FACTORY, 0, 3), container(stored_color)),
                               pointer.region(lot(Side.FACTORY, 0, 2)))
-    assert verdict, app.message_label.cget("text")
+    assert verdict, app.message_text
 
     def drag(piece, target):
         verdict, _ = pointer.drag(piece, target)
-        assert verdict, app.message_label.cget("text")
+        assert verdict, app.message_text
     place_new(drag)
     assert app.flow_op("done")
-    app.end_button.invoke()
+    pointer.click(button(CardAction.END_TURN))
     confirm()
 
-    assert results["card"] == results["board"] == results["drag"]
-    me = results["card"].players[0]
-    assert color in me.board.factories and me.loans == 1 and results["card"].current == 1
+    assert results["strip"] == results["board"] == results["drag"]
+    me = results["strip"].players[0]
+    assert color in me.board.factories and me.loans == 1 and results["strip"].current == 1
     assert not app.errors and not app.renderer.images.missing
 
 
@@ -348,7 +348,7 @@ def test_back_reopens_the_last_action_at_its_last_step(window):
     assert app.start_entry(entry) and app.flow_op("done")
     # The second action: sail to the Bank. The turn ends; the dialog offers Back for a flow with steps.
     verdict, _ = pointer.drag(pointer.sprite(dock(Location.OCEAN), ship_token(me)), pointer.region(dock(Location.BANK)))
-    assert verdict, app.message_label.cget("text")
+    assert verdict, app.message_text
     if app.session.flow is not None:
         assert app.flow_op("done")
     dialog = app.confirm_dialog

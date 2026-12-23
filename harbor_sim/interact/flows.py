@@ -25,6 +25,7 @@ from .. import components as C
 from ..containers import Bag
 from ..decisions import ChooseBankPlacement, ChooseReshelving
 from ..engine import IllegalMove, ledger, step as play_on_copy
+from ..engine.delivery import top_bid
 from ..engine.ledger import can_take_loans
 from ..movegen import SimplePricing, legal_moves
 from ..moves import (AcceptBid, Bid, BuildFactory, BuildWarehouse, BuyOut, CashBid, ContainerBid, FactoryPurchase,
@@ -586,9 +587,14 @@ def _bid_loans(run: FlowRun) -> list[int]:
 
 
 def _outcome_text(run: FlowRun, move: Move) -> str:
+    """An outcome with its money: an accepted bid pays the deliverer twice over (the Bank matches
+    it); a buy-out costs the top bid, paid to the Bank."""
+    auction = run.view.state.delivery
     if isinstance(move, AcceptBid):
-        return f"accept {_name(run, move.winner)}'s bid"
-    return f"buy the cargo out ({move.loans} loan{'s' if move.loans != 1 else ''})"
+        bid = auction.bids[move.winner]
+        return f"accept {_name(run, move.winner)}'s ${bid} (+${2 * bid})"
+    loans = f" ({move.loans} loan{'s' if move.loans != 1 else ''})" if move.loans else ""
+    return f"buy out for ${top_bid(auction)}{loans}"
 
 
 def _seize(run: FlowRun) -> Seize:
