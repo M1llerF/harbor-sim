@@ -14,7 +14,6 @@ from __future__ import annotations
 
 from typing import Iterable, Optional
 
-from ..interact.specs import BOUGHT
 from ..state import GameState, Location, LotKind, Side
 from ..zones import ZoneId, ZoneKind, bank_bid, containers_in, dock, zones_of
 from .geometry import Placement, Quad, Rect, box
@@ -155,7 +154,7 @@ class ArtLayout:
         g = self.geo(zone.owner)
         x0, x1 = ROAD_LOTS
         mid = (x0 + x1) // 2
-        span = {Side.FACTORY: (x0, mid), BOUGHT: (mid, x1), Side.HARBOR: (mid, x1)}.get(zone.key, (x0, x1))
+        span = {Side.FACTORY: (x0, mid), Side.HARBOR: (mid, x1)}.get(zone.key, (x0, x1))
         return _r(cell, span[0], g.ROAD[0] - 1, span[1], g.ROAD[1] + 1)
 
     def rect_of(self, zone: ZoneId, state: GameState) -> Optional[Rect]:
