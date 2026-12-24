@@ -15,6 +15,7 @@ import numpy as np
 
 from ..components import COLORS, SCORING_CARDS
 from ..feelings import Feelings
+from ..interact.suggest import shorter
 from ..parley import COUNTERS, OPEN as UNNAMED, REFRAINS, Act, Deed, Message, Span, Term, filled
 from ..state import Side
 from . import bridge
@@ -514,6 +515,12 @@ class Brain:
         """Whether we asked this rival for the same thing not long ago, and they did not agree."""
         return turn - self.asked.get((r, a[0], a[1]), -999) < self.policy.again * self.players
 
+    def _agreed(self, r, a, g):
+        """Whether a running deal with this rival already holds one of these halves."""
+        return any(old[0] == new[0] >= 0 and old[6] == new[6] and (old[1] & new[1] or not old[1])
+                   and (old[4] & new[4] if old[0] == SHUN else old[4] == new[4])
+                   for deal in self.deals if r in deal.sides and self.seat in deal.sides for old in (deal.ask, deal.give) for new in (a, g or NONE))
+
     def propose(self, state, rivals, seconds, opening=False):
         """The best offer to each of these rivals, best first: (score, rival, ask, give, their gain, our gain). A `give` of
         None leaves it to them to say what they want for it, which only an `opening` does."""
@@ -531,7 +538,8 @@ class Brain:
                             deals.append((r, a, (*g[:3], a[3], *g[4:])))
                     elif not (a[0] == g[0] and (a[1] == g[1] or a[0] == SHIP)) or a[0] in (PASS, SHUN):
                         deals.append((r, a, g))
-        deals = [d for d in dict.fromkeys(deals) if self.last_offer.get(d[0]) != d and not (opening and self._lately(*d, state.turn))]
+        fits = lambda d: self.last_offer.get(d[0]) != d and not self._agreed(*d) and not (opening and self._lately(*d, state.turn))
+        deals = [d for d in dict.fromkeys(deals) if fits(d)]
         if not deals:
             return []
         ranked = self._rank(state, deals, 0)
@@ -550,7 +558,7 @@ class Brain:
             chosen += self._wider([(deals[k], ranked[k][0]) for k in np.argsort(-ranked[:, 0])[:60] if ranked[k][0] > 0])
         if seconds > 0.02 and self.rng.random() < NEW_CHANCE:
             fresh = [(r, *idea) for r in rivals for idea in self._new_ideas(state, r, leader)]
-            fresh = [deal for deal in fresh if self.last_offer.get(deal[0]) != deal and not (opening and self._lately(*deal, state.turn))]
+            fresh = [deal for deal in fresh if fits(deal)]
             chosen += self.rng.sample(fresh, min(NEW_IDEAS, len(fresh)))
         if not chosen and not favours:
             return []
@@ -654,7 +662,7 @@ class Brain:
             deed, *what, seat, count, who, turns, span = term
             return deed, *what, other if seat == r and deed in SEATED and deed != SHUN else seat, count, other if who == r else who, turns, span
         others = [(other, said_to(a, other), said_to(g or NONE, other)) for other in free if other != r]
-        others = [d for d in others if not self._lately(*d, state.turn) and not (d[1][0] == SHUN and d[1][4] >> d[0] & 1)]
+        others = [d for d in others if not self._lately(*d, state.turn) and not self._agreed(*d) and not (d[1][0] == SHUN and d[1][4] >> d[0] & 1)]
         if not others:
             return []
         group = []
@@ -681,7 +689,7 @@ class Brain:
         p, r = self.policy, offer.speaker
         no, yes = (Message(self.seat, act, r, None, None, offer.number) for act in (Act.DECLINE, Act.ACCEPT))
         if offer.is_open:
-            return self._fill(state, offer, seconds) or no
+            return self._fill(state, offer, seconds) or self._for_less(state, offer, seconds)
         rival, turn, stake = self.people[r], state.turn, self._stake(r)
         ask, give = to_native(offer.ask, self.seat), to_native(offer.give, r)
         built, turned = pair(ask, give, turn)
@@ -701,7 +709,27 @@ class Brain:
             _, _, a, g, theirs, ours = counter
             if (a, g) != (give, ask):
                 return self._offer(r, a, g, offer.number, theirs, ours)
-        return yes if value > enough else no
+        if value > enough:
+            return yes
+        return self._for_less(state, offer, seconds * .4) if self.depth(offer) < COUNTERS and not rival.hopeless else no
+
+    def _for_less(self, state, offer, seconds):
+        """No to staying away from something for so long, but yes for a shorter time, if that is any good."""
+        r, no = offer.speaker, Message(self.seat, Act.DECLINE, offer.speaker, None, None, offer.number)
+        for one in shorter(offer):
+            if one.is_open:
+                named = self._fill(state, one, seconds / 3)
+                if named:
+                    return named
+                continue
+            give = to_native(one.ask, self.seat)
+            ask = to_native(one.give, r) if one.give else (*give[:6], r, *give[7:]) if one.ask.deed in (Deed.SHUN, Deed.PASS) else None
+            if ask is None or ask[0] == SHUN and ask[4] >> r & 1 or self._agreed(r, ask, give):
+                continue
+            _, theirs, ours = self._rank(state, [(r, ask, give)], seconds / 3, *ASKED_US)[0]
+            if ours > self.policy.accept_margin:
+                return self._offer(r, ask, give, offer.number, float(theirs), float(ours))
+        return no
 
     def _fill(self, state, offer, seconds):
         """Our answer to an offer that leaves something to us: the same with what we want for it, None if there is nothing."""
@@ -719,7 +747,7 @@ class Brain:
                 for count in counts:
                     m = filled(offer, price, count, None if term is None else from_native(term))
                     ways.append((r, to_native(m.ask, r), to_native(m.give, me)))
-        ways = [way for way in dict.fromkeys(ways) if way[1][0] >= 0]
+        ways = [way for way in dict.fromkeys(ways) if way[1][0] >= 0 and not self._agreed(*way)]
         if not ways:
             return None
         ranked = self._rank(state, ways, 0, *ASKED_US)

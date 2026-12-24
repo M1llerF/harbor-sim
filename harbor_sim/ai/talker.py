@@ -17,6 +17,7 @@ from ..feelings import Feelings
 from ..moves import Move
 from ..parley import Act, Message
 from ..view import determinize
+from ..interact.suggest import in_stock
 from . import bridge
 from .bot import HouseBot, PublicReplay
 from .brain import Brain, Policy
@@ -82,7 +83,7 @@ class TalkingBot(HouseBot):
         brain.deadline = started + SLOWEST
         try:
             state = self._listen(obs)
-            asked = [m for m in obs.talk if m.act is Act.OFFER and m.to == me and m.number not in brain.answered]
+            asked = [in_stock(m, obs.view.state) for m in obs.talk if m.act is Act.OFFER and m.to == me and m.number not in brain.answered]
             mine = isinstance(obs.view.pending, ChooseAction) and obs.view.pending.actor == me and not asked
             bank = obs.clock.bank_seconds if obs.clock else 20.0
             seconds = min(brain.policy.seconds, SLOWEST - (time.perf_counter() - started), (bank - 2) / 100) / (1 + self.slow_calls)

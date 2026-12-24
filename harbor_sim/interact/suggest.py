@@ -11,7 +11,7 @@ from typing import Callable, Optional
 
 from .. import components as C
 from ..components import COLORS, Color
-from ..parley import OPEN, Act, Deed, Message, Term, filled, held
+from ..parley import OPEN, REFRAINS, Act, Deed, Message, Span, Term, filled, held
 from ..state import GameState, Side, total
 
 USUAL = {Side.FACTORY: 2, Side.HARBOR: 4}        # what a container goes for
@@ -300,6 +300,39 @@ def _named(offer: Message, state: GameState) -> Optional[Message]:
         price = max(prices[0], max((p for p, lot in state.players[me if term is ask else them].board.district(term.side).lots.items() if total(lot)),
                                    default=USUAL[term.side]) - 1)
     return filled(offer, price, count, wish)
+
+
+def in_stock(offer: Message, state: GameState) -> Message:
+    """An offer that leaves something open, about no more goods than the seller has or can make at once. So whoever has one of
+    the two can name a price for that one."""
+    goods = next((term for term in offer.terms if term.deed is Deed.SELL), None) or next((t for t in offer.terms if t.deed is Deed.BUY), None)
+    if not offer.is_open or goods is None or goods.count is OPEN:
+        return offer
+    seller = goods.seat if goods.deed is Deed.BUY else offer.to if goods is offer.ask else offer.speaker
+    side, board = goods.side or _side_of(state, seller, goods), state.players[seller].board
+    there = held(goods, board.district(side))
+    if side is Side.FACTORY:
+        there += min(board.factory_space, sum(color in board.factories and state.supply.containers[color] > 0 for color in goods.colors))
+    if not 0 < there < goods.count:
+        return offer
+    fewer = lambda term: replace(term, count=there) if term is not None and term.deed in (Deed.SELL, Deed.BUY) else term
+    return replace(offer, ask=fewer(offer.ask), give=fewer(offer.give))
+
+
+def shorter(offer: Message) -> list[Message]:
+    """The same offer with less time to stay away from something, for whoever finds the end of the game or three turns too long."""
+    long = lambda term: term is not None and term.deed in REFRAINS and (term.span is Span.END or term.span is Span.TURNS and term.turns > 1)
+    if not long(offer.ask):
+        return []
+    cut = lambda term, turns: replace(term, turns=turns, span=Span.TURNS) if long(term) else term
+    return [replace(offer, ask=cut(offer.ask, turns), give=cut(offer.give, turns)) for turns in ((3, 1) if offer.ask.span is Span.END else (1,))]
+
+
+def agreed(running: Message, ask: Optional[Term], give: Optional[Term], me: int) -> bool:
+    """Whether a deal that still runs already holds one of these halves of an offer that `me` could make to the other side of it."""
+    mine, theirs = (running.give, running.ask) if running.speaker == me else (running.ask, running.give)
+    return any(None not in (old, new) and old.deed is new.deed and (not old.colors or bool(set(old.colors) & set(new.colors)))
+               and (not old.seats or bool(set(old.seats) & set(new.seats))) for old, new in ((theirs, ask), (mine, give)))
 
 
 def _side_of(state: GameState, seat: int, term: Term) -> Side:

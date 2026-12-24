@@ -21,13 +21,14 @@ from ..moves import (Bid, BuildFactory, FactoryPurchase, HarborPurchase, Move, P
 from ..parley import OPEN, REFRAINS, SHOWN, Act, Deed, Message, Pact, Span, Term, breaks, did, filled, patience
 from ..state import GameState, Location, LotKind, Side, total
 from ..view import determinize
-from .suggest import USUAL, Spot, counter, ideas, standing
+from .suggest import USUAL, Spot, agreed, counter, ideas, in_stock, shorter, standing
 
 OPENS = 0.6           # how often a chatty character opens a talk at the start of a turn
 AGAIN = 12             # turns before the same thing is asked of the same player again
 WORTH_ASKING = 0.7     # dollars from which an offer is worth making
 LOYAL = 0.3            # how much likelier a promise to a friend is meant
 FRIENDS_FIRST = 1.0    # dollars by which a friend is asked before others
+TIRED = 1.0            # dollars by which it wants something less for each of its last wishes of that kind, and as much for the colour
 REMARK = 0.04          # chance of a remark about a colour or a leader instead
 WORD = 2               # own turns in which a promise is tried
 MOVES = {Deed.MAKE: (Produce, BuildFactory), Deed.RUSH: (Produce,), Deed.BUY: (FactoryPurchase, HarborPurchase, Sail),
@@ -63,6 +64,9 @@ class SmallTalker:
         self.shunned: dict[int, int] = {}       # whom others have agreed to buy nothing from, and until about which turn
         self.warnings: dict[int, int] = {}      # who is said to be ahead, and by whom
         self.opened = -1
+        self.wishes: list[Term] = []            # what it asked for last, of anybody
+        self.deals: dict[int, Message] = {}     # the offers of my deals that still run
+        self.over: set[int] = set()             # and those that do not
 
     # --- what it says --------------------------------------------------------------------------------
     def talk(self, obs) -> list[Message]:
@@ -93,6 +97,8 @@ class SmallTalker:
             offer = self.heard[message.about]
             for seat in (seat for term in offer.terms if term.deed is Deed.SHUN for seat in term.seats):
                 self.shunned[seat] = message.turn + state.num_players * round(self._length(next(t for t in offer.terms if seat in t.seats)) + 1)
+            if self.seat in (offer.speaker, offer.to) and offer.number not in self.over:
+                self.deals[offer.number] = offer
             if message.to == self.seat:
                 self._promise(offer.give, message.speaker)
         elif message.act is Act.CLAIM and message.give.deed is Deed.LEADS and message.speaker != self.seat:
@@ -101,6 +107,8 @@ class SmallTalker:
     def settled(self, pact: Pact) -> None:
         """A deal with me is over: whoever kept it is believed a little more, whoever broke it much less."""
         offer = pact.offer
+        self.over.add(offer.number)
+        self.deals.pop(offer.number, None)
         mine = offer.ask if offer.to == self.seat else offer.give
         done = next((promise for promise in self.word if promise.term == mine and promise.term.span is not Span.TURNS), None)
         if done is not None:
@@ -118,7 +126,9 @@ class SmallTalker:
 
     def _answer(self, offer: Message, state: GameState) -> Message:
         if offer.is_open:
-            return self._name(offer, state) or Message(self.seat, Act.DECLINE, offer.speaker, about=offer.number)
+            offer = in_stock(offer, state)
+            named = next(filter(None, (self._name(one, state) for one in (offer, *shorter(offer)))), None)
+            return named or Message(self.seat, Act.DECLINE, offer.speaker, about=offer.number)
         price = self._cost(offer.ask, state)
         gain = 0.0 if offer.give is None else self._trust(offer.speaker) * self._gain(offer.give, offer.speaker, state)
         yes = Message(self.seat, Act.ACCEPT, offer.speaker, about=offer.number)
@@ -127,11 +137,14 @@ class SmallTalker:
             return yes
         if self.rng.random() < 0.3 * (1 - self.persona.honest) * (1 - self.feelings[offer.speaker]):   # yes, and forgotten
             return yes
-        better = counter(offer, state) if price is not None and offer.about is None else None
-        if better is not None:
-            worse = self._cost(better.give, state)
-            if worse is not None and self._gain(better.ask, offer.speaker, state) - worse >= -0.2:
-                return better
+        if price is not None and offer.about is None:
+            for one in (offer, *shorter(offer)):
+                better = counter(one, state) or (filled(one) if one is not offer and one.give is not None else None)
+                if better is None or self._agreed(better.ask, better.give, offer.speaker):
+                    continue
+                worse = self._cost(better.give, state)
+                if worse is not None and self._gain(better.ask, offer.speaker, state) - worse >= -0.2:
+                    return better
         return Message(self.seat, Act.DECLINE, offer.speaker, about=offer.number)
 
     def _name(self, offer: Message, state: GameState) -> Optional[Message]:
@@ -149,6 +162,8 @@ class SmallTalker:
         best = None
         for way in [usual, *ways]:
             if way is None or way.is_open or way.ask is None or way.give is None or way.ask.deed is way.give.deed and way.ask.deed not in REFRAINS:
+                continue
+            if self._agreed(way.ask, way.give, offer.speaker):
                 continue
             mine = self._cost(way.give, state)
             if mine is None:
@@ -168,15 +183,18 @@ class SmallTalker:
             for idea in ideas(state, self.seat, to, 99):
                 if idea.ask is None or state.turn - self.asked.get((to, idea.ask.deed), -99) < AGAIN * (1 + (to in self.refused)):
                     continue
+                if self._agreed(idea.ask, idea.give, to):
+                    continue
                 mine = 0.0 if idea.give is None else self._cost(idea.give, state)
                 if mine is not None:
                     pressed = SHUNNED * (idea.ask.deed is Deed.SELL and self.shunned.get(to, -1) >= state.turn)
-                    found.append((self._gain(idea.ask, to, state) - mine + self.rng.random() + pressed, to, idea))
+                    found.append((self._gain(idea.ask, to, state) - mine + self.rng.random() + pressed - self._tired(idea.ask), to, idea))
         found = [f for f in found if f[0] >= WORTH_ASKING + 0.5]
         best = max(found, key=lambda f: f[0] + FRIENDS_FIRST * self.feelings[f[1]], default=None)
         if best is None:
             return []
         _, to, idea = best
+        self.wishes = [*self.wishes[-2:], idea.ask]
         said_to = lambda f: [term and replace(term, seat=-1 if term.seat == f[1] else term.seat) for term in (f[2].ask, f[2].give)]
         everybody = [f for f in found if said_to(f) == said_to(best)] if idea.ask.deed in FOR_ALL else []
         said = ([f[2].message(self.seat, f[1]) for f in everybody] if len({f[1] for f in everybody}) > 1 else
@@ -184,6 +202,14 @@ class SmallTalker:
         for message in said:
             self.asked[message.to, message.ask.deed] = state.turn
         return said if len(said) == 1 else [replace(message, group=1) for message in said]
+
+    def _tired(self, ask: Term) -> float:
+        """Nobody listens to the same wish every round: it wants something else for a change, or says nothing."""
+        return TIRED * sum((old.deed is ask.deed) + (old.deed is ask.deed and old.color == ask.color is not None) for old in self.wishes)
+
+    def _agreed(self, ask: Optional[Term], give: Optional[Term], to: int) -> bool:
+        """Whether that is already settled between us, and still to be done."""
+        return any(agreed(offer, ask, give, self.seat) for offer in self.deals.values() if to in (offer.speaker, offer.to))
 
     def _loosened(self, idea, to: int, state: GameState) -> Message:
         """An offer about a sale with every colour that would do as well, and with an open price for whoever turned down the last one."""

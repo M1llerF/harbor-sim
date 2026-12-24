@@ -1,15 +1,20 @@
 """The rivals as people: who gets which brain, how feelings move, and that the strong one deals through the session."""
 
+from types import SimpleNamespace
+
+from harbor_sim.agents import HeuristicAgent
 from harbor_sim.ai.brain import LOYAL
 from harbor_sim.components import PlayerColor
 from harbor_sim.gui.dialogs import Setup
 from harbor_sim.interact import bots
 from harbor_sim.interact.session import GameConfig, GameSession
+from harbor_sim.interact.small_talker import SmallTalker
+from harbor_sim.interact.suggest import agreed, shorter
 from harbor_sim.interact.table_talk import LIKES, PERSONAS
-from harbor_sim.parley import OPEN, Act, Deed, Message, Term
+from harbor_sim.parley import OPEN, Act, Deed, Message, Span, Term
 from harbor_sim.state import Side
 
-from .builders import needs_house_bot
+from .builders import R, Y, game, needs_house_bot, stock
 
 BLACK, PURPLE, TEAL, ORANGE = PlayerColor.BLACK, PlayerColor.PURPLE, PlayerColor.TEAL, PlayerColor.ORANGE
 
@@ -84,3 +89,23 @@ def test_every_bot_answers_what_is_left_open_and_nobody_nags(monkeypatch):
     again = [(a, b) for a in asked for b in asked if a.number < b.number and (a.to, a.ask.deed, a.ask.color) == (b.to, b.ask.deed, b.ask.color)
              and b.turn - a.turn < 8 and any(m.about == a.number and m.act is Act.DECLINE for m in talks.parley.messages)]
     assert not again
+
+
+def test_a_simple_bot_names_a_price_for_the_one_it_has_and_shortens_a_long_boycott():
+    state = game(4)
+    state.players[1].board.harbor_district.lots.clear()
+    stock(state, state.players[1].board.harbor_district.lots.setdefault(4, type(state.supply.containers)()), R)
+    bot = SmallTalker(HeuristicAgent(seed=1), 1, PERSONAS[TEAL], 3)
+    two = Message(0, Act.OFFER, 1, Term(Deed.SELL, R, Side.HARBOR, OPEN, None, 2), Term(Deed.BUY, R, None, OPEN, 1, 2), number=0)
+    answer, = bot.talk(SimpleNamespace(state=state, talk=(two,)))
+    assert answer.act is Act.OFFER and answer.about == 0 and answer.ask.count == answer.give.count == 1 and not answer.is_open
+    long = Message(0, Act.OFFER, 1, Term(Deed.SHUN, seat=(2, 3), span=Span.END), Term(Deed.SHUN, seat=(2, 3), span=Span.END))
+    assert [(one.ask.turns, one.give.turns, one.ask.span) for one in shorter(long)] == [(3, 3, Span.TURNS), (1, 1, Span.TURNS)]
+    assert not shorter(shorter(long)[1]) and not shorter(two)
+
+
+def test_what_is_agreed_and_still_to_do_is_not_offered_again():
+    sale = Message(0, Act.OFFER, 1, Term(Deed.SELL, (R, Y), Side.HARBOR, 3), Term(Deed.BUY, (R, Y), None, 3, 1))
+    again = Term(Deed.SELL, R, Side.HARBOR, 2)
+    assert agreed(sale, again, None, 0) and not agreed(sale, again, None, 1)
+    assert agreed(sale, None, again, 1) and not agreed(sale, Term(Deed.MAKE, R), None, 0)
