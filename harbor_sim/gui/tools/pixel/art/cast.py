@@ -207,7 +207,7 @@ def whale(rise, spout):
     g.rect(10, top, 16, top + 1, "l")
     g.rect(6 - rise, 11, 21 + rise, 12, "f").rect(9, 12, 18, 13, "f")
     if rise > 2:
-        put(g, 22, 7, ("bb.bb", ".bbb.", "..b..", "..b.."))                 # its tail
+        put(g, 0, 7, ("bb.bb", ".bbb.", "..b..", "..b.."))                  # its tail, behind it
     g.rect(16, top - spout, 17, top, "f")
     if spout > 2:
         put(g, 13, top - 1 - spout, ("ff...ff", "f.fff.f"))
@@ -297,7 +297,7 @@ SECOND = {
     "suit_shake": (frames(dealing(3), dealing(2)), SUIT),
     "parcel_walk": ((("kkkkkk", "kllllk", "kelelk", "kddddk", "kkkkkk", ".s..s.", ".kk.kk"), ("kkkkkk", "kllllk", "kelelk", "kddddk", "kkkkkk", "..ss..", "..kkk.")),
                     {**KRILL, "e": "ink", "s": "pink"}),
-    "fin": ((("....kk...", "...ksk...", "..kssk...", ".kssak...", "kssaak...", "ffffffff.", ".ff..fff."),
-             ("....kk...", "...ksk...", "..kssk...", ".kssak...", "kssaak...", ".ffffffff", "fff..ff..")), FIN)}
+    "fin": ((("...kk....", "...ksk...", "...kssk..", "...kassk.", "...kaassk", "ffffffff.", ".ff..fff."),
+             ("...kk....", "...ksk...", "...kssk..", "...kassk.", "...kaassk", ".ffffffff", "fff..ff..")), FIN)}
 
 CAST = {**SECOND, **TURRETS, **GULLS, **LIGHTS, **GUARDS, **ROBOTS, **FISHERS, **CRABS, **THINGS, **KRAKENS, **KRILLS, **BANKERS, **WATER}
