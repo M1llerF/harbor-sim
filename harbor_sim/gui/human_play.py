@@ -134,10 +134,15 @@ class HumanPlay:
             return "Buy nothing" if any(item.zone.kind is ZoneKind.HARBOR_LOT for item in self.selection.pickable) else "Load nothing"
         if not chosen or self.keys.mode() is not Mode.PICK:
             return "Done"
-        if self.bidding_containers and flow.taken:         # what is selected joins what lies there already
-            enough = flow.taken + chosen >= flow.step.minimum(flow)
-            return f"Bid {flow.taken + chosen}" if enough else f"Add {chosen}"
+        if self.bidding_containers:                        # what is selected joins what lies there already
+            return f"Add {chosen}" if self._bid_lacks else f"Bid {flow.taken + chosen}"
         return f"{TAKES.get(flow.flow.action, 'Take')} {chosen}"
+
+    @property
+    def _bid_lacks(self) -> int:
+        """How many containers the bid still needs, with the selected ones."""
+        flow = self.session.flow
+        return max(0, flow.step.minimum(flow) - flow.taken - len(self.selection.chosen)) if self.bidding_containers else 0
 
     @property
     def takes_nothing(self) -> bool:
@@ -386,6 +391,7 @@ class HumanPlay:
             return
         if (sprite is None or sprite.token is None) and self._click_lit(x, y):
             return
+        chosen = tuple(self.selection.chosen)
         if selected is not None:
             self.drag.select(None)
             self.selection.clear()
@@ -414,6 +420,8 @@ class HumanPlay:
         if flow is not None and (why or flow._history) and session.ahead() is None:
             self.message(why or "Finish what you have begun first (Done), or press Cancel.")
             return
+        if flow is not None and isinstance(flow.step, Place) and not why and self._in_hand(chosen):
+            return
         entries = [entry for entry in session.catalog_ahead().at_zone(zone) if not entry.current]
         if not entries and sprite is not None:
             targets = session.drag_targets(sprite.token, sprite.zone)
@@ -427,6 +435,19 @@ class HumanPlay:
         missed_a_piece = sprite is None and entries[0].action is CardAction.REPRICE
         self.offer([(menu_label(entry), lambda e=entry: self._start_with(e, sprite)) for entry in entries], (x, y),
                    force_menu=replaces_an_action or missed_a_piece)
+
+    def _in_hand(self, chosen) -> bool:
+        """A click on a place that is not lit, with containers chosen or new goods to price: what is missing is said, and
+        no other action comes up. What was chosen stays chosen."""
+        if chosen:
+            self.selection.add(chosen)
+            self.sync_held()
+            self.message(self.next_click())
+        elif any(z.kind is ZoneKind.IN_HAND and +held for z, held in self.session.flow.staged.items()):
+            self.message("Give your goods a price first: click one of the lit lots.")
+        else:
+            return False
+        return True
 
     def _click_lit(self, x: float, y: float) -> bool:
         """A click on a lit lot, beside its containers: it means the nearest one. New goods get the price of the lot."""
@@ -448,6 +469,8 @@ class HumanPlay:
         """What to do with what is selected now, for somebody who plays with the mouse."""
         if not self.selection.chosen:
             return self.message_text
+        if self._bid_lacks:
+            return f"The bid needs {self._bid_lacks} more. Click another container in your stores."
         goes = "it goes" if len(self.selection.chosen) == 1 else "they go"
         return f"Click where {goes}, or press {self.done_words}." if self.keys.mode() is Mode.PICK else f"Now click where {goes}."
 
@@ -473,6 +496,8 @@ class HumanPlay:
         index = self.renderer.sprite_at(x, y)
         sprite = self.renderer.sprites[index] if index is not None else None
         zone = sprite.zone if sprite is not None else self.scene.zone_at(x, y, self.drawn_state)
+        if flow is not None and (self.selection.item_at(index) is not None or zone is not None and self.selection.nearest(zone, x, y) is not None):
+            return ""                                    # (it can be chosen)
         if zone is None or zone.kind in (ZoneKind.DOCK, ZoneKind.PURSE):
             return ""                                    # (open water says nothing until it is clicked)
         if sprite is not None and session.drag_targets(sprite.token, sprite.zone) or session.catalog_ahead().at_zone(zone):

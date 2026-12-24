@@ -10,6 +10,7 @@ from harbor_sim import components as C
 from harbor_sim.containers import Lots
 from harbor_sim.engine import apply
 from harbor_sim.gui.panels import Table
+from harbor_sim.interact import reasons
 from harbor_sim.interact.pieces import container
 from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.interact.flow_run import CardAction
@@ -17,7 +18,7 @@ from harbor_sim.interact.specs import tray
 from harbor_sim.moves import (Bid, ContainerBid, EndTurn, FactoryPurchase, HarborPurchase, Produce, RaiseBankBid, Reprice,
                               Sail, StartBankAuction)
 from harbor_sim.state import Location, Side
-from harbor_sim.zones import bank_bid, bank_cash, lot
+from harbor_sim.zones import ZoneId, ZoneKind, bank_bid, bank_cash, lot
 
 from .builders import B, G, R, W, Y, begin_turn, delivering_game, game, stock
 from .test_gui import Pointer, seat_session, strip_point, window  # noqa: F401  (a fixture)
@@ -359,3 +360,13 @@ def test_what_cannot_be_done_says_why(window):
     pointer.click(strip_point(app, action=CardAction.BUILD))
     pointer.click(strip_point(app, action=CardAction.END_TURN))      # with the menu open: closes it, and ends the turn
     assert app.session.pending_commit == "you end your turn"
+
+
+def test_a_click_beside_the_lit_places_says_what_is_missing(window):
+    app, pointer = window, Pointer(window)
+    seat(app, stocked())
+    press(app, "m")
+    pointer.click(pointer.region(ZoneId(ZoneKind.FACTORY_TRACK, 0, 2)))              # a building's price is no price for goods
+    assert app.menu is None and "price first" in app.message_text and app.session.flow is not None
+    app.flow_op("cancel")
+    assert "cannot afford" not in reasons.action(app.session.state, 0, "Factory Purchase")

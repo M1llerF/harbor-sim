@@ -89,11 +89,15 @@ def _build(state: GameState, me: int) -> str:
     return "Nothing that you can afford is left in the supply."
 
 
+def _for_sale(price: int, cash: int, what: str) -> str:
+    return dear(price, cash, what) if price > cash else "Click a container that is for sale to buy it."
+
+
 def _factory_purchase(state: GameState, me: int) -> str:
     prices = [price for other in state.opponents(me) if (price := _cheapest(state.players[other].board.factory_district)) is not None]
     if not prices:
         return "No rival has containers in a factory store now."
-    return dear(min(prices), state.players[me].cash, "the cheapest container")
+    return _for_sale(min(prices), state.players[me].cash, "the cheapest container")
 
 
 def _harbor_purchase(state: GameState, me: int) -> str:
@@ -101,7 +105,7 @@ def _harbor_purchase(state: GameState, me: int) -> str:
     price = _cheapest(state.players[owner].board.harbor_district)
     if price is None:
         return f"{name(state, owner)}'s harbor store is empty, so there is nothing to buy."
-    return dear(price, state.players[me].cash, "the cheapest container here")
+    return _for_sale(price, state.players[me].cash, "the cheapest container here")
 
 
 def _outbid(state: GameState, me: int, auction) -> str:

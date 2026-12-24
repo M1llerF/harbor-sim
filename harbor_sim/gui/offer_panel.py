@@ -150,7 +150,7 @@ def offer_panel(offer: OwnOffer, session, send: Callable[[], object], back: Call
         said = wording.words(wording.phrase(*offer.terms, session.companies))
         return [Words("I want you to", "grey2"), deeds(offer.ask, "ask", False), *details(offer.ask),
                 Words("In return I", "grey2", gap=1), deeds(offer.give, "give", True), *(() if offer.one_sale else details(offer.give)),
-                *times, Words(f"\"{said}.\"", "yellow", gap=2)]
+                *times, Words(f"\"{said}.\"", "yellow", gap=2), *([Words(offer.missing, "grey2")] if offer.missing else [])]
     panel = Panel(f"Your offer to {session.companies[offer.to]}", rows, [
         Button("Offer", send, "Enter", go=True), Button("Back", back, "Esc")], modal=False, popup=True, escape=back, place=place, room=WIDTH)
     panel.focus = 0

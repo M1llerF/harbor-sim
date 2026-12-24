@@ -175,5 +175,16 @@ class OwnOffer:
         """Whether both halves say the same."""
         return wording.mirrored(*(replace(term, turns=1) if term is not None else None for term in self.terms))
 
+    @property
+    def missing(self) -> str:
+        """Goods to be sold that are not there yet, in words, or nothing."""
+        for half, seat, whose in ((self.ask, self.to, "They have"), (self.give, self.me, "You have")):
+            if half.deed is Deed.SELL:
+                color, side = half.values["color"], half.values["side"]
+                have = self.state.players[seat].board.district(side).contents().get(color, 0)
+                if have < half.values["count"]:
+                    return f"{whose} {f'only {have}' if have else 'no'} {color.value} in the {side.value} store now."
+        return ""
+
     def message(self) -> Message:
         return Message(self.me, Act.OFFER, self.to, *self.terms)
