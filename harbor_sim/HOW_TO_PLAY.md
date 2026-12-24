@@ -101,11 +101,11 @@ They speak in bubbles from their ships, one conversation at a time. A bubble goe
 **The control strip** runs along the bottom. From left to right:
 - **Turn**: the badge of whose turn it is, the turn number, the three turn steps and your actions left. The steps are 1 pay loan interest, 2 win a Bank auction, 3 take 2 actions. While a rival plays, this shows their colour and turn, and the middle of the strip tells what they do.
 - **The actions**: BUILD, MAKE (Produce), BUY-F (Factory Purchase), BUY-H (Harbor Purchase), SAIL, PRICE (Reprice) and BANK (Call Bank).
-  - A button is dimmed when its action is not possible now. Hover over it to see why, for example "once per turn", "can't afford" or "your ship is not docked at an opponent's harbor".
+  - A button is dimmed when its action is not possible now. Hover over it or click it to see why, for example "You have already made goods this turn." The letter on a button is its key.
   - Beside the buttons, the **LOAN**, **REPAY** and **LOAD** chips appear when they can be used.
 - **The flow bar** takes the place of the actions while one runs. It shows:
   - the action and its current step,
-  - the step's options as buttons. The yellow one is the one that Enter takes. When there are too many, a button such as **All 5** opens a menu of them, and the arrow keys go on to them. An amount has - and + buttons around it,
+  - the step's options as buttons. The yellow one is the one that Enter takes. When there are too many, a button such as **All 5** opens a menu of them, and the arrow keys go on to them. An amount has buttons for 1 and 5 less or more around it,
   - for a sealed bid, whose cargo it is and what is in it. If you tied for the top bid, a note says with whom and at how much: that bid stays in, and you add to it or not,
   - **Done**, **Back** and **Cancel**,
   - how many containers are selected and what they cost ("3 selected ($8)").
@@ -145,7 +145,7 @@ The strip, the board, drags and the keyboard (next section) all do the same thin
 1. **Click the strip.** Click an action button to start that action.
    - BUILD gives a menu of what you can build: each factory colour, and a warehouse, with their costs and the room they add to your stores.
    - The other buttons start their action, and the flow bar asks for its choices: SAIL where to, BUY-F whom to buy from.
-   - **Free actions**: LOAN takes a $10 loan and REPAY repays one. When both are possible they share one chip, with a menu. LOAD loads from your holding area when your ship is at the Bank.
+   - **Free actions**: LOAN takes a $10 loan and REPAY repays one. When both are possible they share one chip, with a menu. LOAD loads what you won at the Bank when your ship is there.
    - **END TURN** ends your turn.
 2. **Click the board.** Click a place on the table for a small menu of what you can do there. If there is only one thing, it starts at once. Examples:
    - your factory track: build each factory colour you can, with its cost. Your warehouse track: build a warehouse,
@@ -160,15 +160,19 @@ The strip, the board, drags and the keyboard (next section) all do the same thin
    - a factory or a warehouse from the supply (in the strip) onto your track: Build,
    - an auction token onto a Bank lot: Call Bank on it,
    - a container from an opponent's factory lot straight onto the harbor lot where you want to sell it: buy it. Dropped on your road instead, it waits there for its price,
-   - a container from the harbor where your ship lies, or from your holding area at the Bank, onto your ship: buy or load it,
+   - a container from the harbor where your ship lies, or from your place at the Bank, onto your ship: buy or load it,
    - a container of a colour you make, from the supply onto one of your factory lots: Produce,
-   - a container between your own lots: Reprice.
+   - a container between your own lots: Reprice,
+   - a container from your own stores onto the Bank's counter or one of its cash lots: a bid for that cash, or a higher bid than the one that leads. On the counter it bids for the lot with the most cash, and a click on another cash lot changes that.
 
-   Loans, delivery bids and outbidding a rival at the Bank move no piece, so they have no drag: click the strip or the Bank lot, or use the keys.
+   Loans and money bids move no piece, so they have no drag: click the strip or the Bank lot, or use the keys.
+
+### A bid of containers
+The counter shows the containers of your bid with a dashed yellow frame until you make it, and how many lie there of how many it takes to lead, such as 2/3. The plate turns green when it is enough. Until then nothing is final: click a container on the counter, press Delete on it or drag it home to take it back. **Done** or Enter makes the bid.
 
 ### Moving several containers at once
-Select several containers, then move them all with one gesture. The selected ones have a light blue frame, and the flow bar says how many ("3 selected").
-- **Ctrl+click** a container to add it to the selection or take it out. **Shift+click** selects the run from the last one you clicked.
+Select several containers, then move them all with one gesture. The selected ones have a thick light blue frame, and the flow bar says how many ("3 selected").
+- **Click** a container to select it or let it go, one after the other (**Ctrl+click** does the same). **Shift+click** selects everything from the last one you clicked to this one.
 - **Draw a box**: press on empty table (not on a piece) and drag. The movable containers inside the box are selected (with Ctrl held, added).
 - **Drag** any selected container, and the whole selection goes with it. Or **click a place**, and they all go there.
 - A digit prices the containers that have just come onto your road. Once the road is empty, another digit corrects the last one.
@@ -184,18 +188,20 @@ You can play a whole game without the mouse. The keys follow the action that is 
 | **E** | End turn (Enter confirms in the panel that follows) |
 | **+** / **-** | Take a loan / repay one |
 | **1** to **9** | In a list of options: choose that option. When placing on your lots: the **price**, $1 to $4 in the factory, $2 to $6 in the harbor. The selected containers (or the highlighted one) go onto that lot. A price you can't use is refused, with the prices you can use. For an amount (a bid): type it. When picking (buying): select a container from the lot of that **price**. When loading: select the first, second and so on (**0** is the tenth). **Enter** takes the selected ones |
-| **Up**, **Down** | In a list: move the highlight. For an amount: one more or less. When placing: the previous or next place |
-| **Left**, **Right** | When placing: the previous or next container in the same place |
+| **Up**, **Down** | In a list: move the highlight. For an amount: one more or less. When placing: the container above or below |
+| **Left**, **Right** | When placing: the container beside this one. For an amount: 5 less or more |
+| **Arrows** and **Enter** | With no action running: along the buttons of the strip, and press one |
 | **Tab** / **Shift+Tab** | Next or previous option, or place |
 | **Space** | On a rival's turn: their next move (Shift+Space: to the end of their turn). In your own action: select the highlighted container, or let it go |
-| **Shift+Left**, **Shift+Right** | Add the next container to the selection |
+| **Shift+arrows** | Select from here to there, as in a spreadsheet. With **Ctrl** as well: to the end of the row |
+| **Delete** | Take the highlighted container back out of your bid, or off your ship if it has just come aboard |
 | **Ctrl+A** | Select everything in the highlighted place. Press again for everything that can move |
 | **Enter** | Choose the highlighted option, set the amount, take the selection in a picking step, or **Done** |
 | **V** | Look at your scoring card, or cover it (with several players) |
 | **T** | Talk to a rival, again for the next one. **1** to **9** or **Enter** says a line, **Left** and **Right** change its price, **C** its colour |
 | **Y**, **N**, **O** | Answer an offer: yes, no, or the third button |
 | **Backspace** | Take back the last choice or placement (a group move counts as one). With no action running, **Undo** |
-| **Esc** | Close a panel or the log, else clear the selection, else cancel the action |
+| **Esc** | One step back and never more: close a panel or the log, else clear the selection, else take back the last step of the action. The **right mouse button** does the same |
 | **G** | The game log |
 | **F10** | The menu (also **Esc**, when nothing is open) |
 | **F1** | The rules: **Left** and **Right** turn the pages, **Esc** closes them |
