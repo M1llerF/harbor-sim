@@ -32,6 +32,7 @@ class Choose(Row):
     value: Any
     change: Callable[[Any], object]
     dial: bool = False
+    closed: Sequence[Any] = ()                     # values that cannot be chosen now
     stops = 1
 
     def _w(self, face) -> int:
@@ -63,10 +64,11 @@ class Choose(Row):
             left, top, chosen = x + at, y + line * (H + 1), value == self.value
             sheet.box(left, top, left + w, top + H, "yellow" if chosen and lit else "white" if chosen else "ink")
             sheet.box(left + 1, top + 1, left + w - 1, top + H - 1, "wood_dk" if chosen else "asphalt")
-            ink = "yellow" if chosen and lit else "white" if chosen else "grey2"
+            ink = "yellow" if chosen and lit else "steel" if value in self.closed else "white"
             sheet.part(Goods((face.value,)) if isinstance(face, Color) else face, left + (2 if isinstance(face, (Color, Who)) else 4),
                        top + 2, colour_of, ink=ink)
-            sheet.spot(left, top, left + w + 1, top + H + 1, self.name, command=lambda v=value: self.change(v), value=first)
+            if value not in self.closed:
+                sheet.spot(left, top, left + w + 1, top + H + 1, self.name, command=lambda v=value: self.change(v), value=first)
 
     def _paint_dial(self, sheet: Sheet, x: int, y: int, lit: bool, first: int) -> None:
         values = [value for value, _ in self.options]
@@ -79,7 +81,7 @@ class Choose(Row):
         sheet.words(words, x + (self.width() - lettering.width(words)) // 2, y + 2, "yellow" if lit else "white")
 
     def turn(self, delta: int) -> bool:
-        values = [value for value, _ in self.options]
+        values = [value for value, _ in self.options if value not in self.closed]
         k = values.index(self.value) + delta
         self.change(values[max(0, min(len(values) - 1, k)) if self.dial else k % len(values)])
         return True
@@ -143,10 +145,12 @@ def offer_panel(offer: OwnOffer, session, send: Callable[[], object], back: Call
         offer.turns = turns
 
     def rows() -> list[Row]:
+        times = [InLine([Choose("time", TIMES, offer.time, wait, closed=[turns for turns, _ in TIMES if turns not in offer.times])],
+                        label="Time")] if offer.times else []
         said = wording.words(wording.phrase(*offer.terms, session.companies))
         return [Words("I want you to", "grey2"), deeds(offer.ask, "ask", False), *details(offer.ask),
                 Words("In return I", "grey2", gap=1), deeds(offer.give, "give", True), *(() if offer.one_sale else details(offer.give)),
-                InLine([Choose("time", TIMES, offer.turns, wait)], label="Time"), Words(f"\"{said}.\"", "yellow", gap=2)]
+                *times, Words(f"\"{said}.\"", "yellow", gap=2)]
     panel = Panel(f"Your offer to {session.companies[offer.to]}", rows, [
         Button("Offer", send, "Enter", go=True), Button("Back", back, "Esc")], modal=False, popup=True, escape=back, place=place, room=WIDTH)
     panel.focus = 0

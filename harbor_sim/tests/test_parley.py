@@ -131,3 +131,14 @@ def test_an_offer_of_your_own_can_say_what_people_say(ask, give):
     assert from_json(0, to_json(message)).give == message.give
     if give and give[0] is Deed.BUY:                  # what gets made is what is bought
         assert (message.give.color, message.give.count, message.give.price) == (Color.RED, 2, 2)
+
+
+def test_the_time_of_an_offer_is_the_one_it_says():
+    offer = OwnOffer(game(3), 0, 1)
+    offer.choose(offer.ask, Deed.MAKE)
+    assert offer.time == 1 and offer.times == (1, 3)
+    offer.set(offer.ask, "count", 3)                    # a turn makes only one
+    assert offer.times == (3,) and {offer.time} == {term.turns for term in offer.terms}
+    offer.choose(offer.ask, Deed.BID)
+    offer.choose(offer.give, None)
+    assert offer.times == () and offer.terms[0].turns == 1

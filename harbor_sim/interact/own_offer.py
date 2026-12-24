@@ -40,12 +40,12 @@ CHOICES = (
     Choice(Deed.BUY, "buy mine", "buy", ("count", "color", "price")),
     Choice(Deed.LOWER, "lower prices", "lower prices", ("price", "side")),
     Choice(Deed.VISIT, "visit me", "visit you"),
-    Choice(Deed.SHIP, "ship", "ship", ("color",)),
+    Choice(Deed.SHIP, "bring to the island", "bring to the island", ("color",)),
     Choice(Deed.BID, "bid", "bid", ("price",)),
     Choice(Deed.YIELD, "not outbid me", "not outbid you"),
     Choice(Deed.SHUN, "boycott", "boycott", ("seat",)),
     Choice(Deed.PASS, "skip the Bank", "skip the Bank"),
-    Choice(Deed.RUSH, "use up", "use up", ("color",)),
+    Choice(Deed.RUSH, "use up the supply", "use up the supply", ("color",)),
 )
 CHOICE = {choice.deed: choice for choice in CHOICES}
 
@@ -145,14 +145,26 @@ class OwnOffer:
         prices = ANY_PRICE if deed is Deed.BUY else PRICES[side]
         return min(prices, key=lambda p: abs(p - price))
 
+    @property
+    def times(self) -> tuple[int, ...]:
+        """The times that this offer can have, none if it only waits for a delivery. A turn makes one container of a
+        colour, so more of them take longer."""
+        halves = [half for half in (self.ask, self.give) if half.deed not in (None, Deed.BID)]
+        least = max((half.values["count"] for half in halves if half.deed is Deed.MAKE), default=1)
+        return tuple(turns for turns, _ in TIMES if turns >= least) if halves else ()
+
+    @property
+    def time(self) -> int:
+        """The time that it has: what was chosen, or the shortest one that will do."""
+        return max(self.turns, min(self.times, default=1))
+
     def _term(self, half: Half) -> Optional[Term]:
         if half.deed is None:
             return None
         values = dict(half.values)
         if "seat" in NEEDS[half.deed] and "seat" not in values:         # all but a boycott are about the two who talk
             values["seat"] = self.me if half is self.ask else self.to
-        turns = max(self.turns, values.get("count", 1) if half.deed is Deed.MAKE else 1)
-        return Term(half.deed, **values, turns=1 if half.deed is Deed.BID else turns)
+        return Term(half.deed, **values, turns=1 if half.deed is Deed.BID else self.time)
 
     @property
     def terms(self) -> tuple[Term, Optional[Term]]:

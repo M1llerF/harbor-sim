@@ -20,11 +20,11 @@ Part = Union[str, Color, int]        # words, a colour, or a sum of dollars
 ASK = {Deed.SELL: "Sell me {n}{color} at {price} from your {where}", Deed.MAKE: "Make {n}{color}",
        Deed.BUY: "Buy my {n}{color} at {price}", Deed.SHIP: "Bring {color} to the island",
        Deed.BID: "Bid {price} on my cargo", Deed.PASS: "Stay out of the Bank", Deed.SHUN: "Buy nothing from {who}",
-       Deed.RUSH: "Use up the {color}", Deed.LOWER: "Ask {price} or less in your {where}", Deed.VISIT: "Visit my harbor",
+       Deed.RUSH: "Make {color} to use up the supply", Deed.LOWER: "Ask {price} or less in your {where}", Deed.VISIT: "Visit my harbor",
        Deed.YIELD: "Do not outbid me"}
 GIVE = {Deed.SELL: "I sell you {n}{color} at {price}", Deed.MAKE: "I make {n}{color}", Deed.BUY: "I buy {n}{color} at {price}",
-        Deed.SHIP: "I ship {color}", Deed.BID: "I bid {price} on yours", Deed.PASS: "I stay out of the Bank",
-        Deed.SHUN: "I buy nothing from {who}", Deed.RUSH: "I use up {color}",
+        Deed.SHIP: "I bring {color} to the island", Deed.BID: "I bid {price} on yours", Deed.PASS: "I stay out of the Bank",
+        Deed.SHUN: "I buy nothing from {who}", Deed.RUSH: "I make {color} to use up the supply",
         Deed.LOWER: "I ask {price} or less in my {where}", Deed.VISIT: "I visit your harbor", Deed.YIELD: "I do not outbid you",
         Deed.LOVES: "I love {color}", Deed.HATES: "I hate {color}", Deed.PURSE: "I can pay {price}",
         Deed.LEADS: "{who} is winning"}
@@ -33,12 +33,12 @@ DEAL = {Deed.SELL: "{n}{color} at {price}", Deed.MAKE: "some {color}", Deed.BUY:
         Deed.SHUN: "a boycott of {who}", Deed.RUSH: "an end to {color}",
         Deed.LOWER: "prices up to {price}", Deed.VISIT: "a visit", Deed.YIELD: "no outbidding"}
 WILL = {Deed.SELL: "offer {n}{color} at {price}", Deed.MAKE: "make {n}{color}", Deed.BUY: "buy {n}{color} at {price}",
-        Deed.SHIP: "ship {color} to the island", Deed.BID: "bid {price}", Deed.PASS: "stay out of the Bank",
-        Deed.SHUN: "buy nothing from {who}", Deed.RUSH: "use up {color}",
+        Deed.SHIP: "bring {color} to the island", Deed.BID: "bid {price}", Deed.PASS: "stay out of the Bank",
+        Deed.SHUN: "buy nothing from {who}", Deed.RUSH: "make {color} to use it up",
         Deed.LOWER: "ask {price} or less in the {where}", Deed.VISIT: "visit {who}'s harbor",
         Deed.YIELD: "not outbid {who}"}         # what somebody has to do now
 PART = {**WILL, Deed.SELL: "put {n}{color} at {price} or less in your {where} store", Deed.BUY: "buy {n}{color} at {price} or less",
-        Deed.BID: "bid {price} or more when {who} delivers", Deed.PASS: "make no bid at the Bank", Deed.RUSH: "make {color}",
+        Deed.BID: "bid {price} or more when {who} delivers", Deed.PASS: "make no bid at the Bank",
         Deed.LOWER: "ask {price} or less for all in your {where} store", Deed.VISIT: "sail to {who}'s harbor",
         Deed.YIELD: "never bid more than {who}"}      # the same as an instruction to the one who has to do it
 BOTH = "Let's both "                   # the same thing asked and promised
