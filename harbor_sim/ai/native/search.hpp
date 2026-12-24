@@ -183,6 +183,25 @@ inline SearchResult search(const State& s, const Rivals& rivals, const Table& ba
   return r;
 }
 
+// How likely `me` is to win from here if everyone plays on in the usual way, whoever is to move. Playouts
+// stop at the first turn start from turn `until` on. The same seed gives two positions the same worlds.
+inline double judge(const State& s, const Rivals& rivals, const Table& base, const Population& pop, int me,
+                    int until, int sims, uint64_t seed) {
+  Table t = base; rivals.cards.marginals(t.bel[me]);
+  for (int i = 0; i < s.n; i++) if (i != me) t.mem[i] = rivals.mem[i];
+  SearchConfig cfg; cfg.marginWeight = 0; cfg.horizon = 1;
+  Rng rng(seed); double sum = 0;
+  for (int k = 0; k < sims; k++) {
+    uint64_t own = rng.next(); Rng w(own);
+    const uint8_t* cards = rivals.cards.sample(w);
+    State g = s; for (int i = 0; i < s.n; i++) if (i != me) g.p[i].card = cards[i];
+    Table gt = t;
+    for (int i = 0; i < s.n; i++) if (i != me) { uniformBelief(g, i, gt.bel[i]); gt.par[i] = pop.sets[rivals.style(i, w)]; }
+    Rng pr(own ^ 0xABCDEF); sum += rollout(g, gt, pr, until - cfg.horizon, cfg, me);
+  }
+  return sum / sims;
+}
+
 // Takes back other seats' sealed bids, as the Python view does, so a searcher sees only its own.
 inline void withdrawSealed(State& s, int viewer) {
   if (!s.dOn) return;

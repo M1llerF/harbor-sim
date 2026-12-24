@@ -331,6 +331,7 @@ def load():
             assert lib.house_state_size() == ct.sizeof(NState) and lib.house_move_size() == ct.sizeof(NMove)
             table = (u8 * 25)(*(INDEX[c] for card in C.SCORING_CARDS for c in card))
             lib.house_init(table)
+            lib.house_judge.restype = ct.c_double
             _library = lib
     return _library
 
@@ -339,14 +340,21 @@ def net_path(players: int) -> Path:
     return NATIVE.parent / f"value_{players}.npz"
 
 
+_installed: dict = {}
+
+
 def install(players: int, path: Path | str | None = None, slot: int = 0) -> bool:
-    """Loads a trained network into the native library."""
+    """Loads a trained network into the native library, unless it is there already: someone may be using it."""
     path = Path(path or net_path(players))
     if not path.exists():
         return False
+    version = path, path.stat().st_mtime_ns
+    if _installed.get((slot, players)) == version:
+        return True
     z = np.load(path)
     # house_net_set reads weights input by input, torch stores them output by output.
     parts = [z["w1"].T, z["b1"], z["w2"].T, z["b2"], z["w3"].T, z["b3"]]
     flat = np.concatenate([np.ascontiguousarray(p, dtype=np.float32).ravel() for p in parts])
     load().house_net_set(slot, players, len(z["b1"]), len(z["b2"]), flat.ctypes.data_as(ct.c_void_p))
+    _installed[slot, players] = version
     return True

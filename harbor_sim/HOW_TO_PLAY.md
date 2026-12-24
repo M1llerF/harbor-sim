@@ -62,6 +62,13 @@ The table is pixel art on a 640 x 360 grid, shown full screen at a whole-number 
 - **Who's who**, in the menu, shows what each rival seems to be up to, how they have been bidding, and how often a number they named was true. The menu also hides the bubbles.
 - To add or change lines, edit the files in `interact/voices/`, then run `python -m harbor_sim.interact.voice_lines` to check them.
 
+**The win bar** stands right of your board, as in chess programs. It shows how likely you are to win, and the white line on it is an even share.
+- After each of your actions, the plate on top shows what that action changed: **+7** means your chance to win went up by 7 points, **-7** that it went down. Otherwise it shows the chance itself, such as 34%.
+- An action is compared with what a good player would usually do from the same position. A plain, sensible action is about 0.
+- It judges only by what you can know. Rivals' cards are guessed from how they play, and losing to a secret bid is not held against you.
+- It appears at once after an action, so you can still undo. Hover over the bar for the exact numbers.
+- It is an estimate, not the truth. It uses the engine of the house bot, so it needs the C++ compiler too. **Win bar** in the menu turns it off.
+
 **The control strip** runs along the bottom. From left to right:
 - **Turn**: the badge of whose turn it is, the turn number, the three turn steps and your actions left. The steps are 1 pay loan interest, 2 win a Bank auction, 3 take 2 actions. While a rival plays, this shows their colour and turn, and the middle of the strip tells what they do.
 - **The actions**: BUILD, MAKE (Produce), BUY-F (Factory Purchase), BUY-H (Harbor Purchase), SAIL, PRICE (Reprice) and BANK (Call Bank).

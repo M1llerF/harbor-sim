@@ -31,6 +31,7 @@ def open_menu(app, at) -> None:
                 Pick("Bot delay", [(ms, f"{ms / 1000:.2f} s") for ms in delays], app.delay.get(), app.delay.set, w),
                 Pick("Bots", ((False, "Playing"), (True, "Paused")), app.paused.get(), lambda _: app.toggle_pause(), w),
                 Pick("Speech bubbles", SWITCH, app.talking.get(), lambda _: app.toggle_talk(), w),
+                Pick("Win bar", SWITCH, app.judging.get(), lambda v: (app.judging.set(v), app.gauge.switched()), w),
                 Pick("Smoke, trucks, gulls", SWITCH, app.lively.get(),
                      lambda v: (app.lively.set(v), app.ambience.switched()), w),
                 Pick("Time of day", CHOICES, app.hours.get(), lambda v: (app.hours.set(v), app.daytime.changed()), w),

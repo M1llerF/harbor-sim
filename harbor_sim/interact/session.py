@@ -91,6 +91,7 @@ class GameSession:
         self.moves_played = 0
         self.history = PublicLog(self.config.players)  # every committed move, for the bots that follow the game
         self.recaps = Recaps(self.committed)           # each turn in short steps, for the window
+        self._last_choice: Optional[tuple[GameState, Move]] = None  # the human's last committed move, and where it was made
         self.turn_ended = False                        # whether the latest committed move ended a turn
         self.record = GameRecord(self.config)
         self._ahead: tuple = (None, None)              # (a flow and its steps, the state once it ends): see ahead
@@ -107,7 +108,7 @@ class GameSession:
     @state.setter
     def state(self, value: GameState) -> None:
         """Replaces the game (for tests and tools): drops any open turn and flow."""
-        self.committed, self.turn, self.flow = value, None, None
+        self.committed, self.turn, self.flow, self._last_choice = value, None, None, None
 
     @property
     def spectating(self) -> bool:
@@ -185,6 +186,15 @@ class GameSession:
                 apply_events(after, finished.compose())
             self._ahead = key, after
         return self._ahead[1]
+
+    def latest_choice(self) -> Optional[tuple[GameState, Move]]:
+        """The human's latest move and the state it was made in, None once they have something new to decide.
+        An open purchase counts as it stands."""
+        if self.ahead() is not None:
+            return self.state, self.flow.ended().compose()
+        if self.turn is not None and self.turn.open:
+            return self.turn.applied[-1].before, self.turn.applied[-1].move
+        return None if self.human_to_move else self._last_choice
 
     def catalog_ahead(self) -> ActionCatalog:
         """What could be started now: what an open purchase leaves possible, else the usual catalog."""
@@ -390,6 +400,7 @@ class GameSession:
         """Makes the open turn final, once it has reached a commit point. The bots may then act."""
         if not self.pending_commit:
             return Verdict(False, "nothing to confirm yet")
+        self._last_choice = self.latest_choice()
         states = [applied.before for applied in self.turn.applied[1:]] + [self.turn.state]
         for applied, after in zip(self.turn.applied, states):
             self._commit(self.human, applied.move, applied.before, applied.events, after)
@@ -422,7 +433,7 @@ class GameSession:
                 after = before.clone()
                 events = apply_events(after, move)
                 self._commit(self.human, move, before, events, after)
-                self.committed = after
+                self.committed, self._last_choice = after, (before, move)
         except IllegalMove as error:
             if self.turn is not None and not self.turn.open:
                 self.turn = None

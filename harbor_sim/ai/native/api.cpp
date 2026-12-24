@@ -143,6 +143,13 @@ API void house_search(const State* s, const Rivals* b, Memory* memory, const flo
   report[0] = r.sims; report[1] = r.arms[r.best].best(); report[2] = (double)r.arms.size();
 }
 
+// The chance of winning that a position gives `me` (ai/judge.py).
+API double house_judge(const State* s, const Rivals* b, const Memory* memory, const float* popSets, int popCount, int me, int until, int sims, uint64_t seed) {
+  Table t; Population pop{reinterpret_cast<const Params*>(popSets), popCount};
+  for (int i = 0; i < s->n; i++) { t.par[i] = pop.sets[0]; uniformBelief(*s, i, t.bel[i]); }
+  t.mem[me] = *memory; return judge(*s, *b, t, pop, me, until, sims, seed);
+}
+
 // The value network.
 API int house_feature_count(int n) { return featureCount(n); }
 API void house_features(const State* s, float* x) { features(*s, x); }

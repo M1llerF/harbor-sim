@@ -41,6 +41,7 @@ from .artimages import load_table
 from .artscene import ArtScene
 from .dialogs import Setup, final_scores, message, question, shortcuts
 from .drag import DragController, Selected
+from .gauge import Gauge
 from .highlights import Highlights
 from .hours import Hours
 from .human_play import HumanPlay
@@ -99,6 +100,8 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.told = None                                    # the last recap that was shown to its end
         self.thought: Optional[Thought] = None
         self.marks = TurnMarks(self)
+        self.judging = tk.BooleanVar(value=True)            # whether the win bar shows
+        self.gauge = Gauge(self)
         self.lively = tk.BooleanVar(value=lively)           # whether chimneys smoke, trucks drive and so on
         self.ambience = Ambience(self)
         self.hours = tk.StringVar(value="cycle")            # the time of day: "cycle", or always "day" or "night"
@@ -248,6 +251,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.fresh = self.seen_step = 0
         self.log_shown = self.talk_shown = 0
         self.chrome.log_clear()
+        self.gauge.start()
         self.bubbles.start()
         self.refresh()
         self.ambience.start()
@@ -284,6 +288,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         fresh = self.ambience.hear(events, before)
         self.ambience.place()
         self.marks.place()
+        self.gauge.place()
         self.bubbles.place()
         catalog = None if session.spectating else session.catalog()
         if catalog is not None and flow is not None:
@@ -308,6 +313,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
                         f"loan cards left {state.supply.loan_cards}, auction tokens left {state.bank.auction_tokens}"
                         + (" (spectating: every card is shown)" if session.spectating else ""))
         self.chrome.refresh()
+        self.gauge.look()
         self._append_log()
         self.bubbles.listen()
         if self.who is not None:
@@ -318,7 +324,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         if self.drag.drag is not None:
             return
         x, y = self.renderer.to_table(event.x, event.y)
-        self._show_tip(self.chrome.hotspot_at(x, y), (x, y))
+        self._show_tip(self.chrome.hotspot_at(x, y) or self.gauge.tip(x, y) or None, (x, y))
 
     def _show_tip(self, hotspot, at: tuple[float, float] = (0, 0)) -> None:
         if hotspot is None:
@@ -329,7 +335,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         if hotspot == self.hovered:
             return
         self.hovered = hotspot
-        self.renderer.tooltip(*at, self.chrome.tooltip(hotspot))
+        self.renderer.tooltip(*at, hotspot if isinstance(hotspot, str) else self.chrome.tooltip(hotspot))
 
     def _append_log(self) -> None:
         log, speeches = self.session.log, self.session.talk.speeches

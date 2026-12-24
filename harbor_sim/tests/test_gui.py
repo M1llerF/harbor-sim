@@ -1,6 +1,7 @@
 """The game session behind the window, and drags and bot games in the real window."""
 
 import random
+import time
 from collections import Counter
 from types import SimpleNamespace
 
@@ -20,7 +21,7 @@ from harbor_sim.state import Location, Side, setup_game
 from harbor_sim.view import HIDDEN_CARD, observe
 from harbor_sim.zones import dock, lot, ship
 
-from .builders import delivering_game, game, stock
+from .builders import delivering_game, game, needs_house_bot, stock
 
 W, G, R, B, Y = Color.WHITE, Color.GREEN, Color.RED, Color.BLUE, Color.YELLOW
 
@@ -336,3 +337,23 @@ def test_the_setup_dialog_lets_you_pick_your_colour_and_deals_the_others(window)
     setup.set_company(0, P.PINK)                                     # by hand: it stays, the others are dealt again
     deals = {Setup(False, "", setup.config(), setup).config().colors for _ in range(40)}
     assert len(deals) > 1 and all(deal[0] is P.PINK and deal[2] is P.BLACK and len(set(deal)) == 4 for deal in deals)
+
+
+@needs_house_bot
+def test_the_win_bar_judges_an_action_and_can_be_turned_off(window):
+    seed = 11
+    window.start(GameConfig(players=4, human_seat=setup_game(4, "standard", seed).first_player, bots=["heuristic"] * 4, seed=seed))
+
+    def judged():
+        deadline = time.monotonic() + 20
+        while (window.gauge._after is not None or window.gauge.review.busy) and time.monotonic() < deadline:
+            window.root.update()
+        return window.gauge.review
+    assert judged().chance is not None and window.canvas.find_withtag("gauge")
+    assert "Your last action" not in window.gauge.tip(210, 300)
+    window.session._play_human(EndTurn())
+    window.refresh()
+    assert judged().change < 0 and "Your last action changed it by -" in window.gauge.tip(210, 300)
+    window.judging.set(False)
+    window.gauge.switched()
+    assert not window.canvas.find_withtag("gauge") and window.gauge.tip(210, 300) == ""

@@ -20,7 +20,7 @@ Each layer builds on the ones above it.
 | Moves on offer | `movegen.py` | `legal_moves(state, pricing)` lists candidates. A `PricingPolicy` narrows choices with too many variants |
 | What a seat may see | `view.py` | `observe(state, player)` hides rivals' cards and sealed bids. `determinize(view, rng)` fills them in at random for searching |
 | Bots | `agents/`, `ai/` | They get a view and a list of moves, never the real state. `ai/native/` is a C++ copy of the rules, made for speed only |
-| Interaction | `interact/` | Guided actions, undo, turn recap and table talk, without a display |
+| Interaction | `interact/` | Guided actions, undo, turn recap, table talk and the review of your moves (`review.py`, with `ai/judge.py`), without a display |
 | Window | `gui/` | Draws the state and turns input into the guided actions |
 
 Rules that keep this working:

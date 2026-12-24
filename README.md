@@ -17,6 +17,7 @@ You build factories and warehouses, set the prices of your goods, buy from your 
 - 3 or 4 players. You can take a seat or watch the bots play.
 - Play with the mouse (drag or click) or with the keyboard only.
 - A hand drawn pixel table with small scenes, a day and a night.
+- A win bar like in chess programs, with a + or - for each of your moves.
 - Four kinds of bot. The strongest one searches ahead with its own C++ engine.
 - The rules engine works without the window, so you can also use it for experiments with your own bots.
 
@@ -31,7 +32,7 @@ python -m pip install -r requirements.txt
 
 This installs numpy and Pillow.
 
-**The house bot needs a C++ compiler.** The strongest bot is compiled on your machine when you open the game for the first time. That takes about 20 seconds in the background, and then the bot joins the list in the New game panel. For that `g++` must be on the PATH, for example from [MinGW-w64](https://www.mingw-w64.org). Without it the game works as usual, but the house bot is missing from the list of bots and the New game panel says why.
+**The house bot needs a C++ compiler.** The strongest bot is compiled on your machine when you open the game for the first time. That takes about 20 seconds in the background, and then the bot joins the list in the New game panel. For that `g++` must be on the PATH, for example from [MinGW-w64](https://www.mingw-w64.org). Without it the game works as usual, but the win bar is missing, and so is the house bot from the list of bots. The New game panel says why.
 
 Only Windows is tested. The house bot does not work on other systems, and the arena runs bots there without its sandbox.
 
