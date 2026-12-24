@@ -142,5 +142,103 @@
  "dock_reply": [
   "I measured the gap between our ships, {other}. You are too close.",
   "Sharing a dock is not a partnership, {other}."
+ ],
+ "ask_sell": [
+  "Request: {crates} at {amount} from your {where}.",
+  "List {crates} at {amount} in your {where} for me."
+ ],
+ "ask_make": [
+  "I require {color}. Make it.",
+  "Proposal: you make {color}."
+ ],
+ "ask_buy": [
+  "For sale to you: {crates} at {amount}.",
+  "You buy my {crates} at {amount}. Agreed?"
+ ],
+ "ask_ship": [
+  "Deliver {color} to the island.",
+  "Proposal: you ship {color} to the island."
+ ],
+ "ask_bid": [
+  "Enter a bid of {amount} on my cargo.",
+  "My cargo costs you {amount}. Bid it."
+ ],
+ "ask_pass": [
+  "Close your account at the Bank.",
+  "No bids at the Bank from you."
+ ],
+ "ask_shun": [
+  "Cease all purchases from {other}.",
+  "Proposal: you buy nothing from {other}."
+ ],
+ "ask_rush": [
+  "Exhaust the supply of {color}.",
+  "Proposal: you use up the {color}."
+ ],
+ "give_sell": [
+  "You receive {crates} at {amount}."
+ ],
+ "give_make": [
+  "I produce {color}."
+ ],
+ "give_buy": [
+  "I purchase {count} at {amount}."
+ ],
+ "give_ship": [
+  "I ship {color}."
+ ],
+ "give_bid": [
+  "I bid {amount} on yours."
+ ],
+ "give_pass": [
+  "I avoid the Bank."
+ ],
+ "give_shun": [
+  "I boycott {other}."
+ ],
+ "give_rush": [
+  "I use up {color}."
+ ],
+ "loves": [
+  "For the record: {color} is my best asset.",
+  "{color} yields the most on my books."
+ ],
+ "hates": [
+  "{color} is a write-off for me.",
+  "{color} yields the least on my books."
+ ],
+ "purse": [
+  "Funds available: {amount}.",
+  "My budget for this is {amount}."
+ ],
+ "leads": [
+  "By my figures, {other} is winning.",
+  "{other} leads. Adjust accordingly."
+ ],
+ "accept": [
+  "Approved: {deal}.",
+  "{deal}. Noted and agreed.",
+  "Signed, so to speak: {deal}."
+ ],
+ "decline": [
+  "{deal}? Rejected.",
+  "Declined: {deal}.",
+  "{deal}? The numbers say no."
+ ],
+ "counter": [
+  "Revised terms:",
+  "Amended:"
+ ],
+ "word_kept": [
+  "Delivered as agreed: {deal}.",
+  "{deal}. Account settled."
+ ],
+ "word_broke": [
+  "{deal}? A clerical error.",
+  "{deal}? It no longer pays."
+ ],
+ "wronged": [
+  "{other} owes me {deal}. Noted.",
+  "Unpaid: {deal}. Signed, {other}."
  ]
 }

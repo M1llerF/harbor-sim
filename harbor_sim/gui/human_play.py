@@ -272,6 +272,12 @@ class HumanPlay:
             return
         if self.scene.controls.contains(x, y) and not on_piece:
             return                                   # the strip, between its buttons
+        if self.bubbles.click(x, y):
+            return
+        rival = self.partner_at(x, y)
+        if rival is not None:
+            self.bargain(rival)
+            return
         if self.holding:                             # a click anywhere on the table goes on, like Space
             self.next()
             return

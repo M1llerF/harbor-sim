@@ -38,6 +38,7 @@ LONGEST = {                     # the placeholders and the longest words each ma
     "mine": "3 crates", "offer": "4 crates", "price": "3 crates",       # at the Bank: dollars, or crates for cash
     "color": "yellow",
     "place": "Container Island",
+    "crates": "2 yellow", "count": "2", "where": "factory", "deal": "a sale of 2 yellow at $2",      # in deals
 }
 
 
@@ -46,16 +47,20 @@ class Kind(NamedTuple):
     needs: frozenset            # placeholders every line must contain
     may_use: frozenset          # placeholders its lines may contain
     when: str
+    room: int = MAX_LENGTH      # letters at most. An offer and its return share one bubble with its buttons
 
 
-def _kind(count: int, needs: str, when: str, may: str = "") -> Kind:
-    return Kind(count, frozenset(needs.split()), frozenset((needs + " " + may).split()), when)
+def _kind(count: int, needs: str, when: str, may: str = "", room: int = MAX_LENGTH) -> Kind:
+    return Kind(count, frozenset(needs.split()), frozenset((needs + " " + may).split()), when, room)
+
+
+ASK, GIVE, ANSWER = 52, 32, 62  # letters
 
 
 KINDS: dict[str, Kind] = {
     "hello": _kind(3, "company", "The game begins. You say who you are and which company is yours."),
-    "claim": _kind(4, "amount other goods", "You just placed a sealed bid on {other}'s cargo and say what it is (maybe a lie)."),
-    "out": _kind(3, "other goods", "You just placed a sealed bid on {other}'s cargo and say it is nothing (maybe a lie).", "amount"),
+    "claim": _kind(4, "amount other goods", "You are placing a sealed bid on {other}'s cargo and say what it is (maybe a lie)."),
+    "out": _kind(3, "other goods", "You are placing a sealed bid on {other}'s cargo and say it is nothing (maybe a lie).", "amount"),
     "bluffed": _kind(4, "amount bid cargo", "The bids for {cargo} are open: you had named {amount} but bid {bid}, which may be more or less.", "other"),
     "honest": _kind(3, "amount cargo", "The bids for {cargo} are open: you bid exactly the {amount} you had named.", "bid"),
     "called": _kind(4, "other amount bid cargo", "The bids for {cargo} are open: {other} had named {amount} but bid {bid}. You point it out."),
@@ -78,6 +83,33 @@ KINDS: dict[str, Kind] = {
                                          "deny. Never settle it.", "goods"),
     "dock_open": _kind(2, "other place", "Your ship lies beside {other}'s at {place}, and nothing else is going on."),
     "dock_reply": _kind(2, "other", "{other} just spoke to you about lying side by side.", "place"),
+    # Deals. You speak to one player: ask_ is what you want from them, give_ what you promise in return, right after it.
+    "ask_sell": _kind(2, "crates amount where", "They should have {crates} for sale at {amount} in their {where} store.", room=ASK),
+    "ask_make": _kind(2, "color", "They should make {color}.", room=ASK),
+    "ask_buy": _kind(2, "crates amount", "They should buy {crates} from you at {amount} each.", room=ASK),
+    "ask_ship": _kind(2, "color", "They should take {color} to Container Island.", room=ASK),
+    "ask_bid": _kind(2, "amount", "They should bid {amount} or more on your cargo.", room=ASK),
+    "ask_pass": _kind(2, "", "They should place no bids at the Bank.", room=ASK),
+    "ask_shun": _kind(2, "other", "They should buy nothing from {other}.", room=ASK),
+    "ask_rush": _kind(2, "color", "They should use up the {color}, to end the game.", room=ASK),
+    "give_sell": _kind(1, "crates amount", "You sell them {crates} at {amount}.", room=GIVE),
+    "give_make": _kind(1, "color", "You make {color}.", room=GIVE),
+    "give_buy": _kind(1, "count amount", "You buy {count} of it at {amount} each.", room=GIVE),
+    "give_ship": _kind(1, "color", "You take {color} to Container Island.", room=GIVE),
+    "give_bid": _kind(1, "amount", "You bid {amount} or more on their cargo.", room=GIVE),
+    "give_pass": _kind(1, "", "You place no bids at the Bank.", room=GIVE),
+    "give_shun": _kind(1, "other", "You buy nothing from {other}.", room=GIVE),
+    "give_rush": _kind(1, "color", "You use up {color}.", room=GIVE),
+    "loves": _kind(2, "color", "You say that {color} is worth the most to you (maybe a lie)."),
+    "hates": _kind(2, "color", "You say that {color} is worth the least to you (maybe a lie)."),
+    "purse": _kind(2, "amount", "You say that you can spend {amount} (maybe a lie)."),
+    "leads": _kind(2, "other", "You say that {other} is winning."),
+    "accept": _kind(3, "deal", "You agree to {deal}.", room=ANSWER),
+    "decline": _kind(3, "deal", "You refuse {deal}.", room=ANSWER),
+    "counter": _kind(2, "", "You want something else. Your own offer follows at once.", room=18),
+    "word_kept": _kind(2, "deal", "You have just done what you had promised: {deal}.", room=ANSWER + 10),
+    "word_broke": _kind(2, "deal", "You had promised {deal} and did not do it.", room=ANSWER + 10),
+    "wronged": _kind(2, "other deal", "{other} had promised you {deal} and did not do it.", room=ANSWER + 10),
 }
 
 
@@ -106,8 +138,8 @@ def problems(character: str) -> list[str]:
             where = f"{character}.{name}: {line!r}"
             if used - kind.may_use:
                 found.append(f"{where} may not use {sorted(used - kind.may_use)}")
-            elif len(fill(line, LONGEST)) > MAX_LENGTH:
-                found.append(f"{where} may grow to {len(fill(line, LONGEST))} characters, at most {MAX_LENGTH}")
+            elif len(fill(line, LONGEST)) > kind.room:
+                found.append(f"{where} may grow to {len(fill(line, LONGEST))} characters, at most {kind.room}")
             if kind.needs - used:
                 found.append(f"{where} must use {sorted(kind.needs - used)}")
             if not re.fullmatch(r"([A-Za-z0-9 .,!?':$]|\b-\b)+", re.sub(r"\{\w*\}", "x", line)) or line != line.strip():

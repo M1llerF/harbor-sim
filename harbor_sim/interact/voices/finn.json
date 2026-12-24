@@ -142,5 +142,103 @@
  "dock_reply": [
   "Tie a better knot, {other}. You're drifting.",
   "Quiet dock, {other}. Was."
+ ],
+ "ask_sell": [
+  "{crates} at {amount} from your {where}. Yes?",
+  "Sell me {crates} at {amount}, {where} side."
+ ],
+ "ask_make": [
+  "Make {color}.",
+  "You could make {color}."
+ ],
+ "ask_buy": [
+  "Buy my {crates}. {amount} each.",
+  "My {crates} at {amount}. Take it."
+ ],
+ "ask_ship": [
+  "Take {color} to the island.",
+  "Ship some {color} to the island."
+ ],
+ "ask_bid": [
+  "Bid {amount} on my cargo.",
+  "My cargo. {amount} from you?"
+ ],
+ "ask_pass": [
+  "Stay out of the Bank.",
+  "Leave the Bank be."
+ ],
+ "ask_shun": [
+  "Buy nothing from {other}.",
+  "Don't buy from {other}."
+ ],
+ "ask_rush": [
+  "Use up the {color}.",
+  "Make {color} till it's gone."
+ ],
+ "give_sell": [
+  "{crates} for you at {amount}."
+ ],
+ "give_make": [
+  "I'll make {color}."
+ ],
+ "give_buy": [
+  "I'll buy {count} at {amount}."
+ ],
+ "give_ship": [
+  "I'll ship {color}."
+ ],
+ "give_bid": [
+  "I bid {amount} on yours."
+ ],
+ "give_pass": [
+  "I leave the Bank."
+ ],
+ "give_shun": [
+  "I won't buy from {other}."
+ ],
+ "give_rush": [
+  "I'll use up {color}."
+ ],
+ "loves": [
+  "{color} is my best color.",
+  "{color} pays me best."
+ ],
+ "hates": [
+  "{color}? Worst color I have.",
+  "No use for {color}."
+ ],
+ "purse": [
+  "I've got {amount} to spend.",
+  "{amount}. That's all I have."
+ ],
+ "leads": [
+  "{other} is winning.",
+  "Watch {other}. Far ahead."
+ ],
+ "accept": [
+  "Deal. {deal}.",
+  "Aye. {deal}.",
+  "{deal}. Fine by me."
+ ],
+ "decline": [
+  "{deal}? No.",
+  "Nope. Not {deal}.",
+  "{deal}? Not today."
+ ],
+ "counter": [
+  "Hm. Rather:",
+  "No. Instead:"
+ ],
+ "word_kept": [
+  "{deal}. Like I said.",
+  "Promised {deal}. Did it."
+ ],
+ "word_broke": [
+  "{deal}? Tide changed.",
+  "Promised {deal}. Didn't feel like it."
+ ],
+ "wronged": [
+  "{other} promised {deal}. Never came.",
+  "Still waiting for {deal}, {other}."
  ]
 }

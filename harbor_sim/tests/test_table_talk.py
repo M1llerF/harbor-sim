@@ -12,8 +12,8 @@ from harbor_sim.state import setup_game
 from harbor_sim.tests.builders import needs_house_bot
 
 
-def played(players=4, seed=3, human=None):
-    session = GameSession(GameConfig(players=players, human_seat=human, bots=["heuristic"] * players, seed=seed))
+def played(players=4, seed=3, human=None, bargaining=False):
+    session = GameSession(GameConfig(players=players, human_seat=human, bots=["heuristic"] * players, seed=seed, bargaining=bargaining))
     while not session.over:
         session.bot_step()
     return session
@@ -56,7 +56,7 @@ def test_bluff_and_truth_are_told_apart():
     for _ in range(20):
         talk.claims = {1: 5}
         talk._compare({1: 5, 2: 4}, 0)
-    assert talk.speeches[-1][1].kind == "honest" and talk.kept_word[1] == [1, 20]
+    assert talk.speeches[-1][1].kind == "honest"
     assert not talk.claims and not talk._compare({1: 5}, 0)
 
 

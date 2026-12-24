@@ -39,6 +39,7 @@ from .animate import play_events
 from .art_layout import SEATS, SEATS_ONLY
 from .artimages import load_table
 from .artscene import ArtScene
+from .bargaining import Bargaining
 from .dialogs import Setup, final_scores, message, question, shortcuts
 from .drag import DragController, Selected
 from .gauge import Gauge
@@ -60,7 +61,7 @@ from .whos_who import whos_who
 HOUSE_LOOK_MS = 300
 
 
-class HarborApp(HumanPlay, Pacing, Highlights):
+class HarborApp(HumanPlay, Pacing, Bargaining, Highlights):
     def __init__(self, root: tk.Tk, *, delay_ms: int = 600, auto_close: bool = False,
                  stepping: str = "off", lively: bool = False):
         self.root = root
@@ -87,6 +88,11 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.paused = tk.BooleanVar(value=False)
         self.talking = tk.BooleanVar(value=True)            # whether the rivals' speech bubbles show
         self.bubbles = TalkBubbles(self)
+        self.bargaining = tk.BooleanVar(value=True)         # whether players make each other offers
+        self.bargain_panel: Optional[Panel] = None          # the menu of offers, to `partner`
+        self.partner, self.dialled = None, {}               # `dialled`: its lines with another price or colour
+        self.words: Optional[Thought] = None                # what a slow rival is about to say
+        self.words_after: Optional[str] = None
         self.who: Optional[Panel] = None
         self.rules: Optional[Panel] = None
         self.stepping = tk.StringVar(value=stepping)        # rivals wait for Next: after each "move", each "turn", or "off"
@@ -235,6 +241,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
             panel.close()
         self.confirm_panel = None
         self.config = config
+        config.bargaining = config.bargaining and self.bargaining.get()
         session = GameSession(config, evolved=self.evolved)
         self.session, self.scene = None, None     # nothing draws until the new game's table is ready
         self.chrome.message("")
@@ -248,7 +255,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.root.update_idletasks()
         self.renderer.fit(self.canvas.winfo_width(), self.canvas.winfo_height())
         self.end_shown = self.holding = self.rushing = self.skipping = False
-        self.told = self.thought = self.held = self.called = None
+        self.told = self.thought = self.held = self.called = self.words = None
         self.fresh = self.seen_step = 0
         self.log_shown = self.talk_shown = 0
         self.chrome.log_clear()
@@ -291,6 +298,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.marks.place()
         self.gauge.place()
         self.bubbles.place()
+        self.place_deal_marks()
         catalog = None if session.spectating else session.catalog()
         if catalog is not None and flow is not None:
             self.show_places(catalog.flow_zones())
@@ -318,6 +326,8 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.gauge.look()
         self._append_log()
         self.bubbles.listen()
+        if self.bargain_panel is not None:
+            self.bargain_panel.refresh()
         if self.who is not None:
             self.who.refresh()
         self._refresh_confirm()
@@ -326,7 +336,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         if self.drag.drag is not None:
             return
         x, y = self.renderer.to_table(event.x, event.y)
-        self._show_tip(self.chrome.hotspot_at(x, y) or self.gauge.tip(x, y) or None, (x, y))
+        self._show_tip(self.chrome.hotspot_at(x, y) or self.bubbles.tip(x, y) or self.gauge.tip(x, y) or None, (x, y))
 
     def _show_tip(self, hotspot, at: tuple[float, float] = (0, 0)) -> None:
         if hotspot is None:
@@ -349,7 +359,10 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         for index in range(self.log_shown, len(log) + 1):
             while self.talk_shown < len(speeches) and speeches[self.talk_shown][0] <= index:
                 speech = speeches[self.talk_shown][1]
-                rows.append((f"{speech.name}: \"{speech.text}\"", "talk"))
+                to = f" to {self.session.companies[speech.to]}" if speech.to is not None else ""
+                person = speech.seat in self.session.humans
+                name = speech.name if not person else self.session.companies[speech.seat] if self.session.shared else "You"
+                rows.append((f"{name}{to}: \"{speech.text}\"", "deal" if speech.to is not None or speech.message else "talk"))
                 self.talk_shown += 1
             if index < len(log):
                 line = log[index]

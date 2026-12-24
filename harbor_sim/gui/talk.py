@@ -6,7 +6,11 @@ in their colors. It lies in the strait's passage row, one line high, where no sh
 price or money, and nothing a player may choose. Its tail reaches the ship past the others. One conversation at a time: its lines follow one another, each stays only as long as it takes
 to read, and all of it goes when the turn (or the delivery) it was about is over. A remark made meanwhile is
 left to the log unless it is big news. It only draws: who speaks, and when, is decided in
-interact/table_talk.py."""
+interact/table_talk.py.
+
+An offer to the person at the controls is a bubble with buttons (and keys). It stands until it is answered, or until
+its speaker's turn is over and it has been there for a while. Then it folds up into a mark on the speaker's company
+panel, and a click there brings it back for as long as it is open (`recall`). The game goes on all the time."""
 
 from __future__ import annotations
 
@@ -15,12 +19,18 @@ from typing import Optional
 
 import numpy as np
 
-from ..interact.table_talk import BIG
+from ..interact.table_talk import BIG, DEALS
+from ..parley import Act
 from . import lettering
+from .geometry import Rect
 from .pixels import photo
+from .sheet import BUTTON_H, Hot, Sheet
 from .tools.pixel.art.emblems import COLOURS, EMBLEMS, emblem_map
 from .tools.pixel.art.master import MASTER
 
+OFFER_MS = 8000                         # how long an offer stands at least while rivals play on by themselves
+OFFER = "offer"                         # its place among the bubbles, beside the seats of those who only talk
+TIP = "Only talk. Nobody has to keep a word given at this table, and it may be a lie."
 SHOW_MS, SHOW_LETTER_MS = 1300, 42      # how long a line stays: a moment, and more for each letter
 BEAT_SHARE = 0.6                        # the answer comes after this share of the line before it
 ALONE = {"hello"}                       # lines that answer nobody: each waits until the one before is gone
@@ -31,19 +41,27 @@ SIDES, GAP = (2, 638), 3                # how far the bubbles may spread, and th
 ALONG = (0, 4, -4, 8, -8, 12, -12, 16, -16, 19, -19)   # where on a ship's side the tail may end, from its middle
 PLATE = {"orange": "orange", "purple": "purple", "teal": "teal", "pink": "pink", "black": "asphalt"}
 NAME = {**{colour: f"{colour}_dk" for colour in PLATE}, "black": "red_dk"}
-COMPANY = re.compile("|".join(colour.title() for colour in PLATE))
+GOODS = {"white": "grey3", "green": "green_dk", "red": "red", "blue": "blue", "yellow": "yellow_dk"}    # inks for their names
+INKS = {**{colour.title(): name for colour, name in NAME.items()}, **GOODS, **{colour.title(): ink for colour, ink in GOODS.items()}}
+NAMED = re.compile(rf"\b({'|'.join(INKS)})\b")
 
 
 def reading_ms(text: str) -> int:
     return SHOW_MS + SHOW_LETTER_MS * len(text)
 
 
-def bubble(name: str, text: str, colour: str) -> np.ndarray:
-    """A bubble's plate at 1x: the company's emblem, then "Name: text" with every company in its colour."""
-    lines = lettering.wrap(f"{name}: {text}", WIDTH)
+def bubble(name: str, text: str, colour: str, buttons: Optional[Sheet] = None) -> np.ndarray:
+    """A bubble's plate at 1x: the company's emblem, then "Name: text" with every company and container colour in its
+    own ink, then the `buttons` that answer it."""
+    side = buttons.w + 3 if buttons is not None else 0
+    lines = lettering.wrap(f"{name}: {text}", WIDTH - side)
     room = max(map(lettering.width, lines)) + 10
-    w = CREST + room
-    h = lettering.LINE * len(lines) + 4
+    w = CREST + room + side
+    h = max(lettering.LINE * len(lines) + 4, buttons.h + 4 if buttons is not None else 0)
+    if buttons is not None and len(lines) == 1:
+        text_y = (h - lettering.LINE) // 2 + 1
+    else:
+        text_y = 3
     a = np.zeros((h, w, 4), np.uint8)
     a[1:-1, :] = a[:, 1:-1] = (*MASTER[PLATE[colour]], 255)
     a[1:-1, 1:CREST] = (*MASTER[COLOURS[colour][0]], 255)
@@ -54,15 +72,27 @@ def bubble(name: str, text: str, colour: str) -> np.ndarray:
             if key != ".":
                 a[y, x] = (*MASTER[keys[key]], 255)
     for k, words in enumerate(lines):
-        x, y = CREST + (room - lettering.width(words)) // 2, 3 + k * lettering.LINE
+        x, y = CREST + (room - lettering.width(words)) // 2, text_y + k * lettering.LINE
         lettering.stamp(a, words, x, y, MASTER["ink"])
-        for named in COMPANY.finditer(words):
+        for named in NAMED.finditer(words):
             before = words[:named.start()]
             lettering.stamp(a, named[0], x + (lettering.width(before) + 1 if before else 0), y,
-                            MASTER[NAME[named[0].lower()]])
+                            MASTER[INKS[named[0]]])
         if k == 0:
             lettering.stamp(a, words[:len(name) + 1], x, y, MASTER[NAME[colour]])
+    if buttons is not None:
+        top = (h - buttons.h) // 2
+        a[top:top + buttons.h, w - side:w - 3] = buttons.rgba
     return a
+
+
+def answer_buttons(answers) -> Sheet:
+    """The buttons of an offer: a word and its key each."""
+    sheet = Sheet(sum(Sheet.button_width(words, key) + 3 for words, key, _ in answers) - 3, BUTTON_H, "white")
+    x = 0
+    for words, key, _ in answers:
+        x = sheet.button(x, 0, words, "on", key, command=key) + 3
+    return sheet
 
 
 class TalkBubbles:
@@ -70,40 +100,143 @@ class TalkBubbles:
         self.app = app
         self.heard = 0
         self.waiting: list = []                  # the running conversation's lines still to come
-        self.showing: dict[int, tuple] = {}      # by seat: (speech, after id, its plate)
+        self.showing: dict = {}                  # by seat, or OFFER: (speech, after id, its plate, colour)
+        self.offer = None                        # the offer on show that waits for the person at the controls
+        self.passed = False                      # whether the game has gone on since
+        self.seen_turn = 0                       # the turn in which it was shown
+        self.ripe: Optional[str] = None          # the timer of its shortest time on show
+        self.folded: set[int] = set()            # the numbers of offers that have gone from view
+        self.hot: list[Hot] = []                 # its buttons, on the table
+        self.body: Optional[Rect] = None
         self.next_line: Optional[str] = None
         self.images: list = []
 
     def start(self) -> None:
         """A new game: forget the old table's words (the greetings are heard at the first refresh)."""
         self.silence()
+        self.forget_offer()
+        self.folded = set()
         self.heard = 0
 
     def listen(self) -> None:
         """Starts the newest conversation, unless one is running that matters as much."""
         session = self.app.session
         speeches = [speech for _, speech in session.talk.speeches]
-        new, self.heard = speeches[self.heard:], len(speeches)
+        new, self.heard = self._aloud(speeches[self.heard:]), len(speeches)
+        self._look_for_offers()
         delivery = session.committed.delivery
         mine = delivery is not None and delivery.deliverer in session.humans
         if delivery is None or not delivery.waiting and not mine:
             if any(speech.kind in ABOUT_BIDS for speech, *_ in self.showing.values()):
                 self.silence()
-        if not new or not self.app.talking.get():
+        if not self.app.talking.get():           # only what is said to you
+            new = [speech for speech in new if speech.kind in DEALS and speech.to is not None and {speech.seat, speech.to} & set(session.humans)]
+        if not new:
             return
         if mine:                                 # what is said about your own cargo is all there to read, line by line
             self.waiting += new
-            if not self.showing:
+            if not set(self.showing) - {OFFER}:
                 self._speak()
             return
         openers = [k for k, speech in enumerate(new) if speech.beat == 0]
         first = next((k for k in reversed(openers) if new[k].kind in BIG), openers[-1] if openers else 0)
         after = next((k for k in openers if k > first), len(new))
-        if (self.showing or self.waiting) and new[first].kind not in BIG:
+        yours = [k for k in openers if new[k].message is not None and new[k].seat in session.humans]
+        if yours:                                # what you say is heard at once, whatever was being said
+            first = yours[-1]
+            after = next((k for k in openers if k > first), len(new))
+        elif (self.showing or self.waiting) and new[first].kind not in BIG:
+            return
+        if new[first].beat and set(self.showing) == {new[first].to}:      # the answer to what is on show
+            self.waiting += new[first:after]
+            self._speak()
             return
         self.silence()
         self.waiting = new[first:after]
         self._speak()
+
+    def _aloud(self, new: list) -> list:
+        """What gets a bubble, in order. An offer to the person at the controls has one of its own."""
+        found, session = [], self.app.session
+        for speech in new:
+            said = speech.message
+            if not speech.loud or said is not None and said.act is Act.OFFER and said.to in session.humans:
+                continue
+            if said is not None and said.act is Act.ACCEPT and not {said.speaker, said.to} & set(session.humans):
+                found.append(session.talk.offer_before(speech))        # two rivals agreed: first what about
+            found.append(speech)
+        return found
+
+    # --- an offer to you -----------------------------------------------------------------------------
+    def _look_for_offers(self) -> None:
+        """Shows the offer that waits for the person at the controls, and takes away one that no longer does."""
+        app, open_now = self.app, self.app.session.offers()
+        if self.offer is not None and self.offer.number not in {offer.number for offer in open_now}:
+            self.forget_offer()
+        fresh = [offer for offer in open_now if offer.number not in self.folded]
+        if self.offer is None and fresh:
+            self._show_offer(fresh[-1])
+
+    def _show_offer(self, offer) -> None:
+        app, session = self.app, self.app.session
+        speech = next(s for _, s in reversed(session.talk.speeches) if s.message is not None and s.message.number == offer.number)
+        self.offer, self.passed, self.seen_turn = offer, False, session.committed.turn
+        self.buttons = answer_buttons(app.answers(offer))
+        colour = session.committed.players[offer.speaker].color.value
+        self.silence()
+        self.showing[OFFER] = speech, None, bubble(self._name(speech), speech.text, colour, self.buttons), colour
+        self.ripe = app.root.after(int(app.pace.get() * OFFER_MS), self._ripen) if app.stepping.get() == "off" else None
+        self.place()
+
+    def _ripen(self) -> None:
+        self.ripe = None
+        self._fold()
+
+    def go_on(self) -> None:
+        """The game goes on: remarks are over, and so is an offer whose speaker's turn has passed."""
+        self.silence()
+        self.passed = True
+        self._fold()
+
+    def _fold(self) -> None:
+        session = self.app.session
+        if self.offer is not None and self.passed and self.ripe is None and session.committed.turn > self.seen_turn:
+            self.folded.add(self.offer.number)
+            self.forget_offer()
+            self.app.place_deal_marks()
+
+    def forget_offer(self) -> None:
+        if self.ripe is not None:
+            self.app.root.after_cancel(self.ripe)
+        self.offer = self.ripe = None
+        self.showing.pop(OFFER, None)
+        self.place()
+
+    def recall(self, seat: int) -> bool:
+        """Brings back an offer of this seat that is still open. False if there is none, or it is on show."""
+        for offer in reversed(self.app.session.offers()):
+            if offer.speaker == seat and offer.number in self.folded:
+                self.folded.discard(offer.number)
+                self._show_offer(offer)
+                self.app.place_deal_marks()
+                return True
+        return False
+
+    def click(self, x: float, y: float) -> bool:
+        """A click on the table. True if it was on an offer's bubble, which never means anything else."""
+        hot = next((h for h in self.hot if h.rect.contains(x, y)), None)
+        if hot is not None:
+            self.app.answer(hot.command)
+        return hot is not None or self.body is not None and self.body.contains(x, y)
+
+    def tip(self, x: float, y: float) -> str:
+        app = self.app
+        if self.body is not None and self.body.contains(x, y):
+            return TIP
+        seat = app.partner_at(x, y)
+        return f"Click to talk to {app.session.companies[seat]} (T)." if seat is not None else ""
+
+    # --- the running conversation --------------------------------------------------------------------
 
     def _speak(self) -> None:
         """The conversation's next line."""
@@ -122,27 +255,37 @@ class TalkBubbles:
 
     def _plate(self, speech) -> np.ndarray:
         colour = self.app.session.committed.players[speech.seat].color.value
-        return bubble(speech.name.split(" (")[0], speech.text, colour)
+        return bubble(self._name(speech), speech.text, colour)
+
+    def _name(self, speech) -> str:
+        """The characters are the bots'. A person is "You", or their company where several share the screen."""
+        session = self.app.session
+        if speech.seat in session.humans:
+            return session.companies[speech.seat] if session.shared else "You"
+        return speech.name.split(" (")[0]
 
     def _share(self, speech, answer) -> float:
         """How much of a line's time passes before its answer starts: all of it if there is no room for both."""
+        if speech.seat in self.app.session.humans and answer.beat:     # you know what you have said
+            return 0
         if speech.kind in ALONE or speech.seat != answer.seat and not self._arranged(
                 [(line.seat, self._plate(line)) for line in (speech, answer)]):
             return 1
         return BEAT_SHARE
 
     def silence(self) -> None:
-        """Takes the conversation away: its turn is over, or the menu's switch is off."""
+        """Takes the conversation away: its turn is over, or the menu's switch is off. An offer stays."""
         if self.next_line is not None:
             self.app.root.after_cancel(self.next_line)
         self.next_line, self.waiting = None, []
         for seat in list(self.showing):
-            self._drop(seat)
-        self.app.canvas.delete("talk")
+            if seat != OFFER:
+                self._drop(seat)
+        self.place()
 
     def time_left(self) -> int:
         """Milliseconds until the running conversation has been read."""
-        lines = [speech for speech, *_ in self.showing.values()] + self.waiting
+        lines = [speech for seat, (speech, *_) in self.showing.items() if seat != OFFER] + self.waiting
         shares = [self._share(*pair) for pair in zip(lines, lines[1:])] + [1]
         return int(sum(reading_ms(line.text) * share for line, share in zip(lines, shares)))
 
@@ -152,7 +295,7 @@ class TalkBubbles:
 
     def _end(self, seat: int) -> None:
         self.showing.pop(seat, None)
-        if self.waiting and self.next_line is None and not self.showing:
+        if self.waiting and self.next_line is None and not set(self.showing) - {OFFER}:
             self._speak()
         self.place()
 
@@ -182,18 +325,26 @@ class TalkBubbles:
         app = self.app
         canvas, renderer, scene = app.canvas, app.renderer, app.scene
         canvas.delete("talk")
-        self.images = []
+        self.images, self.hot, self.body = [], [], None
         if scene is None or app.drawn_state is None:
             return
-        lines = [(seat, plate) for seat, (_, _, plate, _) in self.showing.items()]
+        names = sorted(self.showing, key=lambda seat: seat == OFFER)
+        lines = [(self.showing[name][0].seat, self.showing[name][2]) for name in names]
         while lines and not (spots := self._arranged(lines)):
-            lines.pop(0)                         # a ship has moved: the newest line has the room
-        for (seat, plate), (left, x) in zip(lines, spots if lines else ()):
-            colour = self.showing[seat][3]
+            lines.pop(0)                         # a ship has moved: the newest line has the room, or an offer
+            names.pop(0)
+        for name, (seat, plate), (left, x) in zip(names, lines, spots if lines else ()):
+            colour = self.showing[name][3]
             side = round(scene.speech_spot(app.drawn_state, seat)[1])
             picture, y = _with_tail(plate, _top(scene, len(plate), side), x - left, side, colour)
             self.images.append(photo(app.root, picture, int(renderer.scale)))
             canvas.create_image(*renderer.to_canvas(left, y), image=self.images[-1], anchor="nw", tags=("talk",))
+            if name == OFFER:
+                h, w = plate.shape[:2]
+                top, edge = _top(scene, h, side), left + w - self.buttons.w - 3
+                self.body = Rect(left, top, left + w, top + h)
+                self.hot = [Hot(hot.name, hot.rect.moved(edge, top + (h - self.buttons.h) // 2), command=hot.command)
+                            for hot in self.buttons.hot]
         moving = [item for motion in app.animator.running for item in motion.items]
         if moving and lines:
             canvas.tag_lower("talk", moving[0])

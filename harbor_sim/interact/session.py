@@ -13,27 +13,33 @@ The bots wait until the turn is committed: `pending_commit` says when it must be
 another player), and `confirm_commit()` makes it final. Answers to other players' decisions
 (bids, accept or buy out, reshelve, place in Bank, seize) are committed as soon as they are made.
 
+People and bots talk through `bargains`: `say` is a person's word, at any time. When `talker` names a bot, it has the
+word: `words_choice` asks it and `words_play` says what it answered. `bot_step` does both by itself.
+
 A purchase may take any number of containers from one seller, so its flow stays open until something
 else is started or the turn ends (`settle`), and buying from that seller again reopens it (`_rejoin`)."""
 
 from __future__ import annotations
 
 import random
+import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
-from ..agents import HeuristicParams
-from ..arena.observation import PublicLog, build_observation
+from ..agents import HeuristicAgent, HeuristicParams
+from ..arena.observation import Observation, PublicLog, build_observation
 from ..decisions import ChooseAction
 from ..engine import IllegalMove, Score, apply_events, final_scores, winners
 from ..events import Event
 from ..movegen import SimplePricing, legal_moves
 from ..moves import Bid, EndTurn, Move, TakeLoan
+from ..parley import Message
 from ..state import GameState, Side, setup_game
 from ..view import observe
 from ..zones import Piece, ZoneId, ZoneKind
 from . import describe
+from .bargains import Bargains
 from .bots import PERSON, make_bot
 from .catalog import ActionCatalog, Entry
 from .draft import Gesture, Verdict, full
@@ -42,8 +48,10 @@ from .game_record import GameRecord
 from .pieces import Token
 from .recap import Recap, Recaps
 from .rival_reading import Reading, read_rival
+from .small_talker import SmallTalker
 from .specs import FlowError
-from .table_talk import TableTalk
+from .suggest import Idea, ideas
+from .table_talk import PERSONAS, TableTalk
 from .turn import TurnTransaction
 
 DEFAULT_MAX_TURNS = 400
@@ -63,6 +71,7 @@ class GameConfig:
     seed: Optional[int] = None
     max_turns: int = DEFAULT_MAX_TURNS
     record_dir: Optional[Path] = None  # where to record the game, with the house bot's reasoning (None: nowhere)
+    bargaining: bool = True         # whether players can make each other offers
     colors: Optional[tuple] = None  # each seat's company colour (PlayerColor), by default the first ones in order
 
     def bot_kind(self, seat: int) -> str:
@@ -94,6 +103,9 @@ class GameSession:
         self.agents = [None if seat in self.humans else make_bot(self.config.bot_kind(seat), seed * 10 + seat, self.evolved,
                                                                 seat, self.config.players, self.config.length)
                        for seat in range(self.config.players)]
+        for seat, agent in enumerate(self.agents):
+            if isinstance(agent, HeuristicAgent):      # it has no words of its own
+                self.agents[seat] = SmallTalker(agent, seat, PERSONAS[self.committed.players[seat].color], seed * 10 + seat)
         self.names = describe.seat_names(self.committed, None if self.shared else self.human)
         self.log: list[str] = [f"Game start: {self.config.players} players, {self.config.length} length, seed {seed}.",
                                describe.turn_header(self.committed, self.names)]
@@ -106,6 +118,8 @@ class GameSession:
         self._ahead: tuple = (None, None)              # (a flow and its steps, the state once it ends): see ahead
         self.talk = TableTalk([p.color for p in self.committed.players],
                               [seat for seat in range(self.config.players) if seat not in self.humans], seed, self._suspicion)
+        self.bargains = Bargains(self.agents, self.humans, self.talk)
+        self.bargains.on = self.config.bargaining
         # The last move's events that the human may see, for animation.
         self.last_events: tuple[Event, ...] = ()
         self._hand_over()
@@ -120,6 +134,11 @@ class GameSession:
         """Replaces the game (for tests and tools): drops any open turn and flow."""
         self.committed, self.turn, self.flow, self._last_choice = value, None, None, None
         self._hand_over()
+
+    @property
+    def companies(self) -> list[str]:
+        """How the players call each other."""
+        return self.talk.companies
 
     @property
     def spectating(self) -> bool:
@@ -375,6 +394,7 @@ class GameSession:
             return Verdict(False, "nothing to undo")
         applied = self.turn.undo()
         self.log[applied.note[0]:] = []
+        self.talk.taken_back(len(self.log))
         self.moves_played = applied.note[1]
         self.last_events = ()
         if not self.turn.open:
@@ -432,7 +452,7 @@ class GameSession:
         states = [applied.before for applied in self.turn.applied[1:]] + [self.turn.state]
         for applied, after in zip(self.turn.applied, states):
             self._commit(self.human, applied.move, applied.before, applied.events, after)
-            self.talk.hear(applied.before, self.human, applied.move, applied.events, len(self.log))
+            self._hear(applied.before, self.human, applied.move, applied.events, after)
         self.committed, self.turn = self.turn.state, None
         self.card_open = False
         self._hand_over()
@@ -471,13 +491,16 @@ class GameSession:
         self.flow = None  # a move played outside the running flow (a script's) ends it too
         self._record(self.human, move, before, events)
         if self.turn is None:  # an answer, final at once (a turn's moves are heard when it is confirmed)
-            self.talk.hear(before, self.human, move, events, len(self.log))
+            self._hear(before, self.human, move, events, self.committed)
             self.card_open = False
             self._hand_over()
         return Verdict(True)
 
     def bot_step(self) -> Move:
-        """Plays the next bot's move on the committed state. Refused while the human's turn is open."""
+        """Plays the next bot's move on the committed state, once every bot that has the word has used it. Refused
+        while the human's turn is open."""
+        while self.talker is not None:
+            self.words_play(self.talker, self.words_choice()())
         move = self.bot_choice()()
         self.bot_play(move)
         return move
@@ -497,7 +520,7 @@ class GameSession:
             raise RuntimeError("no bot decision is pending")
         agent = self.agents[actor]
         if getattr(agent, "wants_observation", False):
-            observation = build_observation(self.committed, actor, self.history)
+            observation = self._observation(actor)
             return lambda: agent.choose(observation)
         view, moves = observe(self.committed, actor), legal_moves(self.committed, getattr(agent, "pricing", self.human_pricing))
         return lambda: agent.choose(view, moves)
@@ -509,8 +532,66 @@ class GameSession:
         before, self.committed = self.committed, after
         self._commit(actor, move, before, events, after)
         self._record(actor, move, before, events)
-        self.talk.hear(before, actor, move, events, len(self.log))
+        self._hear(before, actor, move, events, after)
         self._hand_over()
+
+    def _observation(self, seat: int) -> Observation:
+        return build_observation(self.committed, seat, self.history, parley=self.bargains.parley if self.bargains.on else None)
+
+    # --- deals ---------------------------------------------------------------------------------------
+    @property
+    def talker(self) -> Optional[int]:
+        """The bot that has the word now, before anything else happens."""
+        return self.bargains.due(self.committed)
+
+    @property
+    def talker_is_slow(self) -> bool:
+        return self.talker is not None and getattr(self.agents[self.talker], "slow", False)
+
+    def words_choice(self) -> Callable[[], Optional[list[Message]]]:
+        """Asks the bot that has the word: a function that returns what it says, None if it failed. Like `bot_choice` it
+        may run on another thread, but never while the same bot is choosing a move."""
+        seat = self.talker
+        observation, agent = self._observation(seat), self.agents[seat]
+        self.bargains.given(seat, self.committed)
+
+        def ask() -> Optional[list[Message]]:
+            try:
+                return list(agent.talk(observation))
+            except Exception:                       # a bot that cannot talk still plays
+                traceback.print_exc()
+                return None
+        return ask
+
+    def words_play(self, seat: int, messages: Optional[list[Message]]) -> list[Message]:
+        """Says what the bot answered, and returns what was fit to be said."""
+        if messages is None:
+            self.bargains.mute.add(seat)
+        said = self.bargains.hear(seat, messages or (), self.committed, len(self.log))
+        for message in said:
+            self.record.say(message)
+        return said
+
+    def say(self, message: Message) -> Verdict:
+        """A person's word, at any time. A bot that is spoken to has the word next."""
+        problem = "no person says this" if message.speaker not in self.humans else self.bargains.refusal(message, self.committed)
+        if problem:
+            return Verdict(False, problem)
+        self.record.say(self.bargains.say(message, self.committed, len(self.log)))
+        return Verdict(True)
+
+    def offers(self) -> list[Message]:
+        """The offers that wait for an answer of the person at the controls."""
+        return self.bargains.open_to(self.human, self.committed)
+
+    def ideas(self, to: int) -> list[Idea]:
+        """What the person at the controls could say to another seat now."""
+        return ideas(self.display_state(), self.human, to)
+
+    def _hear(self, before: GameState, actor: int, move: Move, events, after: GameState) -> None:
+        """The table hears of a move that is final and is in the log."""
+        self.bargains.follow(before.turn, actor, move, events, after, len(self.log))
+        self.talk.hear(before, actor, move, events, len(self.log))
 
     def _commit(self, actor: int, move: Move, before: GameState, events, after: GameState) -> None:
         """Notes a move that is now final, in the public history, the turn's recap and the record."""

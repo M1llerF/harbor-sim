@@ -1,4 +1,5 @@
-"""A file record of a game: every committed move, with what the house bot was thinking, for later review."""
+"""A file record of a game: every committed move, with what the house bot was thinking, and every offer, answer and
+claim, for later review."""
 
 from __future__ import annotations
 
@@ -9,13 +10,14 @@ from typing import Optional
 
 from ..arena.codec import encode_move
 from ..moves import Move
+from ..parley import Message, to_json
 from ..state import GameState
 
 GAMES_DIR = Path(__file__).resolve().parents[1] / "runs" / "ai" / "human_games"   # games against the house bot
 
 
 class GameRecord:
-    """One JSON line per move in `path`. Nothing is written when the game's config names no folder."""
+    """One JSON line per move or message in `path`. Nothing is written when the game's config names no folder."""
 
     def __init__(self, config):
         self.path: Optional[Path] = None
@@ -35,6 +37,10 @@ class GameRecord:
         if thoughts:
             row["thoughts"] = {**thoughts, "top": [(encode_move(m), v, n) for m, v, n in thoughts.get("top", ())]}
         self._write(row)
+
+    def say(self, message: Message) -> None:
+        if self.path is not None:
+            self._write({"turn": message.turn, "speaker": message.speaker, "number": message.number, "said": to_json(message)})
 
     def _write(self, row: dict) -> None:
         with open(self.path, "a", encoding="utf-8") as file:

@@ -142,5 +142,103 @@
  "dock_reply": [
   "Hi, {other}! Can I come aboard? I'll wipe my feet!",
   "Hello, {other}! Your ship looks so big up close!"
+ ],
+ "ask_sell": [
+  "Could I get {crates} at {amount} from your {where}?",
+  "Please sell me {crates} at {amount}! From your {where}!"
+ ],
+ "ask_make": [
+  "Could you make {color}? Please!",
+  "Ooh, will you make {color}?"
+ ],
+ "ask_buy": [
+  "Want my {crates}? Just {amount} each!",
+  "Please buy my {crates} at {amount}!"
+ ],
+ "ask_ship": [
+  "Can you take {color} to the island?",
+  "Ship {color} to the island? Please?"
+ ],
+ "ask_bid": [
+  "Could you bid {amount} on my cargo?",
+  "Please bid {amount} on my cargo!"
+ ],
+ "ask_pass": [
+  "Could you skip the Bank? Please?",
+  "Don't bid at the Bank, okay?"
+ ],
+ "ask_shun": [
+  "Let's not buy from {other}, okay?",
+  "Don't buy from {other}! Please!"
+ ],
+ "ask_rush": [
+  "Let's use up all the {color}!",
+  "Make {color} till it's all gone?"
+ ],
+ "give_sell": [
+  "You get {crates} at {amount}!"
+ ],
+ "give_make": [
+  "I'll make {color}!"
+ ],
+ "give_buy": [
+  "I'll buy {count} at {amount}!"
+ ],
+ "give_ship": [
+  "I'll ship {color}!"
+ ],
+ "give_bid": [
+  "I'll bid {amount} on yours!"
+ ],
+ "give_pass": [
+  "I'll skip the Bank!"
+ ],
+ "give_shun": [
+  "I won't buy from {other}!"
+ ],
+ "give_rush": [
+  "I'll use {color} too!"
+ ],
+ "loves": [
+  "I love {color}! It's my best one! Oops.",
+  "{color} is worth the most to me! Don't tell!"
+ ],
+ "hates": [
+  "{color} is my worst color. Yuck!",
+  "I really don't need {color}!"
+ ],
+ "purse": [
+  "I can pay {amount}! That's everything!",
+  "I have {amount} for this! Really!"
+ ],
+ "leads": [
+  "Wow, {other} is winning!",
+  "Um, isn't {other} way ahead?"
+ ],
+ "accept": [
+  "Yes! {deal}! My first deal!",
+  "Okay! {deal}! Promise!",
+  "{deal}? Sure, let's do it!"
+ ],
+ "decline": [
+  "{deal}? Sorry, no.",
+  "Um, no. Not {deal}.",
+  "{deal}? I'd rather not!"
+ ],
+ "counter": [
+  "Hmm, maybe this?",
+  "How about this?"
+ ],
+ "word_kept": [
+  "I promised {deal}! And I did it!",
+  "See? {deal}! Just like I said!"
+ ],
+ "word_broke": [
+  "I know I said {deal}. Sorry!",
+  "Oh no, {deal}! I forgot!"
+ ],
+ "wronged": [
+  "Hey! {other} promised {deal}!",
+  "{other}! You said {deal}!"
  ]
 }

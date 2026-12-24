@@ -1,0 +1,242 @@
+"""Which offers make sense between two players now, already filled in: the menu's lines, and what the simple bots ask.
+
+`ROWS` is the whole list. A row says which colours and prices it could be about, best first, and what it asks and
+gives. It is left out where it has nothing to be about. Everything is read from the open position, never from a scoring
+card, so a line of the menu tells the others nothing."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from typing import Callable, Optional
+
+from .. import components as C
+from ..components import COLORS, Color
+from ..parley import Act, Deed, Message, Term
+from ..state import GameState, Side, total
+
+USUAL = {Side.FACTORY: 2, Side.HARBOR: 4}        # what a container goes for
+ISLAND_WORTH, AFLOAT_WORTH, STORE_WORTH = 4, 3, 2   # what one is worth to its owner, for who is ahead
+NEAR_END = 7                                     # containers left of the two scarcest colours
+RICH_LOT = (3, 6)                                # a Bank lot worth a fight: containers, dollars
+OFFERS, CLAIMS = 5, 3                            # the most lines of each that a menu shows
+
+
+@dataclass(frozen=True)
+class Spot:
+    """The open position as `me` sees it who talks to `to`."""
+    state: GameState
+    me: int
+    to: int
+
+    @property
+    def mine(self):
+        return self.state.players[self.me]
+
+    @property
+    def theirs(self):
+        return self.state.players[self.to]
+
+    def lowest(self, seat: int, side: Side, color: Color) -> Optional[int]:
+        """The lowest price at which a seat has a colour for sale."""
+        lots = self.state.players[seat].board.district(side).lots
+        return min((price for price, lot in lots.items() if lot.get(color)), default=None)
+
+    def stock(self, seat: int, side: Side) -> list[Color]:
+        """The colours a seat has for sale, those it has most of first."""
+        held = self.state.players[seat].board.district(side).contents()
+        return sorted(held, key=lambda color: (-held[color], COLORS.index(color)))
+
+    def count(self, seat: int, side: Side, color: Color, price: int) -> int:
+        """How many of them a deal is about: one or two, as there are, and as the buyer has room and money for."""
+        buyer = self.mine if seat == self.to else self.theirs
+        room = buyer.board.harbor_space if side is Side.FACTORY else buyer.ship.space
+        there = self.state.players[seat].board.district(side).contents()[color]
+        return max(1, min(2, there, room, buyer.cash // max(1, price)))
+
+    def leader(self) -> Optional[int]:
+        """The rival of both who is well ahead of everybody else."""
+        ranks = sorted(range(self.state.num_players), key=lambda seat: -standing(self.state, seat))
+        ahead = standing(self.state, ranks[0]) - standing(self.state, ranks[1])
+        return ranks[0] if ranks[0] not in (self.me, self.to) and ahead >= 3 else None
+
+    def scarce(self) -> list[Color]:
+        """The two colours whose end ends the game, once that is near."""
+        left = self.state.supply.containers
+        first, second = sorted(COLORS, key=lambda color: left[color])[:2]
+        return [color for color in (first, second) if left[color]] if left[first] + left[second] <= NEAR_END else []
+
+    def bank_is_hot(self) -> bool:
+        bank = self.state.bank
+        return bool(bank.auctions) or max(map(total, bank.container_lots)) >= RICH_LOT[0] or max(bank.cash_lots) >= RICH_LOT[1]
+
+
+def standing(state: GameState, seat: int) -> int:
+    """About what a player has, as far as the table shows it."""
+    p = state.players[seat]
+    return (p.cash - C.LOAN_END_PENALTY * p.loans + ISLAND_WORTH * total(state.island[seat])
+            + AFLOAT_WORTH * (total(p.ship.cargo) + total(state.bank.holding[seat]))
+            + STORE_WORTH * p.board.harbor_district.stored())
+
+
+@dataclass(frozen=True)
+class Idea:
+    """An offer or a claim that could be made now, with what its colour and its price may be changed to."""
+    kind: str
+    ask: Optional[Term]
+    give: Optional[Term]
+    colors: tuple[Color, ...] = ()
+    prices: tuple[int, ...] = ()
+    rebuild: Callable = None
+
+    @property
+    def term(self) -> Term:
+        return self.ask or self.give
+
+    def turned(self, price: int = 0, color: int = 0) -> "Idea":
+        """The same with the price or the colour so many steps on. A price stops at its ends, colours go round."""
+        now, shade = self.term.price, self.term.color
+        if self.prices:
+            k = self.prices.index(now) + price
+            now = self.prices[max(0, min(len(self.prices) - 1, k))]
+        if self.colors:
+            shade = self.colors[(self.colors.index(shade) + color) % len(self.colors)]
+        return self.rebuild(shade, None if color else now)
+
+    def message(self, me: int, to: int) -> Message:
+        return Message(me, Act.CLAIM, None, None, self.give) if self.ask is None else Message(me, Act.OFFER, to, self.ask, self.give)
+
+
+@dataclass(frozen=True)
+class Row:
+    """`colors` and `prices` are what it can be about, `price` where it starts. `terms` makes (ask, give) of one of each."""
+    kind: str
+    terms: Callable
+    when: Callable = lambda s: True
+    colors: Optional[Callable] = None
+    prices: Optional[Callable] = None
+    price: Callable = lambda s, color, prices: prices[-1]
+
+    def idea(self, s: Spot, color: Optional[Color] = None, price: Optional[int] = None) -> Optional[Idea]:
+        if not self.when(s):
+            return None
+        colors = tuple(self.colors(s)) if self.colors else ()
+        if self.colors and not colors:
+            return None
+        color = color if color in colors else colors[0] if colors else None
+        prices = tuple(self.prices(s, color)) if self.prices else ()
+        if self.prices and not prices:
+            return None
+        if prices and price not in prices:
+            price = min(prices, key=lambda p: abs(p - self.price(s, color, prices)))
+        ask, give = self.terms(s, color, price if prices else None)
+        return Idea(self.kind, ask, give, colors, prices, lambda c, p: self.idea(s, c, p))
+
+
+def _sale(side: Side) -> dict:
+    """Buying from the other's store for less than they ask there."""
+    def terms(s: Spot, color, price):
+        count = s.count(s.to, side, color, price)
+        return Term(Deed.SELL, color, side, price, count=count), Term(Deed.BUY, color, None, price, s.to, count)
+    prices = C.FACTORY_LOT_PRICES if side is Side.FACTORY else C.HARBOR_LOT_PRICES
+    return dict(terms=terms, prices=lambda s, color: [p for p in prices if p < s.lowest(s.to, side, color)],
+                colors=lambda s: [c for c in s.stock(s.to, side) if s.lowest(s.to, side, c) > prices[0]])
+
+
+def _makes(s: Spot) -> list[Color]:
+    """What the other could make, first what they have none of."""
+    stock = s.theirs.board.factory_district.contents()
+    made = [c for c in s.theirs.board.factories if s.state.supply.containers[c]]
+    return sorted(made, key=lambda c: (stock[c], s.mine.board.factory_district.contents()[c]))
+
+
+def _my_goods(s: Spot) -> list[tuple[Side, Color]]:
+    """What I have for sale that the other has room for."""
+    sides = [side for side, room in ((Side.HARBOR, s.theirs.ship.space), (Side.FACTORY, s.theirs.board.harbor_space)) if room > 0]
+    return [(side, color) for side in sides for color in s.stock(s.me, side)]
+
+
+def _my_side(s: Spot, color: Color) -> Side:
+    return next(side for side, c in _my_goods(s) if c is color)
+
+
+def _sell(s: Spot, side: Side, color: Color, price: int) -> tuple[Term, Term]:
+    count = s.count(s.me, side, color, price)
+    return Term(Deed.BUY, color, None, price, s.me, count), Term(Deed.SELL, color, side, price, count=count)
+
+
+def _bid(s: Spot, color, price):
+    back = Term(Deed.BID, price=price, seat=s.to) if total(s.theirs.ship.cargo) else None
+    return Term(Deed.BID, price=price, seat=s.me), back
+
+
+def _bids(s: Spot, color) -> range:
+    return range(1, max(2, min(25, s.theirs.cash + C.LOAN_AMOUNT * (s.theirs.loans < C.MAX_LOANS))) + 1)
+
+
+def _bidding(s: Spot) -> bool:
+    return s.state.delivery is not None and s.me in s.state.delivery.waiting
+
+
+ROWS: tuple[Row, ...] = (
+    Row("bid", _bid, when=lambda s: total(s.mine.ship.cargo) > 0 and s.state.delivery is None, prices=_bids,
+        price=lambda s, color, prices: min(3 * total(s.mine.ship.cargo), max(2, s.theirs.cash))),
+    Row("buy harbor", when=lambda s: s.mine.ship.space > 0 and s.mine.cash > 2, **_sale(Side.HARBOR)),
+    Row("buy factory", when=lambda s: s.mine.board.harbor_space > 0 and s.mine.cash > 0, **_sale(Side.FACTORY)),
+    Row("make", lambda s, color, price: (Term(Deed.MAKE, color), Term(Deed.BUY, color, None, price, s.to, 2)),
+        when=lambda s: s.theirs.board.factory_space > 0, colors=_makes, prices=lambda s, color: C.FACTORY_LOT_PRICES,
+        price=lambda s, color, prices: USUAL[Side.FACTORY]),
+    Row("sell", lambda s, color, price: _sell(s, _my_side(s, color), color, price),
+        colors=lambda s: dict.fromkeys(color for _, color in _my_goods(s)),
+        prices=lambda s, color: [p for p in s.mine.board.district(_my_side(s, color)).lots if p <= s.lowest(s.me, _my_side(s, color), color)]),
+    Row("shun", lambda s, color, price: (Term(Deed.SHUN, seat=s.leader()),) * 2, when=lambda s: s.leader() is not None),
+    Row("pass", lambda s, color, price: (Term(Deed.PASS), None if any(a.bidder == s.me for a in s.state.bank.auctions) else Term(Deed.PASS)),
+        when=lambda s: s.bank_is_hot() and all(a.bidder != s.to for a in s.state.bank.auctions)),
+    Row("rush", lambda s, color, price: (Term(Deed.RUSH, color), Term(Deed.RUSH, color) if color in s.mine.board.factories else None),
+        colors=lambda s: [c for c in s.scarce() if c in s.theirs.board.factories]),
+    # Said to everyone. The prices of the first are what I might bid.
+    Row("purse", lambda s, color, price: (None, Term(Deed.PURSE, price=price)), when=_bidding,
+        prices=lambda s, color: range(0, min(25, s.mine.cash + C.LOAN_AMOUNT) + 1),
+        price=lambda s, color, prices: 3 * total(s.state.players[s.state.delivery.deliverer].ship.cargo)),
+    Row("loves", lambda s, color, price: (None, Term(Deed.LOVES, color)), colors=lambda s: COLORS),
+    Row("leads", lambda s, color, price: (None, Term(Deed.LEADS, seat=s.leader() if s.leader() is not None else s.to)),
+        when=lambda s: s.leader() is not None or standing(s.state, s.to) == max(standing(s.state, p.index) for p in s.state.players)),
+)
+
+
+def ideas(state: GameState, me: int, to: int) -> list[Idea]:
+    """Everything `me` could say to `to` now, offers first."""
+    found = [idea for row in ROWS if (idea := row.idea(Spot(state, me, to))) is not None]
+    offers = [idea for idea in found if idea.ask is not None]
+    return offers[:OFFERS] + [idea for idea in found if idea.ask is None][:CLAIMS]
+
+
+def counter(offer: Message, state: GameState) -> Optional[Message]:
+    """The offer again, a dollar better for the one who was asked, or None if there is no such thing."""
+    ask, give = offer.ask, offer.give
+    if ask.deed in (Deed.SELL, Deed.BUY):                    # the seller wants more, the buyer wants to pay less
+        up = ask.deed is Deed.SELL
+        side = ask.side if up else give.side if give is not None and give.side else _side_of(state, offer.speaker, ask.color)
+        price = ask.price + (1 if up else -1)
+        if price not in (C.FACTORY_LOT_PRICES if side is Side.FACTORY else C.HARBOR_LOT_PRICES):
+            return None
+        count = min(ask.count, state.players[offer.speaker if up else offer.to].cash // price)      # what the buyer can pay
+        if not count:
+            return None
+        sale = Term(Deed.SELL, ask.color, side, price, count=count)
+        buy = Term(Deed.BUY, ask.color, None, price, offer.to if up else offer.speaker, count)
+        ask, give = (buy, sale) if up else (sale, buy)
+    elif ask.deed is Deed.BID and ask.price > 1 and total(state.players[offer.speaker].ship.cargo):
+        cargo = state.players[offer.speaker].ship.cargo      # they have to come with it, and I bid less
+        ask, give = Term(Deed.SHIP, max(COLORS, key=lambda c: cargo[c])), replace(ask, price=ask.price - 1)
+    elif ask.deed is Deed.MAKE and give is not None and give.deed is Deed.BUY and give.price + 1 in C.FACTORY_LOT_PRICES:
+        ask, give = replace(give, price=give.price + 1), ask
+    elif give is None and ask.deed in (Deed.PASS, Deed.SHUN) and ask.seat != offer.speaker:
+        give = ask                                            # only if you do the same
+    else:
+        return None
+    return Message(offer.to, Act.OFFER, offer.speaker, ask, give, offer.number)
+
+
+def _side_of(state: GameState, seat: int, color: Color) -> Side:
+    board = state.players[seat].board
+    return Side.HARBOR if board.harbor_district.contents()[color] else Side.FACTORY

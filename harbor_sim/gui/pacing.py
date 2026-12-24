@@ -19,12 +19,12 @@ READ_MS, READ_LETTER_MS, READ_MAX_MS = 1500, 50, 9000
 
 
 class Thought:
-    """A slow bot's thinking on its own thread, for one position."""
+    """A slow bot's thinking on its own thread, for one position: its move, or with a `choice` of its own what it says."""
 
-    def __init__(self, session: GameSession):
+    def __init__(self, session: GameSession, choice=None, threaded: bool = True):
         self.session, self.played = session, session.moves_played
         self.answer: dict = {}
-        choice = session.bot_choice()
+        choice = choice or session.bot_choice()
 
         def run() -> None:
             try:
@@ -32,7 +32,10 @@ class Thought:
             except Exception as error:  # raised again by `move`, on the display thread
                 self.answer["error"] = error
         self.thread = threading.Thread(target=run, daemon=True)
-        self.thread.start()
+        if threaded:
+            self.thread.start()
+        else:
+            run()
 
     def fits(self, session: GameSession) -> bool:
         return session is self.session and session.moves_played == self.played
@@ -109,9 +112,9 @@ class Pacing:
         self.seen_step = max([self.seen_step, *(step.number for step in news)])
 
     def _go_on(self, wait: Optional[int] = None) -> None:
-        """After a move is shown: the next bot starts thinking at once, and plays when this has been seen."""
+        """After a move is shown: the next bot has the word and starts thinking at once, and plays when this has been seen."""
         session, delay = self.session, self.delay.get()
-        self._think_ahead()
+        self.hear_bots()
         if not self.holding:
             if session.over or session.bots_may_act:
                 self._schedule_tick(0 if self.rushing else delay if wait is None else wait)
@@ -140,7 +143,7 @@ class Pacing:
             return
         self.holding, self.told = False, session.recaps.last      # (what a turn's end shows ends that turn)
         self.rushing = self.skipping
-        self.bubbles.silence()
+        self.bubbles.go_on()
         self.animator.finish()
         self.refresh()
         if session.bots_may_act:
@@ -153,7 +156,9 @@ class Pacing:
 
     def _think_ahead(self) -> None:
         session = self.session
-        if not session.over and session.bot_is_slow and (self.thought is None or not self.thought.fits(session)):
+        if session.over or self.words_pending or self.offer_waits:
+            return
+        if session.bot_is_slow and (self.thought is None or not self.thought.fits(session)):
             self.thought = Thought(session)
 
     def _tick(self) -> None:
@@ -166,6 +171,12 @@ class Pacing:
             return
         if self.paused.get() or self.holding or not session.bots_may_act:
             return
+        if self.words_pending:
+            self.hear_bots()
+            if self.words_pending:
+                self.after_id = self.root.after(THINK_POLL_MS, self._tick)
+                return
+        self.bubbles.go_on()                                  # it did not wait for your answer
         if session.bot_is_slow:                               # it thinks while the window keeps running
             self._think_ahead()
             if not self.thought.ready:

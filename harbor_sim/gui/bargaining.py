@@ -1,0 +1,281 @@
+"""Deals in the window: the small menu at a rival's company panel, the answers to an offer, and the rivals' turn to
+speak.
+
+`Bargaining` is a part of the window (app.py), which holds its state. What could be said is suggest.py's list, and how
+an offer to you looks is talk.py's. A rival that needs time to find its words does so on its own thread. The game
+never waits for you: an offer that you leave alone goes away, and a mark at its company says that it still stands."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable, Optional
+
+from ..components import Color
+from ..interact import suggest, wording
+from ..interact.draft import Verdict
+from ..interact.recap import Goods
+from ..interact.suggest import Idea
+from ..parley import Act, Message
+from ..zones import purse
+from .pacing import THINK_POLL_MS, Thought
+from .panels import Item, Panel, Row, Words
+from .pixels import pixels
+from .sheet import Sheet
+from . import lettering
+
+DIAL = 9                                      # the width of a - or a + beside a price
+BALLOON = (".kkkkkkkkk.", "kwwwwwwwwwk", "kwkwwkwwkwk", "kwwwwwwwwwk", ".kkwwkkkkk.", "..kwk......", "..kk.......")
+MARK_X = 147                                  # where the mark stands on a company panel, clear of its numbers
+
+
+@dataclass
+class Offer(Item):
+    """A line of the menu: an offer whose price has a - and a +, and whose crate changes its colour at a click."""
+    idea: Idea = None
+    companies: tuple = ()
+    turned: Callable = None                   # (price steps, colour steps)
+
+    def _parts(self) -> list:
+        parts, dials = wording.phrase(self.idea.ask, self.idea.give, self.companies), {int: self.idea.prices, Color: self.idea.colors}
+        found = []
+        for part in parts:
+            kind = Color if isinstance(part, Color) else int if isinstance(part, int) else str
+            found.append((kind, part.strip() if kind is str else part, len(dials.pop(kind, ())) > 1))
+        return found
+
+    def _spaced(self) -> list:
+        """The parts with the gap before each."""
+        return [(0 if k == 0 or kind is str and part.startswith(",") else 4, kind, part, dial)
+                for k, (kind, part, dial) in enumerate(self._parts())]
+
+    @staticmethod
+    def _w(kind, part, dial: bool) -> int:
+        if kind is Color:
+            return 10 + 7 * dial
+        return lettering.width(f"${part}" if kind is int else part) + (2 * DIAL + 6 if dial else 0)
+
+    def width(self) -> int:
+        return 12 + sum(gap + self._w(*part) for gap, *part in self._spaced())
+
+    def height(self, width: int) -> int:
+        return lettering.LINE + 5
+
+    def paint(self, sheet: Sheet, x, y, width, focus, first) -> None:
+        lit = focus is not None
+        ink = "ink" if lit else "white"
+        if lit:
+            sheet.box(x - 4, y, x + width + 4, y + self.height(width), "yellow")
+        sheet.words(self.number, x, y + 3, "wood_dk" if lit else "yellow")
+        sheet.spot(x - 4, y, x + width + 4, y + self.height(width), self.label, command=self.command, value=first)
+        x += 12
+        for gap, kind, part, dial in self._spaced():
+            x, w = x + gap, self._w(kind, part, dial)
+            if kind is Color:
+                sheet.part(Goods((part.value,)), x, y + 3, str)
+                if dial:                       # a small arrow down: there are others
+                    for k in range(3):
+                        sheet.box(x + 12 + k, y + 6 + k, x + 17 - k, y + 7 + k, ink)
+                    sheet.spot(x - 1, y, x + w + 1, y + self.height(width), "colour", command=lambda: self.turned(0, 1), value=first)
+            elif dial:
+                for at, sign in ((x, -1), (x + w - DIAL, 1)):
+                    end = sign == (-1 if part == self.idea.prices[0] else 1 if part == self.idea.prices[-1] else 0)
+                    sheet.box(at, y + 2, at + DIAL, y + 13, "ink")
+                    sheet.box(at + 1, y + 3, at + DIAL - 1, y + 12, "asphalt")
+                    sheet.words("-" if sign < 0 else "+", at + 3, y + 3, "steel" if end else "white")
+                    sheet.spot(at - 1, y, at + DIAL + 1, y + self.height(width), "price", command=lambda s=sign: self.turned(s, 0), value=first)
+                words = f"${part}"
+                sheet.words(words, x + DIAL + 3, y + 3, ink if lit else "yellow")
+            else:
+                sheet.words(f"${part}" if kind is int else part, x, y + 3, ink)
+            x += w
+
+    def turn(self, delta: int) -> bool:
+        self.turned(*((delta, 0) if len(self.idea.prices) > 1 else (0, delta)))
+        return True
+
+    def type(self, name: str) -> bool:
+        if name.lower() != "c" or len(self.idea.colors) < 2:
+            return False
+        self.turned(0, 1)
+        return True
+
+
+class Bargaining:
+    # --- the menu ------------------------------------------------------------------------------------
+    def bargain(self, seat: int) -> None:
+        """A rival's company panel was clicked: an offer of theirs that still waits comes back, or else the menu opens."""
+        session = self.session
+        if session.spectating or session.over or not session.bargains.on or seat == session.human:
+            return
+        if self.bubbles.recall(seat):
+            return
+        self.partner, self.dialled = seat, {}
+        rect = self.scene.rect_of(purse(seat), self.drawn_state)
+        (w, h), (x, y) = self.scene.size, rect.center
+
+        def place(size, edges) -> tuple[int, int]:      # beside the board, whose goods and prices stay in sight
+            return (round(rect.x1) + 2 if x < w / 2 else round(rect.x0) - size[0] - 2,
+                    round(rect.y0) if y < h / 2 else round(rect.y1) - size[1])
+        name = session.companies[seat] if seat in session.humans else session.talk.names[seat]
+        self.bargain_panel = self.panels.open(Panel(f"Talk to {name}", self._bargain_rows, modal=False, popup=True, place=place))
+        self.chrome.refresh()
+
+    def partner_at(self, x: float, y: float) -> Optional[int]:
+        """The rival whose company panel is here, if you can talk to them."""
+        session = self.session
+        if session is None or self.drawn_state is None or session.spectating or session.over or not session.bargains.on:
+            return None
+        return next((seat for seat in self.scene.cell_of if seat != session.human
+                     and self.scene.rect_of(purse(seat), self.drawn_state).contains(x, y)), None)
+
+    def next_partner(self) -> None:
+        """The key for it: the menu of the next rival, first the one who plays or has just spoken."""
+        session = self.session
+        if session is None or session.spectating or session.over or not session.bargains.on:
+            return
+        rivals = [(session.human + k) % session.config.players for k in range(1, session.config.players)]
+        if self.bargain_panel is not None and self.bargain_panel.open:
+            self.bargain(rivals[(rivals.index(self.partner) + 1) % len(rivals)] if self.partner in rivals else rivals[0])
+        else:
+            self.bargain(session.committed.current if session.committed.current in rivals else rivals[0])
+
+    def _bargain_rows(self) -> list[Row]:
+        session, seat = self.session, self.partner
+        me, companies = session.human, session.companies
+        rows: list[Row] = []
+        agreed = set()
+        for pact in session.bargains.between(me, seat):
+            offer = pact.offer
+            agreed |= {(term.deed, term.color) for term in (offer.ask, offer.give) if term is not None}
+            for doer, term, done in ((offer.to, offer.ask, pact.asked), (offer.speaker, offer.give, pact.given)):
+                if term is not None:
+                    rows.append(Words(f"Agreed: {'you' if doer == me else companies[doer]} will {wording.will(term, companies)}"
+                                      + (", done" if done else ""), "grey2"))
+        number = 1
+        said: set = set()
+        found = [self.dialled[idea.kind] if idea.kind in self.dialled else idea for idea in session.ideas(seat)]
+        found = [idea for idea in map(lambda idea: self._new(idea, agreed), found) if idea is not None]
+        for everyone in (False, True):
+            ideas = [idea for idea in found if (idea.ask is None) == everyone]
+            why = self._why_not(ideas[0].message(me, seat)) if ideas else ""
+            if not everyone and not session.bargains.talks(seat):
+                ideas, why = [], f"{companies[seat]} makes no deals"
+            if everyone and ideas and not why:
+                rows.append(Words("To everyone", "grey2", gap=2))
+            if why and why not in said:
+                rows.append(Words(why[:1].upper() + why[1:] + ".", "grey2"))
+                said.add(why)
+            for idea in ideas if not why else ():
+                rows.append(Offer(idea.kind, lambda i=idea: self._send(i), str(number), idea, companies,
+                                  lambda price, color, i=idea: self._dial(i, price, color)))
+                number += 1
+        return rows
+
+    @staticmethod
+    def _new(idea: Idea, agreed: set) -> Optional[Idea]:
+        """The idea about a colour that is not agreed on yet, None if all of it is."""
+        for _ in range(max(1, len(idea.colors))):
+            if (idea.term.deed, idea.term.color) not in agreed:
+                return idea
+            idea = idea.turned(0, 1)
+        return None
+
+    def _why_not(self, message: Message) -> str:
+        return self.session.bargains.refusal(message, self.session.committed)
+
+    def _dial(self, idea: Idea, price: int, color: int) -> None:
+        self.dialled[idea.kind] = idea.turned(price, color)
+        self.bargain_panel.refresh()
+
+    def _send(self, idea: Idea) -> None:
+        seat = self.partner
+        self.bargain_panel.close()
+        self.say(idea.message(self.session.human, seat))
+
+    # --- what you say --------------------------------------------------------------------------------
+    def say(self, message: Message) -> Verdict:
+        """One click, one word: no question whether you mean it."""
+        verdict = self.session.say(message)
+        if not verdict:
+            self.message(verdict.reason[:1].upper() + verdict.reason[1:] + ".")
+            return verdict
+        self.hear_bots(True)
+        return verdict
+
+    def answers(self, offer: Message) -> list[tuple[str, str, Message]]:
+        """What can be said to an offer: (words, key, message)."""
+        me, them, number = offer.to, offer.speaker, offer.number
+        found = [("Yes", "Y", Message(me, Act.ACCEPT, them, about=number)), ("No", "N", Message(me, Act.DECLINE, them, about=number))]
+        better = suggest.counter(offer, self.session.committed)
+        if better is not None and not self._why_not(better):
+            price = next((term.price for term in (better.give, better.ask) if term is not None and term.price is not None), None)
+            found.append((f"${price}?" if price is not None else "You too?", "O", better))
+        return found
+
+    def answer(self, key: str) -> None:
+        offer = self.bubbles.offer
+        message = next((message for _, name, message in self.answers(offer) if name == key), None) if offer is not None else None
+        if message is not None:
+            self.say(message)
+
+    # --- what the rivals say -------------------------------------------------------------------------
+    @property
+    def words_pending(self) -> bool:
+        """Whether a rival has the word: nothing is played until it has used it."""
+        return self.words is not None or self.session.talker is not None
+
+    def hear_bots(self, spoken: bool = False) -> None:
+        """Lets every rival that has the word speak. A slow one is waited for without stopping the window. `spoken`:
+        whether something was said just before."""
+        if self.words_after is not None:
+            self.root.after_cancel(self.words_after)
+            self.words_after = None
+        session = self.session
+        while session is not None and self.words_pending:
+            if self.words is None:
+                if self.thought is not None and self.thought.fits(session) and not self.thought.ready:
+                    break                          # one bot at a time: it may be the same one
+                seat = session.talker
+                self.words = Thought(session, session.words_choice(), threaded=getattr(session.agents[seat], "slow", False))
+                self.words.seat = seat
+            if not self.words.ready:
+                break
+            words, self.words = self.words, None
+            if words.session is session:
+                spoken = bool(session.words_play(words.seat, words.move())) or spoken
+        if session is not None and self.words_pending:
+            self.words_after = self.root.after(THINK_POLL_MS, self.hear_bots)
+        elif session is not None:
+            self._think_ahead()
+        if spoken:
+            self._append_log()
+            self.bubbles.listen()
+            self.place_deal_marks()
+
+    @property
+    def offer_waits(self) -> bool:
+        """Whether the one who plays next has an offer on show: it thinks once you have answered or gone on."""
+        bubbles = self.bubbles
+        return bubbles.offer is not None and not bubbles.passed and self.session.actor == bubbles.offer.speaker
+
+    def toggle_bargains(self) -> None:
+        self.bargaining.set(not self.bargaining.get())
+        if self.session is not None:
+            self.session.bargains.on = self.bargaining.get()
+            self.bubbles.forget_offer()
+            self.place_deal_marks()
+
+    def place_deal_marks(self) -> None:
+        """A small balloon at every rival with whom you have a deal, a yellow one if their offer waits for you."""
+        self.renderer.clear("deals")
+        session = self.session
+        if session is None or session.spectating or session.over or self.scene is None or self.drawn_state is None:
+            return
+        shown = self.bubbles.offer
+        asking = {offer.speaker for offer in session.offers() if shown is None or offer.number != shown.number}
+        for seat in range(session.config.players):
+            if seat == session.human or seat not in asking and not session.bargains.between(session.human, seat):
+                continue
+            rect = self.scene.rect_of(purse(seat), self.drawn_state)
+            picture = pixels(BALLOON, {"k": "ink", "w": "yellow" if seat in asking else "white"})
+            self.renderer.stamp(picture, *self.renderer.to_canvas(rect.x0 + MARK_X - 6, rect.y0 + 9), "deals")

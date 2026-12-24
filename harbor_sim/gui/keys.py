@@ -95,6 +95,8 @@ KEYS: tuple[Key, ...] = (
     Key(("g",), frozenset(M), "log"),
     Key(("v",), frozenset(M), "card"),
     Key(("m",), frozenset(M), "menu"),
+    Key(("t",), frozenset(M), "bargain"),
+    Key(("y",), frozenset(M), "answer", "Y"), Key(("n",), frozenset(M), "answer", "N"), Key(("o",), frozenset(M), "answer", "O"),
 )
 
 
@@ -174,6 +176,12 @@ class KeyboardController:
 
     def _card(self, arg, name) -> None:
         self.app.turn_card()
+
+    def _bargain(self, arg, name) -> None:
+        self.app.next_partner()
+
+    def _answer(self, key: str, name) -> None:
+        self.app.answer(key)
 
     def _menu(self, arg, name) -> None:
         self.app.chrome.open_menu()

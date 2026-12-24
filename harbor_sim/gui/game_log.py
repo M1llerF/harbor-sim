@@ -6,7 +6,7 @@ from typing import Optional
 
 from .panels import Panel, Words
 
-INK = {"turn": "yellow", "you": "orange", "talk": "white"}
+INK = {"turn": "yellow", "you": "orange", "talk": "white", "deal": "foam"}
 WIDTH, HEIGHT = 200, 162
 KEPT = 400                                        # the latest lines it shows
 
@@ -39,7 +39,7 @@ class LogPanel:
             place=lambda size, edges: (edges[2] - size[0] - 2, 330 - size[1])))
 
     def _rows(self) -> list[Words]:
-        return [Words(line, INK.get(tag, "grey1"), indent=6 if tag == "talk" else 0) for line, tag in self.lines[-KEPT:]]
+        return [Words(line, INK.get(tag, "grey1"), indent=6 if tag in ("talk", "deal") else 0) for line, tag in self.lines[-KEPT:]]
 
     def text(self) -> str:
         return "\n".join(line for line, _ in self.lines)

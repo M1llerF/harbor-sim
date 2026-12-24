@@ -142,5 +142,103 @@
  "dock_reply": [
   "Plenty of room at this dock, {other}! Just mind my paint!",
   "Next to my ship, {other}, yours looks tiny!"
+ ],
+ "ask_sell": [
+  "Sell me {crates} at {amount} from your {where}, darling!",
+  "Your {where}: {crates} at {amount} for me!"
+ ],
+ "ask_make": [
+  "Make {color}! I want {color}!",
+  "You make {color} for me, yes?"
+ ],
+ "ask_buy": [
+  "Buy my {crates} at {amount}! Best in port!",
+  "My {crates}, only {amount} each! Buy!"
+ ],
+ "ask_ship": [
+  "Take {color} to the island, quick!",
+  "Ship {color} to the island for me!"
+ ],
+ "ask_bid": [
+  "Bid {amount} on my cargo! It's worth double!",
+  "I want {amount} from you for my cargo!"
+ ],
+ "ask_pass": [
+  "Keep your hands off the Bank!",
+  "No Bank bids from you, darling!"
+ ],
+ "ask_shun": [
+  "Buy nothing from {other}! Nothing!",
+  "Not one crate from {other}, you hear?"
+ ],
+ "ask_rush": [
+  "Make {color} until it runs out!",
+  "Let's use up the {color}, fast!"
+ ],
+ "give_sell": [
+  "You get {crates} at {amount}."
+ ],
+ "give_make": [
+  "I make {color}!"
+ ],
+ "give_buy": [
+  "I buy {count} at {amount}!"
+ ],
+ "give_ship": [
+  "I ship the {color}!"
+ ],
+ "give_bid": [
+  "I bid {amount} on yours!"
+ ],
+ "give_pass": [
+  "I skip the Bank."
+ ],
+ "give_shun": [
+  "I buy nothing from {other}."
+ ],
+ "give_rush": [
+  "I use up {color}!"
+ ],
+ "loves": [
+  "{color} is my treasure! Nothing pays me more!",
+  "I adore {color}! Top of my card!"
+ ],
+ "hates": [
+  "{color}? Worth nothing to me!",
+  "Keep your {color}! It's my worst color!"
+ ],
+ "purse": [
+  "I can pay {amount}! Easily!",
+  "{amount}! That's what Rosa can spend!"
+ ],
+ "leads": [
+  "{other} is winning! Do something!",
+  "Look at {other}! Way ahead of us all!"
+ ],
+ "accept": [
+  "Deal! {deal}. You won't regret it!",
+  "Yes! {deal}! Rosa says so!",
+  "{deal}? Done, darling!"
+ ],
+ "decline": [
+  "{deal}? Ha! No!",
+  "No, no, no. Not {deal}.",
+  "{deal}? Not for Rosa!"
+ ],
+ "counter": [
+  "Too cheap!",
+  "Better idea!"
+ ],
+ "word_kept": [
+  "I promised {deal}. Rosa delivers!",
+  "There: {deal}. As I said!"
+ ],
+ "word_broke": [
+  "I said {deal}? I say a lot of things!",
+  "{deal}? Oh, I forgot, darling!"
+ ],
+ "wronged": [
+  "{other} promised {deal}! Where is it?",
+  "{deal}, said {other}. All lies!"
  ]
 }

@@ -38,6 +38,8 @@ SHORTCUTS = (
     ("Enter", "Take what is selected, or finish"),
     ("G, M", "The game log, the menu"),
     ("V", "Look at your card, or cover it (with several players)"),
+    ("T", "Talk to a rival, again for the next one"),
+    ("Y, N, O", "Answer an offer: yes, no, the third button"),
     ("F1", "The rules"),
     ("F11", "Full screen on or off"),
     ("?", "This list"),

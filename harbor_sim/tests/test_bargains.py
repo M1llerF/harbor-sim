@@ -1,0 +1,57 @@
+"""Offers and deals at the table: who is asked, what a person sees of them, and that they change nothing by themselves."""
+
+import json
+
+from harbor_sim.components import Color
+from harbor_sim.gui.talk import OFFER, WIDTH
+from harbor_sim.interact.bots import PERSON
+from harbor_sim.interact.session import GameConfig, GameSession
+from harbor_sim.parley import Act, Deed, Message, Term
+from harbor_sim.state import Side
+from harbor_sim.tests.test_gui import Pointer, window     # noqa: F401 (the fixture)
+from harbor_sim.zones import purse
+
+
+def offer(speaker, to, price=2):
+    return Message(speaker, Act.OFFER, to, Term(Deed.SELL, Color.RED, Side.FACTORY, price), Term(Deed.BUY, Color.RED, None, price, to))
+
+
+def test_words_are_kept_but_move_nothing(tmp_path):
+    session = GameSession(GameConfig(players=3, human_seat=0, bots=["random"] * 3, seed=2, record_dir=str(tmp_path)))
+    before, moves = session.committed.clone(), session.moves_played
+    assert not session.bargains.talks(1) and session.talker is None          # the random bot has nothing to say
+    assert session.say(offer(0, 1)) and session.talker is None
+    assert not session.say(offer(1, 0))                                      # nobody speaks for a rival
+    assert session.committed == before and session.moves_played == moves
+    said = [row for path in tmp_path.iterdir() for row in map(json.loads, open(path, encoding="utf-8")) if "said" in row]
+    assert [row["speaker"] for row in said] == [0]
+    session.bargains.on = False
+    assert not session.say(offer(0, 2)) and session.offers() == []
+
+
+def test_an_offer_waits_for_its_own_person():
+    session = GameSession(GameConfig(players=3, human_seat=0, bots=["random", PERSON, "random"], seed=2))
+    assert session.humans == (0, 1) and session.human == 0
+    assert session.say(offer(0, 1)) and session.offers() == []
+    session.human = 1
+    assert [message.speaker for message in session.offers()] == [0]
+
+
+def test_an_offer_is_made_and_answered_with_one_click(window):              # noqa: F811
+    window.start(GameConfig(players=4, human_seat=0, bots=["heuristic"] * 4, seed=4))
+    window._cancel_tick()
+    session, pointer = window.session, Pointer(window)
+    pointer.click(window.scene.rect_of(purse(1), window.drawn_state).center)
+    assert window.bargain_panel.open and window.partner == 1
+    window.bargain_panel.key("1")
+    words = session.bargains.parley.messages
+    assert words[0].speaker == 0 and words[0].to == 1 and not window.bargain_panel.open
+    assert any(message.about == 0 for message in words[1:]), "the rival answers at once"
+
+    session.bargains.say(offer(2, 0), session.committed, len(session.log))
+    window.bubbles.listen()
+    assert window.bubbles.offer.speaker == 2 and window.bubbles.showing[OFFER][2].shape[1] <= WIDTH
+    moves = session.moves_played
+    pointer.click(next(hot for hot in window.bubbles.hot if hot.command == "Y").rect.center)
+    assert words[-1].act is Act.ACCEPT and window.bubbles.offer is None and session.moves_played == moves
+    assert [pact.offer.speaker for pact in session.bargains.between(0, 2)] == [2]

@@ -23,7 +23,8 @@ SEATINGS = ((4, 1), (3, 0))
 
 
 def bot_states(players: int, seed: int = 3, every: int = 25, moves: int = 200):
-    session = GameSession(GameConfig(players=players, human_seat=None, bots=["heuristic"] * players, seed=seed))
+    session = GameSession(GameConfig(players=players, human_seat=None, bots=["heuristic"] * players, seed=seed,
+                                     bargaining=False))
     states = []
     for n in range(moves):
         if session.over or not session.bots_may_act:

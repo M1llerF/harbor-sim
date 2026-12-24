@@ -56,11 +56,20 @@ The table is pixel art on a 640 x 360 grid, shown full screen at a whole-number 
 - **Wait for Next**, in the menu, chooses between a stop after each move, a stop after each turn, or none. With none, each move still stays long enough to read. **Time to read** makes that shorter or longer.
 
 **Your rivals talk.** Each company has a character: Rosa (orange), The Duchess (purple), Old Finn (teal), Pip (pink) and Mr. Crane (black). They speak in bubbles from their ships, one conversation at a time. A bubble goes once you have had time to read it, or when its turn is over. The LOG keeps every word.
-- When they name a number for a sealed bid, it is sometimes their real bid and sometimes a bluff. Some keep their word far more often than others.
+- When they name a sum before a sealed bid, it is sometimes true and sometimes a bluff. Some keep their word far more often than others.
 - "I suspect your best colour is red" is a real suspicion, and it can be wrong. The house bot says what it actually believes about the scoring cards. The simpler bots guess from the bids everyone has seen.
-- The bots do not listen to the talk, and it never changes how they play. Nobody's scoring card is ever given away.
-- **Who's who**, in the menu, shows what each rival seems to be up to, how they have been bidding, and how often a number they named was true. The menu also hides the bubbles.
+- Plain remarks never change how a bot plays. Offers do, see below. Nobody's scoring card is ever given away.
+- **Who's who**, in the menu, shows what each rival seems to be up to and how they have been bidding. The menu also hides the bubbles.
 - To add or change lines, edit the files in `interact/voices/`, then run `python -m harbor_sim.interact.voice_lines` to check them.
+
+**Deals.** You can bargain with your rivals, as at a real table. It is only talk: no deal is binding, nobody pays for breaking one, and a rival may lie to you as you may lie to them.
+- **Click a rival's company panel** (or press **T**) for a short list of what you could say to them now, such as "Sell me blue at $1 from your factory". One click, or its number, says it. The **-** and **+** change the price, and a click on a crate with a small arrow changes its colour. You can do this at any time, also in a rival's turn.
+- **An offer to you** is a bubble with buttons: **Yes** (Y), **No** (N) and often a third one (O) that asks for a better price or for the same in return. You need not answer. The game goes on, and the offer lapses by itself after one round.
+- **A small balloon on a rival's company panel** means that you have a deal with them. Click the panel to see what was agreed. A yellow balloon means that an offer of theirs still waits: click the panel to see it again.
+- A deal does nothing by itself, each side has to do its part. Who agreed to buy still has to go there and buy. Who agreed to sell at a price still has to move the goods to that price (with **PRICE**, for example) and leave them there until the end of their turn.
+- Each side has until the end of its next whole turn. Then the balloon goes, whether the deal was kept or not. The LOG tells what became of it, and the rivals remember who kept their word to them.
+- What is said stands in the LOG in light blue and in quotation marks. Moves are not in quotation marks: a rival's are grey, yours are orange.
+- **Offers and deals**, in the menu, turns all of it off.
 
 **The win bar** stands right of your board, as in chess programs. It shows how likely you are to win, and the white line on it is an even share.
 - After each of your actions, the plate on top shows what that action changed: **+7** means your chance to win went up by 7 points, **-7** that it went down. Otherwise it shows the chance itself, such as 34%.
@@ -90,7 +99,7 @@ The table is pixel art on a 640 x 360 grid, shown full screen at a whole-number 
   - Wait for Next: after each move, after each turn, or never, and the time to read without it,
   - the bot delay: 0 to 2 s per bot move, with each move animated within it,
   - the bots playing or paused,
-  - the speech bubbles, and the smoke, trucks and gulls, on or off,
+  - the speech bubbles, offers and deals, and the smoke, trucks and gulls, on or off,
   - Time of day: Cycle (a day of about ten minutes), Always day or Always night. It is only for show.
 
   Below them are New game, Who's who, the rules (also **F1**), the keyboard shortcuts (also **?**) and Quit. Click one or press its number.
@@ -162,6 +171,8 @@ You can play a whole game without the mouse. The keys follow the action that is 
 | **Ctrl+A** | Select everything in the highlighted place. Press again for everything that can move |
 | **Enter** | Choose the highlighted option, set the amount, take the selection in a picking step, or **Done** |
 | **V** | Look at your scoring card, or cover it (with several players) |
+| **T** | Talk to a rival, again for the next one. **1** to **9** or **Enter** says a line, **Left** and **Right** change its price, **C** its colour |
+| **Y**, **N**, **O** | Answer an offer: yes, no, or the third button |
 | **Backspace** | Take back the last choice or placement (a group move counts as one). With no action running, **Undo** |
 | **Esc** | Close a panel or the log, else clear the selection, else cancel the action |
 | **G**, **M** | The game log, the menu |
@@ -184,6 +195,7 @@ Pick **Another player** for a seat in the New game panel. Everyone uses the same
 - The scoring card lies face down in its owner's colour. Click it or press V to look at it. It is covered again as soon as your turn or answer is final.
 - The win bar knows your card, so it only shows while the card is open.
 - A sealed bid is on the screen while you choose it, so the others have to look away then. Afterwards nobody sees it, not even in the log, until all the bids are opened.
+- An offer to somebody else waits quietly until they are at the controls.
 - The table stays the way it is, with the first player's board at the bottom left.
 
 ### Your turn is undoable until you confirm it

@@ -142,5 +142,103 @@
  "dock_reply": [
   "Mind my paintwork, {other}, and we shall get along.",
   "Keep to your side of the dock, {other}. Thank you."
+ ],
+ "ask_sell": [
+  "Kindly sell me {crates} at {amount} from your {where}.",
+  "Would your {where} sell me {crates} at {amount}?"
+ ],
+ "ask_make": [
+  "Would you make {color}, please?",
+  "I should like you to make {color}."
+ ],
+ "ask_buy": [
+  "Do buy my {crates} at {amount}.",
+  "May I offer my {crates} at {amount}?"
+ ],
+ "ask_ship": [
+  "Please bring {color} to the island.",
+  "Would you ship {color} to the island?"
+ ],
+ "ask_bid": [
+  "I expect {amount} from you for my cargo.",
+  "Would you bid {amount} on my cargo?"
+ ],
+ "ask_pass": [
+  "Please stay out of the Bank.",
+  "Kindly leave the Bank alone."
+ ],
+ "ask_shun": [
+  "I ask you to buy nothing from {other}.",
+  "Pray buy nothing from {other}."
+ ],
+ "ask_rush": [
+  "Let us use up the {color}.",
+  "Please make {color} until it is gone."
+ ],
+ "give_sell": [
+  "I sell you {crates} at {amount}."
+ ],
+ "give_make": [
+  "I shall make {color}."
+ ],
+ "give_buy": [
+  "I shall buy {count} at {amount}."
+ ],
+ "give_ship": [
+  "I shall ship {color}."
+ ],
+ "give_bid": [
+  "I bid {amount} on yours."
+ ],
+ "give_pass": [
+  "I shall leave the Bank."
+ ],
+ "give_shun": [
+  "I shun {other} too."
+ ],
+ "give_rush": [
+  "I shall use {color} too."
+ ],
+ "loves": [
+  "{color} suits me best, I confess.",
+  "{color} is worth the most to me."
+ ],
+ "hates": [
+  "{color} is of no use to me.",
+  "I care the least for {color}."
+ ],
+ "purse": [
+  "I can spend {amount}, not a dollar more.",
+  "My purse allows {amount}."
+ ],
+ "leads": [
+  "{other} is winning. How vulgar.",
+  "I fear {other} is ahead of us all."
+ ],
+ "accept": [
+  "Agreed: {deal}. You have my word.",
+  "{deal}. Very well, I accept.",
+  "A fair deal: {deal}."
+ ],
+ "decline": [
+  "{deal}? I must decline.",
+  "No, thank you. Not {deal}.",
+  "{deal}? Out of the question."
+ ],
+ "counter": [
+  "Not quite.",
+  "Rather this."
+ ],
+ "word_kept": [
+  "I promised {deal}. A Duchess keeps her word.",
+  "{deal}, as agreed."
+ ],
+ "word_broke": [
+  "About {deal}. I regret nothing.",
+  "{deal}? Circumstances have changed."
+ ],
+ "wronged": [
+  "{other} promised {deal}. How disappointing.",
+  "{other}, I was promised {deal}."
  ]
 }
