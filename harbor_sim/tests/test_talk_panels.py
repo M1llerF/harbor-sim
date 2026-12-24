@@ -54,7 +54,7 @@ def test_common_offers_can_be_made_with_the_keyboard_alone_and_the_table_stays_a
         assert session.committed.players[0].cash == before and session.turn is None and session.flow is None
     for seat in (1, 2):                                               # two red, name your price. Then a boycott of the two others
         window.bargain(seat)
-        press("0 s Down 2 Down r Down Left minus n Return" if seat == 1 else "0 b b b b Down p p Down Right plus minus u u Return")
+        press("0 s Down 2 Down r Down plus Right Return" if seat == 1 else "0 b b b b Down p p Down Right plus minus Right Right Return")
         assert not window.panels.stack
     red, boycott = said
     assert (red.ask.deed, red.ask.count, red.ask.color, red.ask.price) == (Deed.SELL, 2, Color.RED, OPEN)

@@ -3,8 +3,8 @@
 One value: plain faces, the chosen one has a white frame. Several values: a small box with a tick in front of each face,
 and a click adds one or takes it out. A grey tick is only a suggestion, and the first click takes its place.
 A line is one place for the keyboard, marked with a yellow bar and a yellow label. Left and Right go through everything
-in it, or along its boxes, where the one that Space ticks has a yellow frame. A letter goes to the next face that begins
-with it, a digit is the number itself, and + and - go up and down."""
+in it, with a dial as one of its faces, or along its boxes, where the one that Space ticks has a yellow frame. A letter
+goes to the next face that begins with it, a digit is the number itself, and + and - turn the dial."""
 
 from __future__ import annotations
 
@@ -93,7 +93,7 @@ class Choose(Row):
     closed: Any = ()                               # values that cannot be chosen now, or {value: why}
     refuse: Callable[[str], object] = None         # is told why
     several: bool = False
-    cursor: dict = field(default_factory=dict)
+    cursor: dict = field(default_factory=dict)     # (and where a dial was before another face was chosen)
     lit: Callable[[Any], bool] = None              # whether a value is chosen, if that is not plain from `value`
     say: Callable[[Any], str] = "${}".format       # the words for a value on a dial
     fresh: bool = False                            # what is chosen is only a suggestion so far
@@ -121,6 +121,15 @@ class Choose(Row):
 
     def chosen(self, value) -> bool:
         return self.lit(value) if self.lit is not None else value in self.value if self.several else value == self.value
+
+    @property
+    def kept(self) -> Any:
+        """Where the dial stands, or where it stood last while something else is chosen."""
+        values = [value for value, _ in self.options]
+        if self.value in values:
+            self.cursor[self.name] = self.value
+        last = self.cursor.get(self.name)
+        return last if last in values else values[0]
 
     def paint(self, sheet: Sheet, x, y, width, focus, first, colour_of=str) -> None:
         lit = focus is not None
@@ -150,7 +159,7 @@ class Choose(Row):
             sheet.box(at + 1, y + 1, at + DIAL - 1, y + H - 1, "asphalt")
             sheet.words("-" if sign < 0 else "+", at + 3, y + 2, "steel" if self.value == end else "white")
             sheet.spot(at - 1, y, at + DIAL + 1, y + H + 1, self.name, command=lambda s=sign: self.turn(s), value=first)
-        words = self.say(self.value if known else values[0])
+        words = self.say(self.kept)
         sheet.words(words, x + (self.width() - lettering.width(words)) // 2, y + 2, "white" if known else "steel")
         if known:
             for a, b in ((y, y + 1), (y + H - 1, y + H)):
@@ -178,6 +187,9 @@ class Choose(Row):
             self.cursor[self.name] = self.options[(self._at() + delta) % len(self.options)][0]
             return True
         values = [value for value, _ in self.options if value not in self.closed]
+        if self.dial and self.value not in values:
+            self.change(self.kept)
+            return True
         k = values.index(self.value) + delta if self.value in values else 0
         self.change(values[max(0, min(len(values) - 1, k)) if self.dial else k % len(values)])
         return True
@@ -193,7 +205,7 @@ class Choose(Row):
             return self._digit(digit, values)
         if self.dial or len(name) != 1 or not name.isalpha():
             return False
-        k = next((k for k, value in enumerate(values) if self.chosen(value)), -1) if not self.several else self._at()
+        k = next((k for k, value in enumerate(values) if self.chosen(value)), -1) if not self.several else self._at() if self.name in self.cursor else -1
         if self.fresh and not self.several:
             k = -1                                 # (what is only suggested may well be what the letter means)
         found = [j % len(values) for j in range(k + 1, k + 1 + len(values))
@@ -203,7 +215,7 @@ class Choose(Row):
         return True
 
     def _digit(self, digit: str, values: list) -> bool:
-        faces = {_named(face).split(" ")[0]: value for value, face in self.options}
+        faces = {(self.say(value) if self.dial else _named(face)).split(" ")[0]: value for value, face in self.options}
         if self.dial and type(values[0]) is int:
             typed = f"{self.value}{digit}" if type(self.value) is int else digit
             found = next((n for n in (int(typed), int(digit)) if n in values), None)
@@ -233,20 +245,21 @@ class InLine(Row):
     def _dialled(self) -> Optional[Choose]:
         return next((choice for choice in self.choices if choice.dial), None)
 
-    def turn(self, delta: int, around: bool = True) -> bool:
-        """One further in all that the line has, from its end to its start if it goes `around`."""
-        if self.choices[0].several:
+    def turn(self, delta: int) -> bool:
+        """To the next face of the line, from its end to its start. The dial is one of them, if there are others."""
+        if self.choices[0].several or len(self.choices) == 1:
             return self.choices[0].turn(delta)
-        found = [(choice, value) for choice in self.choices for value, _ in choice.options if value not in choice.closed]
+        found = [(choice, value) for choice in self.choices for value in (
+            [choice.kept] if choice.dial else [value for value, _ in choice.options if value not in choice.closed])]
         k = next((k for k, (choice, value) in enumerate(found) if choice.chosen(value)), -1 if delta > 0 else 0) + delta
-        choice, value = found[k % len(found) if around else max(0, min(len(found) - 1, k))]
-        if not choice.chosen(value):
-            choice.pick(value)
+        choice, value = found[k % len(found)]
+        choice.pick(value)
         return True
 
     def type(self, name: str) -> bool:
         if name in PLUS or name in MINUS:
-            return self.choices[0].several or self.turn(1 if name in PLUS else -1, around=False)
+            dial = self._dialled()
+            return dial.turn(1 if name in PLUS else -1) if dial is not None else True
         if name == "space" and not self.choices[0].several:
             return self.turn(1)
         if name.removeprefix("KP_").isdigit():
@@ -272,7 +285,7 @@ class InLine(Row):
 
     def height(self, width: int) -> int:
         _, y, w = self._places(width)[-1]
-        return y + self.choices[-1].height(w) + 1
+        return y + self.choices[-1].height(w)
 
     def paint(self, sheet, x, y, width, focus, first) -> None:
         if focus is not None:

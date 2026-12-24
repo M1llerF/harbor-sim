@@ -33,7 +33,7 @@ def answers_panel(app, place) -> Panel:
             return waiting(last)
         later = session.bargains.parley.instead_of(last) if last.act is Act.OFFER else None
         if later is not None:
-            return Reply(seat, f"Heard a later offer instead: \"{wording.sentence(later.ask, later.give, companies)}\"", (), colour_of, marks.REFUSED, "grey2")
+            return Reply(seat, f"{'Heard' if mine else 'Has made'} a later offer instead: \"{wording.sentence(later.ask, later.give, companies)}\"", (), colour_of, marks.REFUSED, "grey2")
         if last.act is Act.OFFER:
             return Reply(seat, "Has not answered yet." if mine else f"\"{wording.sentence(last.ask, last.give, companies)}\" (too late now)",
                          (), colour_of, marks.WAITING, "grey2")

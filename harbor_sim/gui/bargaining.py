@@ -21,6 +21,7 @@ from ..parley import BROKEN, COUNTERS, EXPIRED, KEPT, LAPSED, Act, Message, Pact
 from ..zones import purse
 from . import company_panel
 from .answers import answers_panel
+from .choices import MINUS, PLUS
 from .deal_rows import Marked, Reply
 from .offer_panel import offer_panel
 from .pacing import THINK_POLL_MS, Thought
@@ -103,6 +104,9 @@ class Offer(Item):
         return True
 
     def type(self, name: str) -> bool:
+        if name in PLUS or name in MINUS:
+            self.turned(1 if name in PLUS else -1, 0)
+            return True
         if name.lower() != "c" or len(self.idea.colors) < 2:
             return False
         self.turned(0, 1)
@@ -152,6 +156,7 @@ class Bargaining:
             return self._bargain_rows() if panel.tab == "talk" else company_panel.rows(self, seat, panel.tab, self.session.past)
         shown = [None]
         panel = Panel(name, rows, modal=False, popup=True, place=self._beside(seat), tab=page, tall=company_panel.TALL, passes=TALK_KEYS,
+                      corner="Tab: page" if seat == self.session.human else "Tab: page  T: next rival",
                       tabs=lambda: company_panel.pages(self, seat, self.session.past))
         self.bargain_panel = self.panels.open(panel)
 
@@ -172,8 +177,8 @@ class Bargaining:
 
     def counter(self, offer: Message) -> None:
         """The answer to an offer with other terms: the same panel, with theirs turned round. Then back to where it was."""
-        back = self.show_answers if self.answers_open else lambda: self.bargain_panel.close()
-        self._open_builder(self.session.counter(offer), offer.speaker, back, back)
+        after = self.show_answers if self.answers_open else lambda: self.bargain_panel.close()
+        self._open_builder(self.session.counter(offer), offer.speaker, self.show_answers, after)
 
     def _open_builder(self, offer: OwnOffer, seat: int, back: Callable[[], object], after: Callable[[], object]) -> None:
         def send() -> None:
