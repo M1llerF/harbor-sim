@@ -234,11 +234,39 @@
   "See? {deal}! Just like I said!"
  ],
  "word_broke": [
-  "I know I said {deal}. Sorry!",
-  "Oh no, {deal}! I forgot!"
+  "I said I'd {do}, but I changed my mind! Sorry!",
+  "So, I didn't {do}. I found a better deal! Sorry!",
+  "I know I said I'd {do}. Then I had another idea!",
+  "I decided not to {do}. Please don't be mad!",
+  "I was going to {do}! But things changed!"
  ],
  "wronged": [
   "Hey! {other} promised {deal}!",
   "{other}! You said {deal}!"
+ ],
+ "word_lapsed": [
+  "I really wanted to {do}, but I couldn't!",
+  "Aw, I couldn't {do}! It wasn't possible!"
+ ],
+ "ask_lower": [
+  "Could your {where} ask {amount} or less?",
+  "Please ask just {amount} in your {where}!"
+ ],
+ "give_lower": [
+  "My {where} asks {amount} or less!"
+ ],
+ "ask_visit": [
+  "Come and visit my harbor! Please!",
+  "Could you sail to my harbor?"
+ ],
+ "give_visit": [
+  "I'll visit your harbor!"
+ ],
+ "ask_yield": [
+  "Please don't outbid me!",
+  "Could you not outbid me? Please?"
+ ],
+ "give_yield": [
+  "I won't outbid you!"
  ]
 }

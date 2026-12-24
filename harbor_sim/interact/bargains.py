@@ -5,29 +5,59 @@ as soon as somebody makes it an offer (`due`). What it says comes in through `he
 word goes to the table talk (table_talk.py), which gives it the character's voice. Deals are only watched: nothing
 here changes the game.
 
+People who share the screen are never there at the same time. What one of them has to hear while another plays waits for
+them (`waiting_for`): offers, the answers to their own offers with the offer said again, and what became of their deals.
+
 Bots could bother people more than is fun, so they are held back here: one open offer to a person at a time, the same
 one not again for a while, and none at all to somebody who never answers, until that person speaks again."""
 
 from __future__ import annotations
 
-from typing import Iterable, Optional, Sequence
+from dataclasses import dataclass
+from typing import Callable, Iterable, Optional, Sequence
 
 from ..decisions import ChooseAction, ChooseBid
-from ..parley import Act, Message, Pact, Parley
+from ..parley import KEPT, Act, Message, Pact, Parley, Term
 from ..state import GameState
+from . import wording
 from .table_talk import TableTalk
 
 MOST_SAID = 3        # messages that are taken from one answer of a bot
 IGNORED = 3          # offers in a row without an answer, after which bots leave a person alone
 AGAIN = 3            # rounds before a bot asks a person for the same thing again
+OFFER, ANSWER = "offer", "answer"    # kinds of news, beside what can become of a promise
+
+
+@dataclass(frozen=True)
+class Fate:
+    """What became of a promise that `doer` gave to `other`: KEPT, BROKEN or LAPSED."""
+    doer: int
+    other: int
+    term: Term
+    kind: str
+    pact: Pact
+
+
+@dataclass(frozen=True)
+class News:
+    """Something that a person has to hear once they are at the controls. `kind` is OFFER, ANSWER or a fate."""
+    kind: str
+    seat: int                      # whom it comes from
+    text: str                      # the facts, with the offer they are about
+    said: str = ""                 # and in the words of whoever said it
+    message: Optional[Message] = None
 
 
 class Bargains:
-    def __init__(self, agents: Sequence, people: Iterable[int], talk: TableTalk):
+    def __init__(self, agents: Sequence, people: Iterable[int], talk: TableTalk, present: Callable[[int], bool] = lambda seat: True):
+        """`present` says whether a person can hear now what is said to them."""
+        self.present = present
         self.agents, self.people, self.talk = agents, frozenset(people), talk
         self.parley = Parley(len(agents))
         self.on = True
         self.running: list[Pact] = []
+        self.fates: list[Fate] = []              # what became of every promise so far
+        self.news: dict[int, list[News]] = {seat: [] for seat in self.people}
         self.mute: set[int] = set()              # bots whose talking failed
         self._offers: list[Message] = []         # offers to bots that have not had the word since
         self._opened: Optional[tuple] = None     # the last moment at which the deciding bot had the word
@@ -43,6 +73,23 @@ class Bargains:
     def between(self, a: Optional[int], b: int) -> list[Pact]:
         """The deals of two seats that are not settled yet."""
         return [pact for pact in self.running if {pact.offer.speaker, pact.offer.to} == {a, b}]
+
+    def settled(self, a: Optional[int], b: int) -> list[Fate]:
+        """How the promises between two seats ended, the newest last."""
+        return [fate for fate in self.fates if {fate.doer, fate.other} == {a, b}]
+
+    def waiting_for(self, seat: int, state: GameState) -> list[News]:
+        """What this person has not heard yet, in order, then the offers that wait for their answer."""
+        return self.news.get(seat, []) + [
+            News(OFFER, offer.speaker, f"{self.talk.companies[offer.speaker]} offers: {self._said(offer)}.", "", offer)
+            for offer in self.open_to(seat, state)]
+
+    def told(self, seat: int) -> None:
+        """The person has heard it. Offers stay until they are answered or too old."""
+        self.news[seat] = []
+
+    def _said(self, offer: Message) -> str:
+        return wording.words(wording.phrase(offer.ask, offer.give, self.talk.companies))
 
     def refusal(self, message: Message, state: GameState) -> str:
         return self.parley.refusal(message, state) if self.on else "deals are off, see the menu"
@@ -93,7 +140,16 @@ class Bargains:
         elif said.act is Act.ACCEPT:
             self.running.append(Pact(offer, said.turn))
         self.talk.utter(said, offer, state, lines, self.people)
+        if offer is not None and said.to in self.people and not self.present(said.to):
+            self._answered(said, offer)
         return said
+
+    def _answered(self, said: Message, offer: Message) -> None:
+        """The answer to an offer, for somebody who made it in an earlier turn of theirs."""
+        who = self.talk.companies[said.speaker]
+        answer = {Act.ACCEPT: "said yes.", Act.DECLINE: "said no."}.get(
+            said.act, "wants something else for it.")
+        self.news[said.to].append(News(ANSWER, said.speaker, f"You offered {who}: {self._said(offer)}. {who} {answer}", "", said))
 
     def _polite(self, message: Message, state: GameState) -> bool:
         if message.act is not Act.OFFER or message.about is not None or message.to not in self.people or message.ask is None:
@@ -110,18 +166,30 @@ class Bargains:
         return ignored < IGNORED and not again
 
     # --- what became of it ---------------------------------------------------------------------------
-    def follow(self, turn: int, actor: int, move, events: Sequence, after: GameState, lines: int) -> None:
-        """A move that is final. Whoever took part in a deal that ends with it is told, and the table may hear of it."""
+    def follow(self, turn: int, actor: int, move, events: Sequence, after: GameState, log: list[str]) -> None:
+        """A move that is final. What it does to a deal goes into the log as a fact, whoever took part is told, and the
+        table may hear of it."""
         for pact in list(self.running):
-            before = pact.asked, pact.given
-            pact.follow(turn, actor, move, events, after)
             offer = pact.offer
-            for doer, other, term, was, now in ((offer.to, offer.speaker, offer.ask, before[0], pact.asked),
-                                                (offer.speaker, offer.to, offer.give, before[1], pact.given)):
-                if now is not None and was is None:
-                    self.talk.outcome(doer, other, term, now, term is offer.ask, lines, self.people)
+            sides = {"asked": (offer.to, offer.speaker, offer.ask), "given": (offer.speaker, offer.to, offer.give)}
+            settled = pact.follow(turn, actor, move, events, after)
+            if len(settled) > 1 and wording.mirrored(offer.ask, offer.give):
+                settled = settled[1:]                # one sale: whoever bought kept their word, and so did the seller
+            for side, kind in settled:
+                self._settle(Fate(*sides[side], kind, pact), side == "asked", log)
             if pact.over:
                 self.running.remove(pact)
                 for seat in (offer.to, offer.speaker):
                     if hasattr(self.agents[seat], "settled"):
                         self.agents[seat].settled(pact)
+
+    def _settle(self, fate: Fate, asked: bool, log: list[str]) -> None:
+        self.fates.append(fate)
+        doer, other, companies = fate.doer, fate.other, self.talk.companies
+        fact = wording.fate(companies[doer], companies[other], fate.term, fate.kind, fate.pact.lapsed, companies)
+        log.append(fact)
+        hears = {seat for seat in (doer, other) if seat in self.people and not self.present(seat)}
+        said = self.talk.outcome(doer, other, fate.term, fate.kind, asked, len(log), self.people, bool(hears))
+        for seat in hears:
+            if seat == other or fate.kind != KEPT:   # (what they did themselves, they know)
+                self.news[seat].append(News(fate.kind, doer if seat == other else other, fact, said))

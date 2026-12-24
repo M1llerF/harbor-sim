@@ -234,11 +234,39 @@
   "{deal}, as agreed."
  ],
  "word_broke": [
-  "About {deal}. I regret nothing.",
-  "{deal}? Circumstances have changed."
+  "I said I would {do}. Circumstances have changed.",
+  "I shall not {do} after all. I regret it, truly.",
+  "I must go back on my word to {do}. Do forgive me.",
+  "I was to {do}. A lady may change her mind.",
+  "To {do} no longer suits me. I say so openly."
  ],
  "wronged": [
   "{other} promised {deal}. How disappointing.",
   "{other}, I was promised {deal}."
+ ],
+ "word_lapsed": [
+  "I meant to {do}, but it could not be done.",
+  "Alas, I could not {do}. Nobody is to blame."
+ ],
+ "ask_lower": [
+  "Would your {where} ask {amount} or less?",
+  "Kindly ask no more than {amount} in your {where}."
+ ],
+ "give_lower": [
+  "My {where} asks {amount} or less."
+ ],
+ "ask_visit": [
+  "Do pay my harbor a visit.",
+  "Would you call at my harbor?"
+ ],
+ "give_visit": [
+  "I shall visit your harbor."
+ ],
+ "ask_yield": [
+  "Kindly do not outbid me.",
+  "I ask you to leave the last bid to me."
+ ],
+ "give_yield": [
+  "I shall not outbid you."
  ]
 }

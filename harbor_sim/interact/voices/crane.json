@@ -234,11 +234,39 @@
   "{deal}. Account settled."
  ],
  "word_broke": [
-  "{deal}? A clerical error.",
-  "{deal}? It no longer pays."
+  "I said I would {do}. It no longer pays. Nothing personal.",
+  "I decided not to {do}. It is only business.",
+  "I was to {do}. I found a better deal.",
+  "{do}, as agreed? Our agreement is off.",
+  "You did not seriously expect me to {do}, did you?"
  ],
  "wronged": [
   "{other} owes me {deal}. Noted.",
   "Unpaid: {deal}. Signed, {other}."
+ ],
+ "word_lapsed": [
+  "I could not {do}. The file is closed.",
+  "{do}? No longer possible. No debts on either side."
+ ],
+ "ask_lower": [
+  "Lower your {where} to {amount} or less.",
+  "Proposal: {amount} at most in your {where}."
+ ],
+ "give_lower": [
+  "My {where} asks {amount} or less."
+ ],
+ "ask_visit": [
+  "Bring your ship to my harbor.",
+  "Proposal: you visit my harbor."
+ ],
+ "give_visit": [
+  "I visit your harbor."
+ ],
+ "ask_yield": [
+  "Do not outbid me.",
+  "Proposal: your bids stay below mine."
+ ],
+ "give_yield": [
+  "I do not outbid you."
  ]
 }

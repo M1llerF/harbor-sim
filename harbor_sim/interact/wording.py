@@ -9,28 +9,33 @@ from __future__ import annotations
 from typing import Optional, Sequence, Union
 
 from ..components import Color
-from ..parley import Act, Deed, Message, Term
+from ..parley import BROKEN, KEPT, REFRAINS, Act, Deed, Message, Term
 
 PRICE = "{price}"
 COLOR = "{color}"
 Part = Union[str, Color, int]        # words, a colour, or a sum of dollars
 
 # {n} is the count with a space, but nothing for one container. {who} is a company, {where} a store.
-ASK = {Deed.SELL: "Sell me {n}{color} at {price} from your {where}", Deed.MAKE: "Make {color}",
+ASK = {Deed.SELL: "Sell me {n}{color} at {price} from your {where}", Deed.MAKE: "Make {n}{color}",
        Deed.BUY: "Buy my {n}{color} at {price}", Deed.SHIP: "Bring {color} to the island",
        Deed.BID: "Bid {price} on my cargo", Deed.PASS: "Stay out of the Bank", Deed.SHUN: "Buy nothing from {who}",
-       Deed.RUSH: "Use up the {color}"}
-GIVE = {Deed.SELL: "I sell you {n}{color} at {price}", Deed.MAKE: "I make {color}", Deed.BUY: "I buy {n}{color} at {price}",
+       Deed.RUSH: "Use up the {color}", Deed.LOWER: "Ask {price} or less in your {where}", Deed.VISIT: "Visit my harbor",
+       Deed.YIELD: "Do not outbid me"}
+GIVE = {Deed.SELL: "I sell you {n}{color} at {price}", Deed.MAKE: "I make {n}{color}", Deed.BUY: "I buy {n}{color} at {price}",
         Deed.SHIP: "I ship {color}", Deed.BID: "I bid {price} on yours", Deed.PASS: "I stay out of the Bank",
         Deed.SHUN: "I buy nothing from {who}", Deed.RUSH: "I use up {color}",
+        Deed.LOWER: "I ask {price} or less in my {where}", Deed.VISIT: "I visit your harbor", Deed.YIELD: "I do not outbid you",
         Deed.LOVES: "I love {color}", Deed.HATES: "I hate {color}", Deed.PURSE: "I can pay {price}",
         Deed.LEADS: "{who} is winning"}
 DEAL = {Deed.SELL: "{n}{color} at {price}", Deed.MAKE: "some {color}", Deed.BUY: "a sale of {n}{color} at {price}",
         Deed.SHIP: "a trip with {color}", Deed.BID: "a bid of {price}", Deed.PASS: "a quiet Bank",
-        Deed.SHUN: "a boycott of {who}", Deed.RUSH: "an end to {color}"}
-WILL = {Deed.SELL: "price {n}{color} at {price}", Deed.MAKE: "make {color}", Deed.BUY: "buy {n}{color} at {price}",
+        Deed.SHUN: "a boycott of {who}", Deed.RUSH: "an end to {color}",
+        Deed.LOWER: "prices up to {price}", Deed.VISIT: "a visit", Deed.YIELD: "no outbidding"}
+WILL = {Deed.SELL: "offer {n}{color} at {price}", Deed.MAKE: "make {n}{color}", Deed.BUY: "buy {n}{color} at {price}",
         Deed.SHIP: "ship {color} to the island", Deed.BID: "bid {price}", Deed.PASS: "stay out of the Bank",
-        Deed.SHUN: "buy nothing from {who}", Deed.RUSH: "use up {color}"}      # what somebody has to do now
+        Deed.SHUN: "buy nothing from {who}", Deed.RUSH: "use up {color}",
+        Deed.LOWER: "ask {price} or less in the {where}", Deed.VISIT: "visit {who}'s harbor",
+        Deed.YIELD: "not outbid {who}"}         # what somebody has to do now
 BOTH = "Let's both "                   # the same thing asked and promised
 
 
@@ -64,12 +69,19 @@ def phrase(ask: Optional[Term], give: Optional[Term], companies: Sequence[str]) 
     """An offer or a claim as parts."""
     if ask is None:
         return parts(GIVE[give.deed], give, companies)
-    said = parts(ASK[ask.deed], ask, companies)
+    said, time = parts(ASK[ask.deed], ask, companies), span(ask, give)
     if give is None or mirrored(ask, give):
-        return said
+        return [*said, *time]
     if give == ask:
-        return [BOTH, *parts(WILL[ask.deed], ask, companies)]
-    return [*said, ", ", *parts(GIVE[give.deed], give, companies)]
+        return [BOTH, *parts(WILL[ask.deed], ask, companies), *time]
+    return [*said, ", ", *parts(GIVE[give.deed], give, companies), *time]
+
+
+def span(*terms: Optional[Term]) -> list[str]:
+    """How long an offer runs, where that is more than one turn."""
+    terms = [term for term in terms if term is not None]
+    turns = max(term.turns for term in terms)
+    return [] if turns < 2 else [f" for {turns} turns" if all(term.deed in REFRAINS for term in terms) else f" within {turns} turns"]
 
 
 def words(found: Sequence[Part]) -> str:
@@ -82,6 +94,14 @@ def deal(term: Term, companies: Sequence[str]) -> str:
 
 def will(term: Term, companies: Sequence[str]) -> str:
     return WILL[term.deed].format_map(facts(term, companies))
+
+
+def fate(doer: str, other: str, term: Term, kind: str, why: str, companies: Sequence[str]) -> str:
+    """What became of a promise, as a fact for the log. `why` it came to nothing, if nobody broke it."""
+    what = will(term, companies)
+    if kind == KEPT:
+        return f"{doer} kept a promise to {other}: {what}."
+    return f"{doer} did not keep a promise to {other}: {what}." if kind == BROKEN else f"A deal of {doer} and {other} lapsed: {what}, but {why}."
 
 
 def plain(message: Message, offer: Optional[Message], companies: Sequence[str]) -> str:

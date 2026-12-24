@@ -4,9 +4,11 @@ import json
 
 from harbor_sim.components import Color
 from harbor_sim.gui.talk import OFFER, WIDTH
+from harbor_sim.interact.bargains import ANSWER
 from harbor_sim.interact.bots import PERSON
 from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.interact.suggest import ideas
+from harbor_sim.moves import EndTurn
 from harbor_sim.parley import Act, Deed, Message, Term
 from harbor_sim.state import Side
 from harbor_sim.tests.test_gui import Pointer, window     # noqa: F401 (the fixture)
@@ -44,10 +46,26 @@ def test_every_line_of_the_menu_can_be_turned():
 
 def test_an_offer_waits_for_its_own_person():
     session = GameSession(GameConfig(players=3, human_seat=0, bots=["random", PERSON, "random"], seed=2))
-    assert session.humans == (0, 1) and session.human == 0
-    assert session.say(offer(0, 1)) and session.offers() == []
-    session.human = 1
+    session.asks = True
+
+    def turn_of(seat):
+        while session.human_decides or session.actor != seat:
+            if session.human_decides and session.human == seat:
+                break
+            session.play(EndTurn()) if session.human_decides else session.bot_step()
+        assert not session.say(Message(seat, Act.CLAIM, give=Term(Deed.LOVES, Color.RED))), "not before they take the controls"
+        session.take()
+    turn_of(0)
+    assert session.say(offer(0, 1)) and session.offers() == [] and not session.say(Message(1, Act.ACCEPT, 0, about=0))
+    turn_of(1)
     assert [message.speaker for message in session.offers()] == [0]
+    assert session.say(Message(1, Act.DECLINE, 0, about=0))
+    assert not session.bargains.waiting_for(1, session.committed)
+    turn_of(0)
+    news, = session.bargains.waiting_for(0, session.committed)
+    assert news.kind == ANSWER and "You offered Purple: Sell me red at $2" in news.text and news.text.endswith("said no.")
+    session.bargains.told(0)
+    assert not session.bargains.waiting_for(0, session.committed)
 
 
 def test_an_offer_is_made_and_answered_with_one_click(window):              # noqa: F811

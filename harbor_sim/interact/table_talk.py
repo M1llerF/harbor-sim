@@ -27,7 +27,7 @@ from ..events import AuctionOutbid, AuctionWon, BidsRevealed, LoanChanged
 from ..feelings import Feelings
 from ..moves import (AcceptBid, BuildFactory, BuildWarehouse, BuyOut, CashBid, EndTurn, FactoryPurchase, HarborPurchase,
                      Move, RaiseBankBid, Sail, StartBankAuction)
-from ..parley import Act, Deed, Message, Term
+from ..parley import BROKEN, KEPT, REFRAINS, Act, Deed, Message, Term
 from ..state import GameState, Location, LotKind, total
 from . import voice_lines, wording
 
@@ -96,7 +96,7 @@ def feelings(seat: int, colors: Sequence[PlayerColor], people: Iterable[int] = (
                     PERSONAS[colors[seat]].grudge)
 
 
-DEALS = {"offer", "answer", "word_kept", "word_broke", "wronged"}       # what is said about deals
+DEALS = {"offer", "answer", "word_kept", "word_broke", "word_lapsed", "wronged"}       # what is said about deals
 BIG = {"bid_won", "sold_rich", "sold_poor", "bank_won", "hello", "bluffed", "honest", "called"} | DEALS   # said whatever the gap
 
 
@@ -385,25 +385,31 @@ class TableTalk:
             said.append("I will too.")
         elif give is not None and not wording.mirrored(ask, give):
             said.append(self._line(seat, f"give_{give.deed.value}", self._facts(give)))
+        said += [f"{time.strip().capitalize()}." for time in wording.span(ask, give)]
         return " ".join(said)
 
     def _facts(self, term: Term) -> dict[str, str]:
         said = wording.facts(term, self.companies)
         return {**said, "other": said["who"], "crates": f"{said['n']}{said['color']}"}
 
-    def outcome(self, doer: int, other: int, term: Term, kept: bool, asked: bool, log_lines: int,
-                people: Iterable[int]) -> None:
-        """What became of a promise, `asked` for or given in return. A rival who was let down says so, or else the one who gave it.
-        Nobody puts words in a person's mouth."""
+    def outcome(self, doer: int, other: int, term: Term, fate: str, asked: bool, log_lines: int,
+                people: Iterable[int], away: bool = False) -> str:
+        """What became of a promise, `asked` for or given in return, and what is said about it. A rival owns up to what
+        it did or did not do. If it was a person who broke their word, the one who was let down says so: nobody puts
+        words in a person's mouth. `away`: whom it concerns hears it later (bargains.py). Returns the words."""
         people = set(people)
-        seat, kind = (doer, "word_kept") if kept else (other, "wronged") if other not in people else (doer, "word_broke")
-        if seat in people:
-            return
+        seat, kind = doer, {KEPT: "word_kept", BROKEN: "word_broke"}.get(fate, "word_lapsed")
+        if doer in people and fate != KEPT:
+            seat, kind = other, "wronged" if fate == BROKEN else kind
+        if seat in people or seat != doer and fate not in (KEPT, BROKEN):
+            return ""
         about = other if seat == doer else doer
-        text = self._line(seat, kind, {"deal": wording.deal(term, self.companies), "other": self.companies[about]})
-        news = not kept or asked and term.deed not in (Deed.PASS, Deed.SHUN)      # what was done for you, or not done
-        loud = bool(people & {doer, other}) and news
+        text = self._line(seat, kind, {"deal": wording.deal(term, self.companies), "do": wording.will(term, self.companies),
+                                       "other": self.companies[about]})
+        news = fate != KEPT or asked and term.deed not in REFRAINS      # what was done for you, or not done
+        loud = bool(people & {doer, other}) and news and not away
         self.speeches.append((log_lines, Speech(seat, self.names[seat], text, kind, 0, None, loud, about)))
+        return text
 
     def taken_back(self, log_lines: int) -> None:
         """Moves were undone, but words stay said: they move up to what is now the end of the log."""

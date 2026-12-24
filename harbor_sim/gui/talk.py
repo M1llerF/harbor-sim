@@ -10,7 +10,10 @@ interact/table_talk.py.
 
 An offer to the person at the controls is a bubble with buttons (and keys). It stands until it is answered, or until
 its speaker's turn is over and it has been there for a while. Then it folds up into a mark on the speaker's company
-panel, and a click there brings it back for as long as it is open (`recall`). The game goes on all the time."""
+panel, and a click there brings it back for as long as it is open (`recall`). The game goes on all the time.
+
+A click on any other bubble sends it away, and the next line comes at once. Several people at one screen hear only
+what is said during their own turn. The rest waits for them (`Bargaining.tell_news`)."""
 
 from __future__ import annotations
 
@@ -23,15 +26,17 @@ from ..interact.table_talk import BIG, DEALS
 from ..parley import Act
 from . import lettering
 from .geometry import Rect
+from .paper import Paper
 from .pixels import photo
 from .sheet import BUTTON_H, Hot, Sheet
 from .tools.pixel.art.emblems import COLOURS, EMBLEMS, emblem_map
 from .tools.pixel.art.master import MASTER
 
-OFFER_MS = 8000                         # how long an offer stands at least while rivals play on by themselves
+OFFER_MS = 16000                        # how long an offer stands at least while rivals play on by themselves
 OFFER = "offer"                         # its place among the bubbles, beside the seats of those who only talk
+AWAY = "Click to send it away."
 TIP = "Only talk. Nobody has to keep a word given at this table, and it may be a lie."
-SHOW_MS, SHOW_LETTER_MS = 1300, 42      # how long a line stays: a moment, and more for each letter
+SHOW_MS, SHOW_LETTER_MS = 2600, 84      # how long a line stays: a moment, and more for each letter
 BEAT_SHARE = 0.6                        # the answer comes after this share of the line before it
 ALONE = {"hello"}                       # lines that answer nobody: each waits until the one before is gone
 ABOUT_BIDS = {"claim", "out", "pitch"}  # said about a delivery's bids: stale once they are open
@@ -108,6 +113,9 @@ class TalkBubbles:
         self.folded: set[int] = set()            # the numbers of offers that have gone from view
         self.hot: list[Hot] = []                 # its buttons, on the table
         self.body: Optional[Rect] = None
+        self.plates: dict = {}                   # where the other bubbles are, by seat
+        self.paper = Paper(app)                  # shows what became of a deal
+        self.fated = 0                           # how many of them it has shown
         self.next_line: Optional[str] = None
         self.images: list = []
 
@@ -116,14 +124,22 @@ class TalkBubbles:
         self.silence()
         self.forget_offer()
         self.folded = set()
-        self.heard = 0
+        self.heard = self.fated = 0
+        self.paper.clear()
 
     def listen(self) -> None:
         """Starts the newest conversation, unless one is running that matters as much."""
         session = self.app.session
+        self._look_for_offers()
+        if session.handing is not None:          # it waits for whoever takes the controls
+            return
+        self.app.tell_news()
+        fates = session.bargains.fates
+        for fate in fates[self.fated:]:
+            self.paper.show(fate.doer, fate.other, fate.kind)
+        self.fated = len(fates)
         speeches = [speech for _, speech in session.talk.speeches]
         new, self.heard = self._aloud(speeches[self.heard:]), len(speeches)
-        self._look_for_offers()
         delivery = session.committed.delivery
         mine = delivery is not None and delivery.deliverer in session.humans
         if delivery is None or not delivery.waiting and not mine:
@@ -223,16 +239,32 @@ class TalkBubbles:
         return False
 
     def click(self, x: float, y: float) -> bool:
-        """A click on the table. True if it was on an offer's bubble, which never means anything else."""
+        """A click on the table. True if it was on a bubble, which never means anything else."""
         hot = next((h for h in self.hot if h.rect.contains(x, y)), None)
         if hot is not None:
             self.app.answer(hot.command)
-        return hot is not None or self.body is not None and self.body.contains(x, y)
+            return True
+        seat = next((seat for seat, rect in self.plates.items() if rect.contains(x, y)), None)
+        if seat is not None:
+            self.dismiss(seat)
+        return seat is not None or self.body is not None and self.body.contains(x, y)
+
+    def dismiss(self, seat: int) -> None:
+        """Sends a bubble away. The next line comes at once."""
+        self._drop(seat)
+        if self.next_line is not None:
+            self.app.root.after_cancel(self.next_line)
+            self.next_line = None
+        if self.waiting:
+            self._speak()
+        self.place()
 
     def tip(self, x: float, y: float) -> str:
         app = self.app
         if self.body is not None and self.body.contains(x, y):
             return TIP
+        if any(rect.contains(x, y) for rect in self.plates.values()):
+            return AWAY
         seat = app.partner_at(x, y)
         return f"Click to talk to {app.session.companies[seat]} (T)." if seat is not None else ""
 
@@ -325,7 +357,7 @@ class TalkBubbles:
         app = self.app
         canvas, renderer, scene = app.canvas, app.renderer, app.scene
         canvas.delete("talk")
-        self.images, self.hot, self.body = [], [], None
+        self.images, self.hot, self.body, self.plates = [], [], None, {}
         if scene is None or app.drawn_state is None:
             return
         names = sorted(self.showing, key=lambda seat: seat == OFFER)
@@ -339,9 +371,12 @@ class TalkBubbles:
             picture, y = _with_tail(plate, _top(scene, len(plate), side), x - left, side, colour)
             self.images.append(photo(app.root, picture, int(renderer.scale)))
             canvas.create_image(*renderer.to_canvas(left, y), image=self.images[-1], anchor="nw", tags=("talk",))
-            if name == OFFER:
-                h, w = plate.shape[:2]
-                top, edge = _top(scene, h, side), left + w - self.buttons.w - 3
+            h, w = plate.shape[:2]
+            top = _top(scene, h, side)
+            if name != OFFER:
+                self.plates[name] = Rect(left, top, left + w, top + h)
+            else:
+                edge = left + w - self.buttons.w - 3
                 self.body = Rect(left, top, left + w, top + h)
                 self.hot = [Hot(hot.name, hot.rect.moved(edge, top + (h - self.buttons.h) // 2), command=hot.command)
                             for hot in self.buttons.hot]

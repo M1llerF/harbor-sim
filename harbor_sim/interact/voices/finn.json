@@ -234,11 +234,39 @@
   "Promised {deal}. Did it."
  ],
  "word_broke": [
-  "{deal}? Tide changed.",
-  "Promised {deal}. Didn't feel like it."
+  "Said I'd {do}. Changed my mind.",
+  "I won't {do}. Tide turned.",
+  "I was to {do}. Found something better.",
+  "Said I'd {do}. Decided not to.",
+  "{do}? Deal's off. No hard feelings."
  ],
  "wronged": [
   "{other} promised {deal}. Never came.",
   "Still waiting for {deal}, {other}."
+ ],
+ "word_lapsed": [
+  "Couldn't {do}. Happens.",
+  "Meant to {do}. No way to."
+ ],
+ "ask_lower": [
+  "Your {where}: {amount} or less.",
+  "Lower your {where}. {amount} at most."
+ ],
+ "give_lower": [
+  "{amount} or less in my {where}."
+ ],
+ "ask_visit": [
+  "Come by my harbor.",
+  "Tie up at my harbor."
+ ],
+ "give_visit": [
+  "I'll come by your harbor."
+ ],
+ "ask_yield": [
+  "Don't outbid me.",
+  "Keep your bids under mine."
+ ],
+ "give_yield": [
+  "I won't outbid you."
  ]
 }

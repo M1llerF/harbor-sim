@@ -234,11 +234,39 @@
   "There: {deal}. As I said!"
  ],
  "word_broke": [
-  "I said {deal}? I say a lot of things!",
-  "{deal}? Oh, I forgot, darling!"
+  "I said I'd {do}? I say a lot of things, darling!",
+  "I won't {do}! Rosa found a better deal!",
+  "You really thought I'd {do}? Ha!",
+  "I was to {do}, yes. I changed my mind, darling!",
+  "Me, {do}? Not today! That's business!"
  ],
  "wronged": [
   "{other} promised {deal}! Where is it?",
   "{deal}, said {other}. All lies!"
+ ],
+ "word_lapsed": [
+  "I wanted to {do}, darling, but it couldn't be done!",
+  "Couldn't {do}! Not Rosa's fault this time!"
+ ],
+ "ask_lower": [
+  "Your {where} is too dear! {amount} or less!",
+  "Lower your {where} to {amount}, darling!"
+ ],
+ "give_lower": [
+  "My {where} asks {amount} or less!"
+ ],
+ "ask_visit": [
+  "Come to my harbor, darling!",
+  "Sail to my harbor! Best goods in port!"
+ ],
+ "give_visit": [
+  "I come to your harbor!"
+ ],
+ "ask_yield": [
+  "Don't you dare outbid me!",
+  "No bids over mine, darling!"
+ ],
+ "give_yield": [
+  "I won't outbid you!"
  ]
 }

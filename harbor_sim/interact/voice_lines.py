@@ -39,6 +39,7 @@ LONGEST = {                     # the placeholders and the longest words each ma
     "color": "yellow",
     "place": "Container Island",
     "crates": "2 yellow", "where": "factory", "deal": "a sale of 2 yellow at $2",      # in deals
+    "do": "ask $2 or less in the factory",       # what somebody had promised to do
 }
 
 
@@ -54,7 +55,7 @@ def _kind(count: int, needs: str, when: str, may: str = "", room: int = MAX_LENG
     return Kind(count, frozenset(needs.split()), frozenset((needs + " " + may).split()), when, room)
 
 
-ASK, GIVE, ANSWER = 52, 32, 62  # letters
+ASK, GIVE, ANSWER, OWN_UP = 52, 32, 62, 90  # letters
 
 
 KINDS: dict[str, Kind] = {
@@ -92,6 +93,12 @@ KINDS: dict[str, Kind] = {
     "ask_pass": _kind(2, "", "They should place no bids at the Bank.", room=ASK),
     "ask_shun": _kind(2, "other", "They should buy nothing from {other}.", room=ASK),
     "ask_rush": _kind(2, "color", "They should use up the {color}, to end the game.", room=ASK),
+    "ask_lower": _kind(2, "amount where", "They should ask {amount} or less for everything in their {where} store.", room=ASK),
+    "ask_visit": _kind(2, "", "They should come to your harbor with their ship.", room=ASK),
+    "ask_yield": _kind(2, "", "They should never bid more than you, at the Bank or for a cargo.", room=ASK),
+    "give_lower": _kind(1, "amount where", "You ask {amount} or less for everything in your {where} store.", room=GIVE),
+    "give_visit": _kind(1, "", "You sail to their harbor.", room=GIVE),
+    "give_yield": _kind(1, "", "You never bid more than they do.", room=GIVE),
     "give_sell": _kind(1, "crates amount", "You sell them {crates} at {amount}.", room=GIVE),
     "give_make": _kind(1, "color", "You make {color}.", room=GIVE),
     "give_buy": _kind(1, "crates amount", "You buy {crates} at {amount} each.", room=GIVE),
@@ -108,7 +115,9 @@ KINDS: dict[str, Kind] = {
     "decline": _kind(3, "deal", "You refuse {deal}.", room=ANSWER),
     "counter": _kind(2, "", "You want something else. Your own offer follows at once.", room=18),
     "word_kept": _kind(2, "deal", "You have just done what you had promised: {deal}.", room=ANSWER + 10),
-    "word_broke": _kind(2, "deal", "You had promised {deal} and did not do it.", room=ANSWER + 10),
+    "word_broke": _kind(5, "do", "You had promised to {do} and decided not to. Own up to it: it was no accident, and never "
+                                 "say why more than in general.", room=OWN_UP),
+    "word_lapsed": _kind(2, "do", "You had promised to {do}, but it could not be done any more. Nobody is to blame.", room=OWN_UP),
     "wronged": _kind(2, "other deal", "{other} had promised you {deal} and did not do it.", room=ANSWER + 10),
 }
 
