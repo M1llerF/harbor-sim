@@ -42,4 +42,5 @@ SEEN = _sign("....kkkkk....", "..kkwwwwwkk..", ".kwwwbbbwwwk.", "kwwwbbkbbwwwk",
 
 # A check box in front of a choice.
 TICK_ON = _sign("yyyyyy", "yyyyky", "ykykky", "ykkkyy", "yykyyy", "yyyyyy")
+TICK_PALE = _sign("dddddd", "d...ld", "dl.lld", "dlll.d", "d.l..d", "dddddd")          # only suggested
 TICK_OFF = _sign("dddddd", "d....d", "d....d", "d....d", "d....d", "dddddd")

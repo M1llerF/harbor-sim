@@ -33,6 +33,7 @@ from . import lettering
 DIAL = 9                                      # the width of a - or a + beside a price
 FATES = {KEPT: marks.KEPT, BROKEN: marks.BROKEN, EXPIRED: marks.EXPIRED, LAPSED: marks.LAPSED}     # what became of a deal
 OTHERS_SHOWN = 6                              # lines of the others' talk that somebody sees who takes the controls
+TALK_KEYS = frozenset({"t", "d", "y", "n", "o", "question"})     # what the table still does while a panel for talk is open
 MARK = (11, 12)                               # where the mark stands on a company panel: at the logo, as the numbers need the rest
 
 
@@ -140,8 +141,6 @@ class Bargaining:
             self.bargain_panel.close()
             return
         self.hints.did("deals")
-        if self.unread == session.human:           # they were told that there is something to read
-            page, self.unread = "said", None
         self.partner = session.human
         self._open_company("Your deals", session.human, page)
 
@@ -152,7 +151,7 @@ class Bargaining:
                 shown[0], panel.end = panel.tab, panel.tab == "said"
             return self._bargain_rows() if panel.tab == "talk" else company_panel.rows(self, seat, panel.tab, self.session.past)
         shown = [None]
-        panel = Panel(name, rows, modal=False, popup=True, place=self._beside(seat), tab=page, tall=company_panel.TALL,
+        panel = Panel(name, rows, modal=False, popup=True, place=self._beside(seat), tab=page, tall=company_panel.TALL, passes=TALK_KEYS,
                       tabs=lambda: company_panel.pages(self, seat, self.session.past))
         self.bargain_panel = self.panels.open(panel)
 
@@ -178,8 +177,7 @@ class Bargaining:
 
     def _open_builder(self, offer: OwnOffer, seat: int, back: Callable[[], object], after: Callable[[], object]) -> None:
         def send() -> None:
-            if offer.problem:
-                self.message(_sentence(offer.problem))
+            if offer.problem or offer.unchanged:   # (the panel says why)
                 return
             panel.close()
             self.say_all(offer.messages())
@@ -306,6 +304,7 @@ class Bargaining:
         session = self.session
         verdict = session.say_all(messages)
         self.message(f"{verdict.reason[:1].upper()}{verdict.reason[1:]}." if verdict.reason else "")
+        self.not_asked[session.human] = verdict.reason if verdict else ""
         if verdict:
             self.asked[session.human] = next(m for m in reversed(session.bargains.parley.messages) if m.group is not None)
             self.show_answers()
@@ -350,7 +349,7 @@ class Bargaining:
         found = [("Yes", "Y", lambda: self.say(Message(me, Act.ACCEPT, them, about=number)))] if not offer.is_open else []
         found.append(("No", "N", lambda: self.say(Message(me, Act.DECLINE, them, about=number))))
         if self.session.bargains.parley.depth(offer) < COUNTERS:
-            found.insert(0 if offer.is_open else 2, ("Name it" if offer.is_open else "Counter", "O", lambda: self.counter(offer)))
+            found.insert(0 if offer.is_open else 2, ("Your offer" if offer.is_open else "Other terms", "O", lambda: self.counter(offer)))
         return found
 
     def answer(self, key: str) -> None:
@@ -369,10 +368,7 @@ class Bargaining:
         others = company_panel.among_others(self, session.past) if first else []
         self.caught_up[session.human] = session.committed.turn
         session.bargains.told(session.human)
-        if not news:                               # what the others had among themselves stops nobody
-            if others:
-                self.message("The others have talked since your last turn. Click your company's name (D) to read it.")
-                self.unread = session.human
+        if not news and not others:
             return
         def go_on() -> None:
             panel.close()
@@ -385,7 +381,7 @@ class Bargaining:
             if item.said:
                 rows.append(Words(f"{session.companies[item.seat]}: \"{item.said}\"", "grey2", indent=13))
         if others:
-            rows += [Words("Among the others", "yellow", gap=5), *others[-OTHERS_SHOWN:], Words("All that was said is behind your company's name (D).", "grey2", gap=2)]
+            rows += [Words("Among the others", "yellow", gap=5 if news else 0), *others[-OTHERS_SHOWN:], Words("All that was said is behind your company's name (D).", "grey2", gap=2)]
         panel = Panel(f"Since your last turn, {session.companies[session.human]}", rows, [
             Button("Go on", go_on, "Enter", go=True)])
         self.panels.open(panel)
@@ -418,6 +414,7 @@ class Bargaining:
                 spoken = bool(said) or spoken
                 if any(message.act is Act.ACCEPT and message.to == session.human for message in said or ()):
                     self.tell_part(session.bargains.running[-1])
+                self._tell_no(said or ())
         if session is not None and self.words_pending:
             self.words_after = self.root.after(THINK_POLL_MS, self.hear_bots)
         elif session is not None:
@@ -428,6 +425,13 @@ class Bargaining:
             self._append_log()
             self.bubbles.listen()
             self.place_deal_marks()
+
+    def _tell_no(self, said) -> None:
+        """A no from somebody whose own offer is on show at their place, where it would not be heard."""
+        shown = self.bubbles.offer
+        for message in said:
+            if message.act is Act.DECLINE and message.to == self.session.human and shown is not None and shown.speaker == message.speaker:
+                self.message(f"{self.session.companies[message.speaker]}: {self.session.talk.speech_of(message.number).text}")
 
     @property
     def offer_waits(self) -> bool:

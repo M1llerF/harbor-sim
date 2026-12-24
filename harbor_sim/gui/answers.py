@@ -1,5 +1,5 @@
 """The panel that shows several answers and proposals at once: what everybody said to an offer of yours to several, and
-the offers to you that wait, each with its own Yes, No and Counter."""
+the offers to you that wait, each with its own Yes, No and Other terms."""
 
 from __future__ import annotations
 
@@ -31,6 +31,9 @@ def answers_panel(app, place) -> Panel:
         mine = last.speaker == me
         if last.act is Act.OFFER and not mine and last in session.offers():
             return waiting(last)
+        later = session.bargains.parley.instead_of(last) if last.act is Act.OFFER else None
+        if later is not None:
+            return Reply(seat, f"Heard a later offer instead: \"{wording.sentence(later.ask, later.give, companies)}\"", (), colour_of, marks.REFUSED, "grey2")
         if last.act is Act.OFFER:
             return Reply(seat, "Has not answered yet." if mine else f"\"{wording.sentence(last.ask, last.give, companies)}\" (too late now)",
                          (), colour_of, marks.WAITING, "grey2")
@@ -49,10 +52,13 @@ def answers_panel(app, place) -> Panel:
         if asked:
             ask, give = asked[0].ask, asked[0].give
             found = [Words(f"You said: \"{wording.sentence(ask, give, companies)}\"", "yellow", gap=1), *map(reply, asked)]
+            if app.not_asked.get(session.human):
+                found.append(Words(f"Not asked: {app.not_asked[session.human]}.", "orange"))
         shown = {chain(session.bargains.parley.messages, offer)[-1].number for offer in asked}
         others = [offer for offer in reversed(session.offers()) if offer.number not in shown]
         if others:
             found += [Words("These offers wait for you", "yellow", gap=3), *map(waiting, others)]
         return found or [Words("No offer waits for you now.", "grey1")]
-    panel = Panel("Answers", rows, lambda: [Button("Close", panel.close, "Esc")], modal=False, popup=True, place=place, room=250)
+    panel = Panel("Answers", rows, lambda: [Button("Close", panel.close, "Esc")], modal=False, popup=True, place=place, room=250,
+                  passes=frozenset({"t", "d", "question"}))
     return panel

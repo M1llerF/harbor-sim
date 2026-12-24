@@ -38,7 +38,30 @@ def test_an_offer_to_everyone_by_keys_and_their_answers_in_one_panel(window):   
     key("o")                                                          # other terms for the second one, then back to the answers
     assert window.panels.top.title == "Your answer to Teal"
     key("Return")
-    assert said[-1].act is Act.OFFER and said[-1].about == 4 and window.answers_open and not session.offers()
+    assert window.panels.top.title == "Your answer to Teal"           # that was just what Teal had offered
+    for name in ("Down", "plus", "Return"):
+        key(name)
+    assert said[-1].act is Act.OFFER and said[-1].about == 4 and said[-1].ask.turns == 2 and window.answers_open and not session.offers()
+
+
+def test_common_offers_can_be_made_with_the_keyboard_alone_and_the_table_stays_as_it_is(window):              # noqa: F811
+    session = _quiet(window)
+    before, said = session.committed.players[0].cash, session.bargains.parley.messages
+
+    def press(names):
+        for name in names.split():
+            window._key(type("Event", (), {"keysym": name, "state": 0}))
+        assert session.committed.players[0].cash == before and session.turn is None and session.flow is None
+    for seat in (1, 2):                                               # two red, name your price. Then a boycott of the two others
+        window.bargain(seat)
+        press("0 s Down 2 Down r Down Left minus n Return" if seat == 1 else "0 b b b b Down p p Down Right plus minus u u Return")
+        assert not window.panels.stack
+    red, boycott = said
+    assert (red.ask.deed, red.ask.count, red.ask.color, red.ask.price) == (Deed.SELL, 2, Color.RED, OPEN)
+    assert boycott.ask.deed is Deed.SHUN and boycott.ask.seats == (1, 3) and boycott.ask.span is Span.END
+    window.bargain(3)
+    press("plus e space")                                             # nothing on the table behind a panel
+    assert session.human_to_move and session.committed.turn == red.turn and len(said) == 2
 
 
 def test_the_builder_takes_several_values_and_leaves_others_open(window):              # noqa: F811
@@ -91,7 +114,7 @@ def test_the_pages_of_a_company_show_deals_numbers_and_what_was_said(window):   
     assert "No deal of yours has ended yet" in words()
     panel.open_page("said")
     panel.refresh()
-    assert "To Orange: Yes." in words() and "Purple loves red" in words()
+    assert "To Orange: Yes, to: Sell me red" in words() and "Purple loves red" in words()
     window.keys.key(type("Event", (), {"keysym": "d", "state": 0}))       # closes it again
     assert window.panels.top is None
     window.bargain(1)

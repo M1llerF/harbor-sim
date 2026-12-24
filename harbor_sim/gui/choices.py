@@ -1,8 +1,10 @@
 """Rows for panels (panels.py) in which something is chosen: one of a few faces, several of them, or a sum of money.
 
-One value: plain faces, the chosen one lit. Several values: a small box with a tick in front of each face, and a click
-adds one or takes it out. By keyboard Left and Right change a single value, or go along the boxes, and Space ticks. A
-letter goes to the next face that begins with it, and a digit is the number itself."""
+One value: plain faces, the chosen one has a white frame. Several values: a small box with a tick in front of each face,
+and a click adds one or takes it out. A grey tick is only a suggestion, and the first click takes its place.
+A line is one place for the keyboard, marked with a yellow bar and a yellow label. Left and Right go through everything
+in it, or along its boxes, where the one that Space ticks has a yellow frame. A letter goes to the next face that begins
+with it, a digit is the number itself, and + and - go up and down."""
 
 from __future__ import annotations
 
@@ -17,13 +19,14 @@ from . import lettering
 from .panels import Row
 from .pixels import pixels
 from .sheet import Sheet
-from .tools.pixel.art.deal_marks import TICK_OFF, TICK_ON
+from .tools.pixel.art.deal_marks import TICK_OFF, TICK_ON, TICK_PALE
 
 H = 13
 GAP = 3
 DIAL = 9
 WIDTH = 262
-TICKS = {True: pixels(*TICK_ON), False: pixels(*TICK_OFF)}
+TICKS = {True: pixels(*TICK_ON), False: pixels(*TICK_OFF), None: pixels(*TICK_PALE)}      # None: suggested
+PLUS, MINUS = ("plus", "equal", "KP_Add"), ("minus", "KP_Subtract")
 
 
 @dataclass(frozen=True)
@@ -93,6 +96,7 @@ class Choose(Row):
     cursor: dict = field(default_factory=dict)
     lit: Callable[[Any], bool] = None              # whether a value is chosen, if that is not plain from `value`
     say: Callable[[Any], str] = "${}".format       # the words for a value on a dial
+    fresh: bool = False                            # what is chosen is only a suggestion so far
     stops = 1
 
     def _w(self, face) -> int:
@@ -123,17 +127,16 @@ class Choose(Row):
         if self.dial:
             self._paint_dial(sheet, x, y, lit, first)
             return
-        nothing = not any(self.chosen(value) for value, _ in self.options)
-        at_key = self._at() if lit and (self.several or nothing) else None
+        at_key = self._at() if lit and self.several else None
         for k, (at, line, w, (value, face)) in enumerate(self.places(width)):
             left, top, chosen, closed = x + at, y + line * (H + 1), self.chosen(value), value in self.closed
-            here = lit and (chosen if at_key is None else k == at_key)
-            sheet.box(left, top, left + w, top + H, "yellow" if here else "white" if chosen and not self.several else "ink")
-            sheet.box(left + 1, top + 1, left + w - 1, top + H - 1, "wood_dk" if chosen else "asphalt_dk" if closed else "asphalt")
-            ink = "yellow" if chosen and here and not self.several else "steel" if closed else "white"
+            pale = chosen and self.several and self.fresh
+            sheet.box(left, top, left + w, top + H, "yellow" if k == at_key else "white" if chosen and not pale else "ink")
+            sheet.box(left + 1, top + 1, left + w - 1, top + H - 1, "wood_dk" if chosen and not pale else "asphalt_dk" if closed else "asphalt")
+            ink = "steel" if closed else "white"
             start = left + (2 if isinstance(face, (Color, Who)) else 4)
             if self.several:
-                draw(sheet, TICKS[chosen], left + 3, top + 4)
+                draw(sheet, TICKS[None if pale else chosen], left + 3, top + 4)
                 start += 9
             paint_face(sheet, face, start, top + 2, ink, colour_of)
             if not closed or self.refuse is not None:
@@ -143,12 +146,15 @@ class Choose(Row):
         values = [value for value, _ in self.options]
         known = self.value in values
         for at, sign, end in ((x, -1, values[0]), (x + self.width() - DIAL, 1, values[-1])):
-            sheet.box(at, y, at + DIAL, y + H, "yellow" if lit else "ink")
+            sheet.box(at, y, at + DIAL, y + H, "ink")
             sheet.box(at + 1, y + 1, at + DIAL - 1, y + H - 1, "asphalt")
             sheet.words("-" if sign < 0 else "+", at + 3, y + 2, "steel" if self.value == end else "white")
             sheet.spot(at - 1, y, at + DIAL + 1, y + H + 1, self.name, command=lambda s=sign: self.turn(s), value=first)
         words = self.say(self.value if known else values[0])
-        sheet.words(words, x + (self.width() - lettering.width(words)) // 2, y + 2, "steel" if not known else "yellow" if lit else "white")
+        sheet.words(words, x + (self.width() - lettering.width(words)) // 2, y + 2, "white" if known else "steel")
+        if known:
+            for a, b in ((y, y + 1), (y + H - 1, y + H)):
+                sheet.box(x + DIAL, a, x + self.width() - DIAL, b, "white")
 
     def pick(self, value) -> None:
         """A click on a face."""
@@ -188,6 +194,8 @@ class Choose(Row):
         if self.dial or len(name) != 1 or not name.isalpha():
             return False
         k = next((k for k, value in enumerate(values) if self.chosen(value)), -1) if not self.several else self._at()
+        if self.fresh and not self.several:
+            k = -1                                 # (what is only suggested may well be what the letter means)
         found = [j % len(values) for j in range(k + 1, k + 1 + len(values))
                  if _named(self.options[j % len(values)][1]).lower().startswith(name.lower()) and values[j % len(values)] not in self.closed]
         if found:
@@ -210,26 +218,47 @@ class Choose(Row):
 
 @dataclass
 class InLine(Row):
-    """Some choices after a label, side by side as far as they fit, each with its own place for the keyboard."""
+    """One value to choose, after its label or below it (`over`): a list of faces, and a dial between them if there are
+    many. All of it is one place for the keyboard."""
     choices: list[Choose]
     colour_of: Callable[[int], str] = str
     label: str = ""
     label_w: int = 0
-
-    @property
-    def stops(self) -> int:
-        return len(self.choices)
-
-    def stop(self, k: int) -> Row:
-        return self.choices[k]
+    over: bool = False
+    stops = 1
 
     def _start(self) -> int:
-        return max(self.label_w, lettering.width(self.label) + 2 * GAP if self.label else 0)
+        return 0 if self.over else max(self.label_w, lettering.width(self.label) + 2 * GAP if self.label else 0)
+
+    def _dialled(self) -> Optional[Choose]:
+        return next((choice for choice in self.choices if choice.dial), None)
+
+    def turn(self, delta: int, around: bool = True) -> bool:
+        """One further in all that the line has, from its end to its start if it goes `around`."""
+        if self.choices[0].several:
+            return self.choices[0].turn(delta)
+        found = [(choice, value) for choice in self.choices for value, _ in choice.options if value not in choice.closed]
+        k = next((k for k, (choice, value) in enumerate(found) if choice.chosen(value)), -1 if delta > 0 else 0) + delta
+        choice, value = found[k % len(found) if around else max(0, min(len(found) - 1, k))]
+        if not choice.chosen(value):
+            choice.pick(value)
+        return True
+
+    def type(self, name: str) -> bool:
+        if name in PLUS or name in MINUS:
+            return self.choices[0].several or self.turn(1 if name in PLUS else -1, around=False)
+        if name == "space" and not self.choices[0].several:
+            return self.turn(1)
+        if name.removeprefix("KP_").isdigit():
+            return (self._dialled() or self.choices[0]).type(name)
+        faces = [choice for choice in self.choices if not choice.dial]
+        named = [choice for choice in faces if any(_named(face).lower().startswith(name.lower()) for _, face in choice.options)]
+        return (named or faces)[0].type(name)
 
     def _places(self, width: int) -> list[tuple[int, int, int]]:
         """(x, y, width) of each choice."""
         start = self._start()
-        found, x, y, room = [], start, 1, width - start
+        found, x, y, room = [], start, 1 + (lettering.LINE + 1) * self.over, width - start
         for choice in self.choices:
             w = min(choice.width(), room)
             if x > start and x + w > width:
@@ -246,9 +275,11 @@ class InLine(Row):
         return y + self.choices[-1].height(w) + 1
 
     def paint(self, sheet, x, y, width, focus, first) -> None:
-        sheet.words(self.label, x, y + 3, "grey2")
-        for k, (choice, (at, top, w)) in enumerate(zip(self.choices, self._places(width))):
-            choice.paint(sheet, x + at, y + top, w, 0 if focus == k else None, first + k, self.colour_of)
+        if focus is not None:
+            sheet.box(x - 5, y + 1, x - 3, y + self.height(width) - 1, "yellow")
+        sheet.words(self.label, x, y + (1 if self.over else 3), "yellow" if focus is not None else "white" if self.over else "grey2")
+        for choice, (at, top, w) in zip(self.choices, self._places(width)):
+            choice.paint(sheet, x + at, y + top, w, focus, first, self.colour_of)
 
 
 @dataclass

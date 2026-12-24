@@ -319,6 +319,7 @@ class Panel:
     form: bool = False                            # Enter on a setting changes it, and only the button itself goes on
     tabs: Union[Sequence[tuple], Callable[[], Sequence[tuple]]] = ()     # its pages: (value, name)
     tab: object = None                            # the page that is open
+    passes: Optional[frozenset] = None            # the table's keys that still work while it is open (None: all it does not use)
 
     focus: Optional[int] = field(default=None, init=False)
     scroll: int = field(default=0, init=False)
@@ -369,7 +370,7 @@ class Panel:
         buttons = list(self.footer.values())
         bar = sum(Sheet.button_width(b.label, b.key) + 7 for b in buttons) - 7 if buttons else 0
         pages = self.pages
-        across = sum(lettering.width(name) + 11 for _, name in pages) + 22 if pages else 0
+        across = sum(lettering.width(name) + 11 for _, name in pages) + 44 if pages else 0
         width = min(room_w - 2 * PAD - SCROLL_W, max(bar, across, lettering.width(self.title), min(
             self.room, max((row.width() for row in self.shown), default=0)),
             max((row.width() for row in self.shown if not isinstance(row, (Words, Told))), default=0)))
@@ -423,7 +424,7 @@ class Panel:
             sheet.words(name, x + 5, y + 2, "yellow" if here else "white")
             sheet.spot(x, y, end, y + TABS_H - 3, name, command=lambda v=value: self.open_page(v))
             x = end + 2
-        sheet.words("Tab", sheet.w - PAD - lettering.width("Tab"), y + 2, "grey2")
+        sheet.words("Tab: next", sheet.w - PAD - lettering.width("Tab: next"), y + 2, "grey2")
 
     def _show_focus(self, heights: list[int], view: int) -> None:
         """Scrolls just so far that the row with the keyboard is in view."""
@@ -620,7 +621,7 @@ class Panels:
         panel = self.top
         if panel is None and name in ("Prior", "Next") and self.stack:      # the log, or the Who's who
             return self.stack[-1].key(name)
-        return panel is not None and (panel.key(name, shift) or panel.modal)
+        return panel is not None and (panel.key(name, shift) or panel.modal or panel.passes is not None and name.lower() not in panel.passes)
 
     def edges(self) -> tuple[int, int, int, int]:
         """The window's edges in the table's own pixels: left, top, right, bottom."""

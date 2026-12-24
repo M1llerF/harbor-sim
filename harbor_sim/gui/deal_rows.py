@@ -48,18 +48,25 @@ class Line(Row):
     words: str
     colour: str = "white"
     colour_of: Callable[[int], str] = str
+    art: tuple = ()                                # a sign before the words, for what is no part of a deal
+
+    @property
+    def _start(self) -> int:
+        return SAID + SIGN_W * bool(self.art)
 
     def width(self) -> int:
-        return SAID + min(206, lettering.width(self.words))
+        return self._start + min(206, lettering.width(self.words))
 
     def height(self, width: int) -> int:
-        return (LINE + 1) * len(lettering.fill(self.words, width - SAID)) + 1
+        return (LINE + 1) * len(lettering.fill(self.words, width - self._start)) + 1
 
     def paint(self, sheet: Sheet, x, y, width, focus, first) -> None:
         sheet.words(f"Turn {self.number}", x, y + 1, "grey2")
         sheet.part(Who(self.seat), x + 40, y + 1, self.colour_of)
-        for k, words in enumerate(lettering.fill(self.words, width - SAID)):
-            sheet.words(words, x + SAID, y + 1 + (LINE + 1) * k, self.colour)
+        if self.art:
+            sign(sheet, self.art, x + SAID, y + 1)
+        for k, words in enumerate(lettering.fill(self.words, width - self._start)):
+            sheet.words(words, x + self._start, y + 1 + (LINE + 1) * k, self.colour)
 
 
 @dataclass

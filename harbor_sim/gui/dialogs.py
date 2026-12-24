@@ -220,7 +220,7 @@ def confirm_turn(session: GameSession, confirm: Callable, undo_last: Callable, b
     change = now - then
     rows: list[Row] = [Told(k, step.parts, colour_of, step.seat) for k, step in enumerate(recap.steps, start=1)]
     if not rows:
-        rows = [Words("You did nothing this turn.", "white")]
+        rows = [Words("You took no action this turn.", "white")]
     filled = session.filled()
     if filled:
         later = session.turn.applied[-2 if isinstance(session.turn.applied[-1].move, EndTurn) else -1].note[2]

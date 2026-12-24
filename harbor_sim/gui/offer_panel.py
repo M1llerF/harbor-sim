@@ -2,8 +2,7 @@
 
 Of the two halves one is open, with its deeds and only the parts that its deed has. The other is one line, which a click
 or the keyboard opens. What takes several values has boxes to tick (choices.py). The sentence at the end always says the
-whole offer. Up and Down go from line to line, Left and Right change it, a letter goes to the deed or colour that begins
-with it, a digit sets a number, Space ticks, and Enter makes the offer."""
+whole offer. By keyboard a line is one place (choices.py): Up and Down go from line to line, Enter makes the offer."""
 
 from __future__ import annotations
 
@@ -14,7 +13,7 @@ from ..components import COLORS
 from ..interact import wording
 from ..interact.own_offer import CHOICES, Half, OwnOffer
 from ..interact.recap import Who
-from ..parley import OPEN, Deed, Span, Term
+from ..parley import OPEN, Deed, Pact, Span
 from ..state import Side
 from .choices import WIDTH, Choose, Fold, InLine, Picture
 from .panels import Button, Panel, Row, Words
@@ -33,17 +32,26 @@ class View:
     open: str = "ask"
     cursor: dict = field(default_factory=dict)
     why: str = ""                                  # why the last choice could not be made
+    chosen: set = field(default_factory=set)       # the halves whose deed was chosen by hand
 
 
-def _when(who: str, term: Term, whose: str) -> str:
-    """Whose turns count and from when, or "" where a half has no time of its own."""
-    time = wording.timing(term, whose, usual=True) if term.deed is not Deed.OPEN else ""
-    return f"{who}: {time}." if time else ""
+def _times(offer: OwnOffer, them: str) -> str:
+    """Whose turns count, from when and until when, for each half that has a time. Whoever comes first is first, and the
+    one who has to wait for that says so."""
+    found = []
+    for duty in Pact(offer.messages()[0], 0).open:
+        who, whose = (them, "its") if duty.side == "asked" else ("You", "your")
+        time = wording.timing(duty.term, whose, usual=True) if duty.term.deed is not Deed.OPEN else ""
+        if time:
+            start = "after that, " if found and duty.left is None else "from the deal on, " if duty.term.span in (Span.DELIVERY, Span.END) else ""
+            found.append(f"{who}: {start}{time}.")
+    return " ".join(found)
 
 
 def offer_panel(app, offer: OwnOffer, send: Callable[[], object], back: Callable[[], object], place) -> Panel:
     """The panel for one offer. It is painted anew from `offer` after every choice."""
-    session, companies, view = app.session, app.session.companies, View()
+    session, companies = app.session, app.session.companies
+    view = View("give" if offer.about is not None and offer.about.ask.is_open else "ask")      # what they left to you
     halves = {"ask": offer.ask, "give": offer.give}
     top = int(offer.about is None)                 # the keyboard's places above the two halves
 
@@ -59,6 +67,7 @@ def offer_panel(app, offer: OwnOffer, send: Callable[[], object], back: Callable
 
     def choose(half: Half, deed) -> None:
         view.why = ""
+        view.chosen.add("ask" if half is offer.ask else "give")
         offer.choose(half, deed)
 
     def unfold(name: str) -> None:
@@ -82,7 +91,7 @@ def offer_panel(app, offer: OwnOffer, send: Callable[[], object], back: Callable
             chosen = value if isinstance(value, tuple) else (value,)
             every = part == "color" and len(chosen) == len(whole)
             return [Choose(key, faces, chosen, lambda v: put(half, part, v, not isinstance(v, tuple)),
-                           several=True, cursor=view.cursor, lit=lambda v: every if isinstance(v, tuple) else v in chosen and not every)]
+                           several=True, cursor=view.cursor, fresh=part not in half.own, lit=lambda v: every if isinstance(v, tuple) else v in chosen and not every)]
         if part == "price":
             sums = [v for v in options if v is not OPEN]
             found = [Choose(key, [(v, str(v)) for v in sums], value, lambda v: put(half, part, v), dial=True)]
@@ -98,20 +107,15 @@ def offer_panel(app, offer: OwnOffer, send: Callable[[], object], back: Callable
         return [Choose(key, [(v, face(part, v)) for v in options], value, lambda v: put(half, part, v))]
 
     def details(half: Half) -> list[Row]:
-        found, parts = [], [part for part in half.parts if part != "side" or "price" not in half.parts]
-        for part in parts:
-            row = choice(half, part)
-            if part == "price" and "side" in half.parts:
-                row += choice(half, "side")
-            found.append(InLine(row, colour_of, LABELS[part], LABEL_W))
-        return found
+        return [InLine(choice(half, part), colour_of, LABELS[part], LABEL_W) for part in half.parts]
 
     def opened(name: str) -> list[Row]:
         half = halves[name]
         faces = [(c.deed, getattr(c, name)) for c in CHOICES] + ([(None, "give nothing")] if name == "give" else [])
-        deeds = Choose(name, faces, half.deed, lambda deed: choose(half, deed), closed=offer.closed(half), refuse=refuse)
+        deeds = Choose(name, faces, half.deed, lambda deed: choose(half, deed), closed=offer.closed(half), refuse=refuse,
+                       fresh=name not in view.chosen)
         same = name == "give" and offer.one_sale
-        return [Words(label(name), "yellow", gap=2), deeds, *([Words("The same containers at the same price.", "grey2")] if same else details(half))]
+        return [InLine([deeds], colour_of, label(name), over=True), *([Words("The same containers at the same price.", "grey2")] if same else details(half))]
 
     def folded(name: str) -> Row:
         half = halves[name]
@@ -141,19 +145,38 @@ def offer_panel(app, offer: OwnOffer, send: Callable[[], object], back: Callable
         if offer.about is not None:
             return [Words(f"{companies[offer.to[0]]} said: \"{wording.sentence(offer.about.ask, offer.about.give, companies)}\"", "grey1")]
         faces = [(seat, (Who(seat), companies[seat])) for seat in offer.rivals] + [(None, (ALL, "everyone"))]
-        return [InLine([Choose("to", faces, offer.to, address, several=True, cursor=view.cursor,
+        shut = {seat: f"{companies[seat]} cannot be asked now: {why}." for seat, why in offer.busy.items()}
+        return [InLine([Choose("to", faces, offer.to, address, several=True, cursor=view.cursor, closed=shut, refuse=refuse,
                                lit=lambda v: len(offer.to) == len(offer.rivals) if v is None else v in offer.to)], colour_of, "To", 16)]
 
     def rows() -> list[Row]:
         said = wording.sentence(*offer.terms, companies)
-        when = " ".join(_when(who, term, whose) for who, term, whose in zip(
-            ("Each of them" if len(offer.to) > 1 else companies[offer.to[0]], "You"), offer.terms, ("its", "your")) if term is not None)
-        note = view.why or offer.problem or offer.missing or ("Each of them answers alone." if len(offer.to) > 1 else "")
+        when = _times(offer, "Each of them" if len(offer.to) > 1 else companies[offer.to[0]])
+        wrong = view.why or offer.problem
         return [*head(), *(row for name in halves for row in (opened(name) if view.open == name else [folded(name)])),
-                Words(f"\"{said}\"", "yellow", gap=3), *([Words(when, "grey1")] if when.strip() else []), *([Words(note, "orange" if view.why or offer.problem else "grey2")] if note else []),
+                Words(f"\"{said}\"", "yellow", gap=3), *([Words(when, "grey1")] if when else []),
+                *([Words(wrong, "orange")] if wrong else [Words(note, "grey2") for note in notes()]),
                 *([Words("Up, Down: next line. Left, Right: change it. Space: tick a box.", "grey3", gap=2)] if panel.typed else [])]
+
+    def notes() -> list[str]:
+        """What there is to know before it is sent: who hears it, what it takes the place of, and whether it is the last one."""
+        found = [f"{companies[seat]} will not hear it: {why}." for seat, why in offer.busy.items()] if offer.about is None else []
+        if offer.unchanged:
+            found.append("This is just what they offer. Change something, or go back and say Yes.")
+        old = [companies[waiting.to] for waiting in session.bargains.parley.open(session.committed)
+               if waiting.speaker == session.human and waiting.to in offer.to] if offer.about is None else []
+        if old:
+            found.append(f"It replaces your last offer to {' and '.join(old)}.")
+        half = halves[view.open]
+        if any(offer.several(half, part) and part not in half.own for part in half.parts):
+            found.append("A grey tick is only a suggestion. Your choice replaces it.")
+        if offer.missing:
+            found.append(offer.missing)
+        if offer.about is None and session.bargains.parley.offers_left(session.human, session.committed) == 1:
+            found.append("This is your last offer in this turn.")
+        return found
     title = f"Your answer to {companies[offer.to[0]]}" if offer.about is not None else "Your own offer"
     panel = Panel(title, rows, [Button("Offer", send, "Enter", go=True), Button("Back", back, "Esc")],
                   modal=False, popup=True, escape=back, place=place, room=WIDTH)
-    panel.focus, panel.typed = top, not app.keys.mouse
+    panel.focus, panel.typed, panel.passes = top + (view.open == "give"), not app.keys.mouse, frozenset()
     return panel

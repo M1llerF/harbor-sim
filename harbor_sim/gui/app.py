@@ -105,9 +105,9 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self.bargain_panel: Optional[Panel] = None          # the menu of offers, to `partner`
         self.answers_shown: Optional[Panel] = None          # the panel with several answers at once
         self.caught_up: dict[int, int] = {}                 # by seat: the turn in which it heard what it had missed
-        self.unread: Optional[int] = None                   # who was told that there is talk to read, and has not looked yet
         self.unfolded: set[int] = set()                     # negotiations that show what was said, by their number
         self.asked: dict[int, object] = {}                  # by seat: its last offer to several
+        self.not_asked: dict[int, str] = {}                 # and who of them could not hear it
         self.partner, self.dialled = None, {}               # `dialled`: its lines with another price or colour
         self.words: Optional[Thought] = None                # what a slow rival is about to say
         self.words_after: Optional[str] = None
@@ -301,7 +301,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self.root.update_idletasks()
         self.renderer.fit(self.canvas.winfo_width(), self.canvas.winfo_height())
         self.end_shown = self.holding = self.rushing = self.skipping = False
-        self.asked, self.unfolded, self.caught_up, self.unread = {}, set(), {}, None
+        self.asked, self.unfolded, self.caught_up, self.not_asked = {}, set(), {}, {}
         self.told = self.thought = self.held = self.hand_panel = self.words = None
         self.fresh = self.seen_step = 0
         self.log_shown = self.talk_shown = 0
