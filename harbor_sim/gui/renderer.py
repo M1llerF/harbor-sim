@@ -19,6 +19,7 @@ from .pixels import photo
 from .shapes import Shapes
 from .sheet import note
 from .sprites import Sprite
+from .tools.pixel.art.table import CELLS, STRIP
 
 SEA = "#1d2030"                             # round the table
 # Whose places are open to choose: only the first of these that has any is shown. What is dragged or held
@@ -129,7 +130,8 @@ class Renderer:
         self._stamps.pop(tag, None)
 
     def tooltip(self, x: float, y: float, text: str) -> None:
-        """A small note at a table point (hover help on the controls). Empty text removes it."""
+        """A small note at a table point (hover help). One about the controls stands over them, so it hides none.
+        Empty text removes it."""
         self.clear("tooltip")
         if not text:
             return
@@ -137,8 +139,11 @@ class Renderer:
         h, w = (n * self.scale for n in picture.shape[:2])
         cx, cy = self.to_canvas(x, y)
         right, bottom = self.extent
-        top = cy + 6 * self.scale if cy < bottom / 2 else cy - 4 * self.scale - h
-        self.stamp(picture, min(cx + 5 * self.scale, right - w), top, "tooltip")
+        left, top = cx + 5 * self.scale, cy + 6 * self.scale if cy < bottom / 2 else cy - 4 * self.scale - h
+        if y >= STRIP:
+            beside, over = self.to_canvas(CELLS["island"][0] + 3, STRIP - 2)      # clear of your own money
+            left, top = max(left, beside), over - h
+        self.stamp(picture, min(left, right - w), top, "tooltip")
 
     def sprite_at(self, x: float, y: float) -> Optional[int]:
         """Index of the topmost piece under the point that a player can pick up."""

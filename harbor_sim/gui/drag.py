@@ -104,7 +104,9 @@ class DragController:
 
     def press(self, event) -> None:
         self.pressed_at = None
-        if self.host.panels.dismiss():
+        self.renderer.tooltip(0, 0, "")     # a hint has done its work, and what the click says may stand there
+        self.host.keys.mouse = True
+        if self.host.panels.dismiss(*self._point(event)):
             return                      # a menu closes, or a question waits for its answer
         self.animator.finish()
         self.renderer.canvas.focus_set()  # keys go to the table again after a click on the panel

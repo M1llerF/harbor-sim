@@ -7,7 +7,7 @@ from typing import Optional
 from .panels import Panel, Words
 
 INK = {"turn": "yellow", "you": "orange", "talk": "white", "deal": "foam"}
-WIDTH, HEIGHT = 200, 162
+WIDTH, HEIGHT = 200, 126                          # below the row of the speech bubbles
 KEPT = 400                                        # the latest lines it shows
 
 
