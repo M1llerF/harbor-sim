@@ -268,8 +268,8 @@ def test_a_bid_is_raised_by_dropping_containers_on_the_counter(window):
     press(app, "Return")                                     # refused: two more are needed
     assert app.session.flow.taken == 1 and "Add 2 more" in app.message_text
     pointer.click(pointer.sprite(bank_bid(0, Side.HARBOR), container(B)))
-    assert app.session.flow is None                          # a click takes it back, and it was the only one
-    press(app, "c", "Control-a", "Return")
+    assert app.session.flow.taken == 0                       # a click takes it back
+    press(app, "Control-a", "Control-a", "Return")           # one store, then both
     assert app.session.pending_commit
 
 
