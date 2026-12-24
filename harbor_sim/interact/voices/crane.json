@@ -199,6 +199,14 @@
  "give_rush": [
   "I use up {color}."
  ],
+ "ask_open": [
+  "State what you offer in return.",
+  "Your offer for this?"
+ ],
+ "give_open": [
+  "State what you want in return.",
+  "Your terms for this?"
+ ],
  "loves": [
   "For the record: {color} is my best asset.",
   "{color} yields the most on my books."
@@ -214,6 +222,30 @@
  "leads": [
   "By my figures, {other} is winning.",
   "{other} leads. Adjust accordingly."
+ ],
+ "cold": [
+  "I have no demand for {color}."
+ ],
+ "poor": [
+  "My funds are nearly exhausted."
+ ],
+ "ends": [
+  "I intend to close this game soon."
+ ],
+ "their_loves": [
+  "My estimate: {other} values {color} the most."
+ ],
+ "their_hates": [
+  "My estimate: {other} values {color} the least."
+ ],
+ "their_cold": [
+  "{other} has no demand for {color}."
+ ],
+ "their_poor": [
+  "{other} is short of funds."
+ ],
+ "their_ends": [
+  "{other} intends to end the game soon."
  ],
  "accept": [
   "Deal. I will {do}. Approved.",

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import random
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Callable, Iterable, Mapping, Optional, Sequence
 
@@ -121,7 +121,10 @@ class Speech:
     beat: int = 0                     # its place in an exchange: 0 opens, 1 answers
     message: Optional[Message] = None # the offer, answer or claim that it puts into words
     loud: bool = True                 # whether it gets a bubble. The log has it all the same
-    to: Optional[int] = None          # who is spoken to, if it is about a deal
+    to: Optional[int] = None          # who is spoken to, if it is about a deal. Of several, a person first
+    heard_by: tuple[int, ...] = ()    # all who are spoken to, if an offer goes to several
+    numbers: tuple[int, ...] = ()     # the numbers of all messages that it puts into words
+    whom: str = ""                    # who is spoken to in words: a company, some, or "everyone"
 
 
 def crates(counts: Mapping[Color, int]) -> str:
@@ -355,6 +358,9 @@ class TableTalk:
         """An offer, an answer to `offer` or a claim, in the words of its speaker. What rivals say among themselves
         is only heard aloud when they agree: a refused offer is no news to the rest of the table."""
         seat, people = message.speaker, set(people)
+        if message.group not in (None, message.number):
+            self._also_to(message, people)
+            return
         ours = bool(people & {seat, message.to})
         bidding = message.act is Act.CLAIM and message.give.deed is Deed.PURSE and _bids_now(state, seat)
         kind = "offer" if message.act is Act.OFFER else "answer" if message.act is not Act.CLAIM else "claim" if bidding else "claims"
@@ -362,12 +368,29 @@ class TableTalk:
         if bidding:
             self.claims[seat] = message.give.price
         self.speeches.append((log_lines, Speech(seat, self.names[seat], text, kind, int(offer is not None), message,
-                                                ours or message.act in (Act.ACCEPT, Act.CLAIM), message.to)))
+                                                ours or message.act in (Act.ACCEPT, Act.CLAIM), message.to, (message.to,),
+                                                (message.number,), self._whom((message.to,)))))
+
+    def _also_to(self, message: Message, people: set[int]) -> None:
+        """The same offer to one more player is no new line, it only says to whom it goes."""
+        k = next(k for k in range(len(self.speeches) - 1, -1, -1) if message.group in self.speeches[k][1].numbers)
+        line, speech = self.speeches[k]
+        seats = (*speech.heard_by, message.to)
+        self.speeches[k] = line, replace(speech, loud=True, to=next((seat for seat in seats if seat in people), seats[0]), heard_by=seats,
+                                         numbers=(*speech.numbers, message.number), whom=self._whom(seats))
+
+    def _whom(self, seats: Sequence[Optional[int]]) -> str:
+        if None in seats:
+            return ""
+        return "everyone" if len(seats) == len(self.companies) - 1 > 1 else " and ".join(self.companies[seat] for seat in sorted(seats))
 
     def offer_before(self, speech: Speech) -> Optional[Speech]:
         """The offer that a speech answers."""
-        number = speech.message.about if speech.message is not None else None
-        return next((s for _, s in reversed(self.speeches) if s.message is not None and s.message.number == number), None)
+        return self.speech_of(speech.message.about) if speech.message is not None else None
+
+    def speech_of(self, number: Optional[int]) -> Optional[Speech]:
+        """The line that puts a message into words."""
+        return next((s for _, s in reversed(self.speeches) if number in s.numbers), None)
 
     def _voiced(self, message: Message, offer: Optional[Message], state: GameState) -> str:
         seat, ask, give = message.speaker, message.ask, message.give
@@ -379,26 +402,35 @@ class TableTalk:
                 seller = state.delivery.deliverer
                 facts = {"other": self.companies[seller], "goods": crates(state.players[seller].ship.cargo), "amount": f"${give.price}"}
                 return self._line(seat, "claim" if give.price else "out", facts)
-            if give.deed.value not in self.personas[seat].lines or give.deed is not Deed.LEADS and give.seat is not None:
-                return wording.sentence(None, give, self.companies)
-            return self._line(seat, give.deed.value, self._facts(give))
+            hearsay = give.seat is not None and give.deed is not Deed.LEADS
+            return self._line(seat, f"their_{give.deed.value}" if hearsay else give.deed.value, self._facts(give))
         said = [self._line(seat, "counter", {})] if offer is not None else []
-        if not message.simple:
-            return " ".join([*said, wording.sentence(ask, give, self.companies)])
-        said.append(self._line(seat, f"ask_{ask.deed.value}", self._facts(ask)))
         first, last = ([f"{time[1:2].upper()}{time[2:]}."] if time else [] for time in wording.spans(ask, give))
+        if ask.deed is Deed.OPEN:
+            return " ".join([*said, self._half(seat, "give", give), *last, self._line(seat, "ask_open", {})])
+        said.append(self._half(seat, "ask", ask))
         where = wording.whence(message, state)
         if ask.deed is Deed.BUY:
             said.append(where)
         said += first
         if give == ask:
             said.append("I will too.")
+        elif give is not None and give.deed is Deed.OPEN:
+            said.append(self._line(seat, "give_open", {}))
         elif give is not None and not wording.mirrored(ask, give):       # one offer, not two
-            said.append("In return: " + self._line(seat, f"give_{give.deed.value}", self._facts(give)))
+            said.append("In return: " + self._half(seat, "give", give))
         return " ".join(said + last + ([where] if where and ask.deed is not Deed.BUY else []))
+
+    def _half(self, seat: int, side: str, term: Term) -> str:
+        """What is asked for or given, in the speaker's own way. What the other one has to name is asked for plainly."""
+        if not term.is_open:
+            return self._line(seat, f"{side}_{term.deed.value}", self._facts(term))
+        return wording.words(wording.parts((wording.ASK if side == "ask" else wording.GIVE)[term.deed], term, self.companies)) + "."
 
     def _facts(self, term: Term) -> dict[str, str]:
         said = wording.facts(term, self.companies)
+        if term.deed is Deed.MAKE:
+            said["color"] = said["n"] + said["color"]
         return {**said, "other": said["who"], "crates": f"{said['n']}{said['color']}"}
 
     def outcome(self, doer: int, other: int, term: Term, fate: str, asked: bool, log_lines: int,

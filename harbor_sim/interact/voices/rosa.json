@@ -199,6 +199,14 @@
  "give_rush": [
   "I use up {color}!"
  ],
+ "ask_open": [
+  "So! What will you give me for that?",
+  "Tempt me! What do I get?"
+ ],
+ "give_open": [
+  "Name what you want for it!",
+  "What do you want? Go big!"
+ ],
  "loves": [
   "{color} is my treasure! Nothing pays me more!",
   "I adore {color}! Top of my card!"
@@ -214,6 +222,30 @@
  "leads": [
   "{other} is winning! Do something!",
   "Look at {other}! Way ahead of us all!"
+ ],
+ "cold": [
+  "{color}? You can keep it, I need none!"
+ ],
+ "poor": [
+  "My purse is empty! Empty, I tell you!"
+ ],
+ "ends": [
+  "Let's finish this game! Soon!"
+ ],
+ "their_loves": [
+  "{other} is mad about {color}! Watch!"
+ ],
+ "their_hates": [
+  "{other} can't stand {color}! Ha!"
+ ],
+ "their_cold": [
+  "{other} wants no {color} at all!"
+ ],
+ "their_poor": [
+  "{other} is nearly broke! I can smell it!"
+ ],
+ "their_ends": [
+  "{other} wants to end the game soon! Watch out!"
  ],
  "accept": [
   "Deal! I will {do}. You won't regret it!",

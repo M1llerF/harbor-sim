@@ -36,7 +36,7 @@ from ..decisions import ChooseAction
 from ..engine import IllegalMove, Score, apply_events, final_scores, winners
 from ..events import Event
 from ..movegen import SimplePricing, legal_moves
-from ..moves import Bid, EndTurn, Move, TakeLoan
+from ..moves import Bid, BuyOut, EndTurn, Move, TakeLoan
 from ..parley import Message
 from ..state import GameState, setup_game
 from ..view import observe
@@ -475,7 +475,8 @@ class GameSession:
         applied = self.turn.applied[:len(self.turn.applied) - but] if self.turn is not None else []
         moves = [(a.before.turn, a.move, a.events, a.after) for a in applied]
         if applied and applied[-1].before.delivery is None and applied[-1].after.delivery is not None:
-            moves.append((applied[-1].before.turn, EndTurn(), (), applied[-1].after))      # (nothing can be done after a delivery)
+            turn, after = applied[-1].before.turn, applied[-1].after       # nothing can be done after a delivery
+            moves += [(turn, BuyOut(), (), after), (turn, EndTurn(), (), after)]
         return self.bargains.breaking(self.human, moves)
 
     def break_word(self, move: Move) -> Verdict:

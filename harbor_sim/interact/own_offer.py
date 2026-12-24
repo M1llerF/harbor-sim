@@ -40,7 +40,7 @@ class Choice:
 
 
 CHOICES = (
-    Choice(Deed.OPEN, "make me an offer", "make me an offer"),
+    Choice(Deed.OPEN, "make me an offer", "let you choose"),
     Choice(Deed.SELL, "sell me", "sell", ("count", "color", "price", "side", "time")),
     Choice(Deed.MAKE, "make", "make", ("count", "color", "time")),
     Choice(Deed.BUY, "buy mine", "buy", ("count", "color", "price", "time")),

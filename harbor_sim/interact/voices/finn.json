@@ -199,6 +199,14 @@
  "give_rush": [
   "I'll use up {color}."
  ],
+ "ask_open": [
+  "What's it worth to you?",
+  "What do I get?"
+ ],
+ "give_open": [
+  "What do you want for it?",
+  "Say what you want."
+ ],
  "loves": [
   "{color} is my best color.",
   "{color} pays me best."
@@ -214,6 +222,30 @@
  "leads": [
   "{other} is winning.",
   "Watch {other}. Far ahead."
+ ],
+ "cold": [
+  "Don't need {color} now."
+ ],
+ "poor": [
+  "I'm low on money."
+ ],
+ "ends": [
+  "I want this game over soon."
+ ],
+ "their_loves": [
+  "{other} likes {color} best, I'd say."
+ ],
+ "their_hates": [
+  "{other} hates {color}, I'd say."
+ ],
+ "their_cold": [
+  "{other} doesn't need {color}."
+ ],
+ "their_poor": [
+  "{other} is low on money."
+ ],
+ "their_ends": [
+  "{other} wants to end the game soon."
  ],
  "accept": [
   "Deal. I'll {do}.",

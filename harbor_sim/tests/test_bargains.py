@@ -2,16 +2,16 @@
 
 import json
 
-from harbor_sim.components import Color
+from harbor_sim.components import COLORS, Color
 from harbor_sim.containers import Lots
 from harbor_sim.engine import apply_events
 from harbor_sim.gui.talk import OFFER, WIDTH
 from harbor_sim.interact.bargains import ANSWER
 from harbor_sim.interact.bots import PERSON
 from harbor_sim.interact.session import GameConfig, GameSession
-from harbor_sim.interact.suggest import ideas
+from harbor_sim.interact.suggest import counter, ideas
 from harbor_sim.moves import EndTurn, FactoryPurchase
-from harbor_sim.parley import Act, Deed, Message, Term
+from harbor_sim.parley import OPEN, Act, Deed, Message, Parley, Term
 from harbor_sim.state import Side
 from harbor_sim.tests.builders import stock
 from harbor_sim.tests.test_gui import Pointer, window     # noqa: F401 (the fixture)
@@ -155,3 +155,46 @@ def test_goods_that_are_not_there_are_not_offered_and_too_few_is_the_reason_give
     play(FactoryPurchase(1, Lots(((2, color, 1),)), Lots(((3, color, 1),))))
     play(EndTurn())
     assert "there was only 1 to buy" in log[-1]
+
+
+def test_an_offer_to_several_is_one_line_and_their_answers_are_told_together():
+    session = GameSession(GameConfig(players=4, human_seat=0, bots=["random", PERSON, PERSON, "random"], seed=2))
+    state, bargains = session.committed, session.bargains
+    while session.human != 0 or not session.human_to_move:
+        session.play(EndTurn()) if session.human_to_move else session.bot_step()
+    builder = session.own_offer((1, 2))
+    builder.choose(builder.ask, Deed.YIELD)
+    assert session.say_all(builder.messages()) and bargains.parley.offers_left(0, session.committed) == 1
+    offers = bargains.parley.messages[-2:]
+    speech = session.talk.speech_of(offers[1].number)
+    assert speech is session.talk.speech_of(offers[0].number) and speech.whom == " and ".join(session.companies[seat] for seat in (1, 2))
+    session.play(EndTurn())
+    for seat in (1, 2):                                                       # each answers in a turn of their own
+        assert session.human == seat and [offer.speaker for offer in session.offers()] == [0]
+        assert not session.say(Message(seat, Act.ACCEPT, 0, about=session.offers()[0].number))
+        answer = session.counter(session.offers()[0])
+        answer.choose(answer.ask, Deed.MAKE)
+        assert session.say_all(answer.messages()) if seat == 1 else session.say(Message(seat, Act.DECLINE, 0, about=session.offers()[0].number))
+        session.play(EndTurn())
+    while session.human != 0 or not session.human_to_move:
+        session.bot_step()
+    told = [news.text for news in bargains.waiting_for(0, session.committed) if news.kind == ANSWER]
+    assert len(told) == 1 and "wants something else" in told[0] and told[0].endswith("said no.")
+    assert session.say(Message(0, Act.ACCEPT, 1, about=session.offers()[0].number)) and bargains.between(0, 1) and not bargains.between(0, 2)
+
+
+def test_whatever_is_left_open_can_be_named_in_an_answer():
+    session = GameSession(GameConfig(players=4, human_seat=None, bots=["heuristic"] * 4, seed=4))
+    halves = [Term(Deed.OPEN), Term(Deed.YIELD, seat=0), Term(Deed.BID, seat=0, price=OPEN), Term(Deed.LOWER, None, Side.HARBOR, OPEN),
+              Term(Deed.SELL, (Color.RED, Color.BLUE), Side.HARBOR, OPEN, count=OPEN), Term(Deed.MAKE, Color.RED, count=OPEN),
+              Term(Deed.SHUN, seat=(2, 3)), Term(Deed.BUY, COLORS, None, OPEN, 0, 2)]
+    while not session.over:
+        if session.moves_played % 9 == 0:
+            for ask in halves:
+                for give in (Term(Deed.OPEN), Term(Deed.VISIT, seat=1), Term(Deed.BUY, Color.RED, None, OPEN, 1)):
+                    talk = Parley(4)
+                    if not talk.refusal(Message(0, Act.OFFER, 1, ask, give), session.committed):
+                        asked = talk.say(Message(0, Act.OFFER, 1, ask, give), session.committed)
+                        if asked.is_open:
+                            assert not talk.refusal(counter(asked, session.committed), session.committed), asked
+        session.bot_step()

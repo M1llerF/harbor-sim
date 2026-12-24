@@ -199,6 +199,14 @@
  "give_rush": [
   "I shall use {color} too."
  ],
+ "ask_open": [
+  "What would you offer me in return?",
+  "And what is that worth to you?"
+ ],
+ "give_open": [
+  "Pray tell me your price for it.",
+  "What may I do for you in return?"
+ ],
  "loves": [
   "{color} suits me best, I confess.",
   "{color} is worth the most to me."
@@ -214,6 +222,30 @@
  "leads": [
   "{other} is winning. How vulgar.",
   "I fear {other} is ahead of us all."
+ ],
+ "cold": [
+  "I have no need of {color} at present."
+ ],
+ "poor": [
+  "I confess that my funds are rather low."
+ ],
+ "ends": [
+  "I should like this game to end soon."
+ ],
+ "their_loves": [
+  "{other} is rather fond of {color}, I believe."
+ ],
+ "their_hates": [
+  "I hear that {other} detests {color}."
+ ],
+ "their_cold": [
+  "{other} has no need of {color}, I believe."
+ ],
+ "their_poor": [
+  "{other} is short of money, I fear."
+ ],
+ "their_ends": [
+  "{other} wishes to end the game soon, I believe."
  ],
  "accept": [
   "Yes, a deal. I shall {do}. You have my word.",

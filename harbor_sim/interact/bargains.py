@@ -14,7 +14,7 @@ one not again for a while, and none at all to somebody who never answers, until 
 from __future__ import annotations
 
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Iterable, Optional, Sequence
 
 from ..components import LOAN_AMOUNT
@@ -26,7 +26,7 @@ from ..state import GameState, Side
 from . import wording
 from .table_talk import TableTalk
 
-MOST_SAID = 3        # messages that are taken from one answer of a bot
+MOST_SAID = 8        # messages that are taken from one answer of a bot
 IGNORED = 3          # offers in a row without an answer, after which bots leave a person alone
 AGAIN = 3            # rounds before a bot asks a person for the same thing again
 OFFER, ANSWER = "offer", "answer"    # kinds of news, beside what can become of a promise
@@ -51,6 +51,7 @@ class News:
     text: str                      # the facts, with the offer they are about
     said: str = ""                 # and in the words of whoever said it
     message: Optional[Message] = None
+    group: Optional[int] = None    # the offer to several players that it is about
 
 
 class Bargains:
@@ -136,7 +137,7 @@ class Bargains:
         """What this person has not heard yet, in order, then the offers that wait for their answer."""
         return self.news.get(seat, []) + [
             News(OFFER, offer.speaker, " ".join(
-                filter(None, (f"{self.talk.companies[offer.speaker]} offers: {self._said(offer)}.", wording.whence(offer, state)))), "", offer)
+                filter(None, (f"{self.talk.companies[offer.speaker]} offers: {self._said(offer)}", wording.whence(offer, state)))), "", offer)
             for offer in self.open_to(seat, state)]
 
     def told(self, seat: int) -> None:
@@ -144,7 +145,7 @@ class Bargains:
         self.news[seat] = []
 
     def _said(self, offer: Message) -> str:
-        return wording.words(wording.phrase(offer.ask, offer.give, self.talk.companies))
+        return wording.sentence(offer.ask, offer.give, self.talk.companies)
 
     def refusal(self, message: Message, state: GameState) -> str:
         return self.parley.refusal(message, state) if self.on else "deals are off, see the menu"
@@ -195,7 +196,7 @@ class Bargains:
         said = self.parley.say(message, state)
         offer = self.parley.messages[said.about] if said.about is not None else None
         if said.act is Act.OFFER and said.to not in self.people and self.talks(said.to):
-            self._offers.insert(0, said)
+            self._offers.insert(sum(offer.group == said.group is not None for offer in self._offers), said)      # (in the order they were made)
         elif said.act is Act.OFFER and said.speaker in self.people and said.to in self.people:
             self._asked.append(said)
         elif said.act is Act.ACCEPT:
@@ -207,12 +208,17 @@ class Bargains:
 
     def _answered(self, said: Message, offer: Message, state: GameState) -> None:
         """The answer to an offer, for somebody who made it in an earlier turn of theirs."""
-        who = self.talk.companies[said.speaker]
+        who, mine = self.talk.companies[said.speaker], self.news[said.to]
         answer = {Act.ACCEPT: "said yes.", Act.DECLINE: "said no."}.get(
             said.act, "wants something else for it.")
         part = self.part(self.running[-1], said.to, state) if said.act is Act.ACCEPT else ""
-        self.news[said.to].append(News(ANSWER, said.speaker, f"You offered {who}: {self._said(offer)}. {who} {answer}"
-                                       + (f" Your part: {part}" if part else ""), "", said))
+        told = f"{who} {answer}" + (f" Your part: {part}" if part else "")
+        k = next((k for k, news in enumerate(mine) if news.group == offer.group is not None), None)
+        if k is not None:                        # all answers to one offer are told together
+            mine[k] = replace(mine[k], text=f"{mine[k].text} {told}")
+        else:
+            mine.append(News(ANSWER, said.speaker, f"You offered {self.talk.speech_of(offer.number).whom}: {self._said(offer)} {told}",
+                             "", said, offer.group))
 
     def _unanswered(self, state: GameState) -> None:
         """An offer between two people that got too old without a word: whoever made it is told."""
@@ -221,7 +227,7 @@ class Bargains:
             self._asked.remove(offer)
             if offer.number not in answered:
                 who = self.talk.companies[offer.to]
-                self.news[offer.speaker].append(News(ANSWER, offer.to, f"You offered {who}: {self._said(offer)}. {who} never answered, "
+                self.news[offer.speaker].append(News(ANSWER, offer.to, f"You offered {who}: {self._said(offer)} {who} never answered, "
                                                      "so the offer is gone."))
 
     def _polite(self, message: Message, state: GameState) -> bool:
@@ -233,10 +239,15 @@ class Bargains:
         answered = {m.about for m in words}
         last_word = max((m.number for m in words if m.speaker == person), default=-1)
         ignored = sum(m.act is Act.OFFER and m.to == person and m.number > last_word and m.number not in answered for m in words)
-        again = any(m.act is Act.OFFER and (m.speaker, m.to, m.ask.deed, m.ask.color) ==
-                    (message.speaker, person, message.ask.deed, message.ask.color)
+        again = any(m.act is Act.OFFER and (m.speaker, m.to) == (message.speaker, person) and self._wish(m) == self._wish(message)
                     and state.turn - m.turn < AGAIN * self.parley.players for m in words)
         return ignored < IGNORED and not again
+
+    @staticmethod
+    def _wish(offer: Message) -> tuple:
+        """What an offer is about, whatever the price: what it asks for, or what it gives if it asks for an offer."""
+        term = offer.give if offer.ask.deed is Deed.OPEN else offer.ask
+        return offer.ask.deed, term.deed, term.color, term.seats if term.deed is Deed.SHUN else ()
 
     @staticmethod
     def _sells(pact: Pact, colors) -> bool:
