@@ -5,8 +5,9 @@ import pytest
 from harbor_sim.components import Color
 from harbor_sim.containers import Lots
 from harbor_sim.engine import apply_events
+from harbor_sim.interact.own_offer import OwnOffer
 from harbor_sim.moves import EndTurn, FactoryPurchase, Reprice
-from harbor_sim.parley import Act, Deed, Message, Pact, Parley, Term, from_json, to_json
+from harbor_sim.parley import BROKEN, KEPT, LAPSED, Act, Deed, Message, Pact, Parley, Term, from_json, to_json
 from harbor_sim.state import Side
 
 from .builders import game, stock
@@ -86,3 +87,47 @@ def test_a_sale_lapses_when_the_goods_are_gone():
     turn = state.turn
     pact.follow(turn, 1, EndTurn(), apply_events(state, EndTurn()), state)
     assert pact.over and pact.asked is None
+
+
+@pytest.mark.parametrize("ask, there, turns, fate", [
+    (Term(Deed.LOWER, side=Side.FACTORY, price=2), True, 1, BROKEN),       # it has goods and could have
+    (Term(Deed.LOWER, side=Side.FACTORY, price=4), True, 1, KEPT),
+    (Term(Deed.LOWER, side=Side.FACTORY, price=2), False, 1, LAPSED),      # nothing there to lower
+    (Term(Deed.LOWER, side=Side.FACTORY, price=2, turns=2), True, 2, BROKEN),
+    (Term(Deed.VISIT, seat=0), True, 1, BROKEN),
+    (Term(Deed.YIELD, seat=0, turns=2), True, 2, KEPT)])
+def test_a_promise_is_broken_only_if_it_could_have_been_kept(ask, there, turns, fate):
+    """Seat 1 promises, and then does nothing in its turns."""
+    state = game(3, first=0)
+    for lot in state.players[1].board.factory_district.lots.values():
+        lot.clear()
+    if there:
+        stock(state, state.players[1].board.factory_district.lots[4], Color.RED)
+    pact, seen = Pact(Message(0, Act.OFFER, 1, ask=ask), state.turn), []
+    while not pact.over:
+        turn, actor, move = state.turn, state.pending.actor, EndTurn()
+        seen += pact.follow(turn, actor, move, apply_events(state, move), state)
+        turns -= actor == 1
+        assert pact.over is (turns == 0)
+    assert seen == [("asked", fate)] and bool(pact.lapsed) is (fate == LAPSED)
+
+
+@pytest.mark.parametrize("ask, give", [
+    ((Deed.SELL, {"color": Color.BLUE, "price": 1, "side": Side.FACTORY}), None),
+    ((Deed.MAKE, {"count": 2, "color": Color.RED}), (Deed.BUY, {"price": 2})),
+    ((Deed.LOWER, {}), (Deed.VISIT, {})),
+    ((Deed.BUY, {}), (Deed.YIELD, {})),
+    ((Deed.SHUN, {"seat": 2}), (Deed.SHUN, {"seat": 2})),
+    ((Deed.MAKE, {"color": Color.YELLOW}), (Deed.BID, {}))])
+def test_an_offer_of_your_own_can_say_what_people_say(ask, give):
+    state = game(3)
+    offer = OwnOffer(state, 0, 1)
+    for half, chosen in ((offer.ask, ask), (offer.give, give)):
+        offer.choose(half, chosen and chosen[0])
+        for part, value in (chosen[1].items() if chosen else ()):
+            offer.set(half, part, value)
+    message = Parley(3).say(offer.message(), state)
+    assert (message.ask.deed, message.give and message.give.deed) == (ask[0], give and give[0])
+    assert from_json(0, to_json(message)).give == message.give
+    if give and give[0] is Deed.BUY:                  # what gets made is what is bought
+        assert (message.give.color, message.give.count, message.give.price) == (Color.RED, 2, 2)

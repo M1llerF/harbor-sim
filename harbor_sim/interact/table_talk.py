@@ -381,12 +381,13 @@ class TableTalk:
             return self._line(seat, give.deed.value, self._facts(give))
         said = [self._line(seat, "counter", {})] if offer is not None else []
         said.append(self._line(seat, f"ask_{ask.deed.value}", self._facts(ask)))
+        first, last = ([f"{time.strip().capitalize()}." for time in span] for span in wording.spans(ask, give))
+        said += first
         if give == ask:
             said.append("I will too.")
         elif give is not None and not wording.mirrored(ask, give):
             said.append(self._line(seat, f"give_{give.deed.value}", self._facts(give)))
-        said += [f"{time.strip().capitalize()}." for time in wording.span(ask, give)]
-        return " ".join(said)
+        return " ".join(said + last)
 
     def _facts(self, term: Term) -> dict[str, str]:
         said = wording.facts(term, self.companies)

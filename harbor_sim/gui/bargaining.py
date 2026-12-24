@@ -15,10 +15,12 @@ from ..components import Color
 from ..interact import suggest, wording
 from ..interact.bargains import ANSWER, OFFER
 from ..interact.draft import Verdict
+from ..interact.own_offer import OwnOffer
 from ..interact.recap import Goods
 from ..interact.suggest import Idea
 from ..parley import BROKEN, KEPT, LAPSED, Act, Message
 from ..zones import purse
+from .offer_panel import offer_panel
 from .pacing import THINK_POLL_MS, Thought
 from .panels import Button, Item, Panel, Row, Words
 from .pixels import pixels
@@ -33,7 +35,7 @@ FATES = {KEPT: (("........g", ".......gg", "......gg.", "g....gg..", "gg..gg..."
                   {"w": "red", "g": "grey1"}),
          LAPSED: ((".ssssss..", ".ss..ss..", ".ssssss..", ".s....s..", ".ssssss..", ".s...ss..", ".ssssss.."), {"s": "sand_dk"})}
 SETTLED = 2                                   # how many ended deals the menu still lists
-MARK_X = 147                                  # where the mark stands on a company panel, clear of its numbers
+MARK = (11, 12)                               # where the mark stands on a company panel: at the logo, as the numbers need the rest
 
 
 @dataclass
@@ -137,15 +139,31 @@ class Bargaining:
             return
         self.hints.did("talk")
         self.partner, self.dialled = seat, {}
+        name = session.companies[seat] if seat in session.humans else session.talk.names[seat]
+        self.bargain_panel = self.panels.open(Panel(f"Talk to {name}", self._bargain_rows, modal=False, popup=True,
+                                                    place=self._beside(seat)))
+        self.chrome.refresh()
+
+    def _beside(self, seat: int) -> Callable:
+        """The place of a panel about a rival."""
         rect = self.scene.rect_of(purse(seat), self.drawn_state)
         (w, h), (x, y) = self.scene.size, rect.center
 
         def place(size, edges) -> tuple[int, int]:      # beside the board, whose goods and prices stay in sight
             return (round(rect.x1) + 2 if x < w / 2 else round(rect.x0) - size[0] - 2,
                     round(rect.y0) if y < h / 2 else round(rect.y1) - size[1])
-        name = session.companies[seat] if seat in session.humans else session.talk.names[seat]
-        self.bargain_panel = self.panels.open(Panel(f"Talk to {name}", self._bargain_rows, modal=False, popup=True, place=place))
-        self.chrome.refresh()
+        return place
+
+    def own_offer(self) -> None:
+        """An offer put together from parts, for the partner of the menu."""
+        seat, session = self.partner, self.session
+        offer = OwnOffer(session.display_state(), session.human, seat)
+
+        def send() -> None:
+            panel.close()
+            self.say(offer.message())
+        panel = offer_panel(offer, session, send, lambda: self.bargain(seat), self._beside(seat))
+        self.bargain_panel = self.panels.open(panel)
 
     def partner_at(self, x: float, y: float) -> Optional[int]:
         """The rival whose company panel is here, if you can talk to them."""
@@ -200,6 +218,9 @@ class Bargaining:
             for idea in ideas if not why else ():
                 rows.append(Offer(idea.kind, lambda i=idea: self._send(i), str(number), idea, companies,
                                   lambda price, color, i=idea: self._dial(i, price, color)))
+                number += 1
+            if not everyone and not why and session.bargains.talks(seat):
+                rows.append(Item("Your own offer...", self.own_offer, str(number)))
                 number += 1
         return rows
 
@@ -331,7 +352,7 @@ class Bargaining:
                 continue
             rect = self.scene.rect_of(purse(seat), self.drawn_state)
             picture = pixels(BALLOON, {"k": "ink", "w": "yellow" if seat in asking else "white"})
-            self.renderer.stamp(picture, *self.renderer.to_canvas(rect.x0 + MARK_X - 6, rect.y0 + 9), "deals")
+            self.renderer.stamp(picture, *self.renderer.to_canvas(rect.x0 + MARK[0], rect.y0 + MARK[1]), "deals")
 
 
 def _sentence(reason: str) -> str:

@@ -8,7 +8,7 @@ forgotten at once. Apart from that the bot plays as it always did."""
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 from .. import components as C
@@ -18,7 +18,7 @@ from ..decisions import ChooseAction, ChooseBid
 from ..engine import IllegalMove, step
 from ..feelings import Feelings
 from ..moves import (Bid, BuildFactory, FactoryPurchase, HarborPurchase, Move, Produce, Reprice, Sail)
-from ..parley import Act, Deed, Message, Pact, Term, did
+from ..parley import REFRAINS, SHOWN, Act, Deed, Message, Pact, Term, breaks, did, patience
 from ..state import GameState, Location, LotKind, Side, total
 from ..view import determinize
 from .suggest import USUAL, Spot, counter, ideas, standing
@@ -31,7 +31,8 @@ FRIENDS_FIRST = 1.0    # dollars by which a friend is asked before others
 REMARK = 0.04          # chance of a remark about a colour or a leader instead
 WORD = 2               # own turns in which a promise is tried
 MOVES = {Deed.MAKE: (Produce, BuildFactory), Deed.RUSH: (Produce,), Deed.BUY: (FactoryPurchase, HarborPurchase, Sail),
-         Deed.SHIP: (Sail,)}
+         Deed.SHIP: (Sail,), Deed.VISIT: (Sail,)}
+LONGER = 0.4          # how much each further turn adds to what it costs or brings that somebody does not do something
 
 
 @dataclass
@@ -118,7 +119,7 @@ class SmallTalker:
             return []
         found = []
         for to in state.opponents(self.seat):
-            for idea in ideas(state, self.seat, to):
+            for idea in ideas(state, self.seat, to, 99):
                 if idea.ask is None or state.turn - self.asked.get((to, idea.ask.deed), -AGAIN) < AGAIN:
                     continue
                 mine = 0.0 if idea.give is None else self._cost(idea.give, state)
@@ -158,6 +159,14 @@ class SmallTalker:
 
     def _cost(self, term: Term, state: GameState) -> Optional[float]:
         """What keeping this promise costs me, None if I cannot."""
+        cost = self._price(term, state)
+        return cost * self._length(term) if cost is not None and term.deed in REFRAINS else cost
+
+    @staticmethod
+    def _length(term: Term) -> float:
+        return 1 + LONGER * (term.turns - 1) if term.deed in REFRAINS else 1.0
+
+    def _price(self, term: Term, state: GameState) -> Optional[float]:
         me, board = state.players[self.seat], state.players[self.seat].board
         match term.deed:
             case Deed.SELL:
@@ -165,9 +174,10 @@ class SmallTalker:
                 makes = term.side is Side.FACTORY and term.color in board.factories and board.factory_space > 0
                 return term.count * max(0, USUAL[term.side] - term.price) - 0.6 if have or makes else None
             case Deed.MAKE | Deed.RUSH:
-                if term.color not in board.factories or not board.factory_space or not state.supply.containers[term.color]:
+                missing = max(1, term.count - board.factory_district.contents()[term.color])
+                if term.color not in board.factories or min(board.factory_space, state.supply.containers[term.color]) < missing:
                     return None
-                return 0.3 if term.deed is Deed.MAKE else 0.3 - self._lead(state) / 8
+                return 0.3 * missing if term.deed is Deed.MAKE else 0.3 - self._lead(state) / 8
             case Deed.BUY:
                 side = Side.HARBOR if state.players[term.seat].board.harbor_district.contents()[term.color] else Side.FACTORY
                 room = me.ship.space if side is Side.HARBOR else board.harbor_space
@@ -183,16 +193,32 @@ class SmallTalker:
                 return 4.0 if any(a.bidder == self.seat for a in state.bank.auctions) else 1.0
             case Deed.SHUN:
                 return 0.2 if term.seat == self._leader(state) else 1.5
+            case Deed.LOWER:
+                less = self._less(term, self.seat, state)
+                return 0.5 * sum(less) if board.district(term.side).stored() else None
+            case Deed.VISIT:
+                return 0.0 if me.ship.harbor_owner == term.seat else 0.6 if me.ship.space else 2.0
+            case Deed.YIELD:
+                return 1.0 if state.delivery is None else 2.0
         return None
+
+    @staticmethod
+    def _less(term: Term, seat: int, state: GameState) -> list[int]:
+        """By how much the price of each container falls if a store asks no more than was agreed, the most first."""
+        lots = state.players[seat].board.district(term.side).lots
+        return sorted((price - term.price for price, lot in lots.items() if price > term.price for _ in range(total(lot))), reverse=True)
 
     def _gain(self, term: Term, doer: int, state: GameState) -> float:
         """What it is worth to me that somebody else does this."""
+        return self._worth(term, doer, state) * self._length(term)
+
+    def _worth(self, term: Term, doer: int, state: GameState) -> float:
         spot = Spot(state, self.seat, doer)
         match term.deed:
             case Deed.SELL:
                 return term.count * max(0, (spot.lowest(doer, term.side, term.color) or USUAL[term.side]) - term.price)
             case Deed.MAKE:
-                return 0.8 if spot.mine.board.harbor_space else 0.0
+                return 0.8 * min(term.count, spot.mine.board.harbor_space)
             case Deed.BUY:
                 return 0.6 * term.count * term.price
             case Deed.BID:
@@ -203,6 +229,14 @@ class SmallTalker:
                 return 1.2 if term.seat == self._leader(state) else 0.3
             case Deed.RUSH:
                 return self._lead(state) / 8
+            case Deed.LOWER:
+                room = spot.mine.ship.space if term.side is Side.HARBOR else spot.mine.board.harbor_space
+                return 0.7 * sum(self._less(term, doer, state)[:min(2, room)])
+            case Deed.VISIT:
+                goods = spot.mine.board.harbor_district.stored() if term.seat == self.seat else 0
+                return 0.6 * min(2, goods, spot.theirs.ship.space)
+            case Deed.YIELD:
+                return 1.5 if any(a.bidder == self.seat and a.kind is LotKind.CONTAINER for a in state.bank.auctions) else 0.7
         return 0.3
 
     def _leader(self, state: GameState) -> int:
@@ -217,21 +251,24 @@ class SmallTalker:
             return self.agent.choose(view, moves)
         state = view.state
         mine = [promise.term for promise in self.word]
-        avoid = [term for term in mine if term.deed in (Deed.PASS, Deed.SHUN)]
-        allowed = [move for move in moves if not any(did(term, self.seat, self.seat, move, (), state) for term in avoid)] or moves
+        avoid = [term for term in mine if term.deed in REFRAINS]
+        allowed = [move for move in moves if not any(breaks(term, self.seat, move, state) for term in avoid)] or moves
         choice = self.agent.choose(view, allowed)
+        if choice not in allowed and any(breaks(term, self.seat, choice, state) for term in avoid):
+            choice = allowed[0]
         if isinstance(view.pending, ChooseBid):
             return self._bid(view, moves, choice)
         if not isinstance(view.pending, ChooseAction):
             return choice
         for promise in list(self.word):
             promise.turns.add(state.turn)
-            if len(promise.turns) > (WORD + 1 if promise.term.deed is Deed.BUY else WORD):     # (goods take a turn to come)
+            tries = max(WORD, patience(promise.term))
+            if len(promise.turns) > (tries + 1 if promise.term.deed is Deed.BUY else tries):   # (goods take a turn to come)
                 self.word.remove(promise)
                 continue
             kept = self._keep(promise.term, view, allowed, choice)
             if kept is not None:
-                if promise.term.deed is not Deed.SELL:        # (goods have to stay on show, whatever comes next)
+                if promise.term.deed not in SHOWN and self._shows(promise.term, view, kept):   # (what is on show has to stay so)
                     self.word.remove(promise)
                 return kept
         return choice
@@ -245,8 +282,10 @@ class SmallTalker:
         return choice if not enough or choice.amount >= promise.term.price else min(enough, key=lambda m: (m.loans, m.amount))
 
     def _keep(self, term: Term, view, moves, choice: Move) -> Optional[Move]:
-        """A move that does what was promised, None if there is none now."""
-        if term.deed is Deed.SELL:
+        """A move that does what was promised or leads there, None if there is none now."""
+        if term.deed is Deed.MAKE:                            # one at a time
+            term = replace(term, count=1)
+        if term.deed in SHOWN:
             if self._shows(term, view, choice):               # nothing more to do for it
                 return None
             ways = [self._priced(term, move, view.state) for move in (choice, None)]
@@ -259,7 +298,9 @@ class SmallTalker:
                     kept.append(move)
             except IllegalMove:
                 continue
-        return None if not kept else kept[0] if term.deed is Deed.SELL else self.agent.choose(view, kept) or kept[0]
+        if not kept and term.deed is Deed.VISIT and not view.state.turn_state.actions_used:       # first out to sea
+            return next((move for move in ways if move.to is Location.OCEAN), None)
+        return None if not kept else kept[0] if term.deed in SHOWN else self.agent.choose(view, kept) or kept[0]
 
     def _shows(self, term: Term, view, move: Move) -> bool:
         """Whether the promised goods are for sale at their price after this move."""
@@ -273,6 +314,8 @@ class SmallTalker:
         """Nobody has to pay more than was agreed, or to sail anywhere else."""
         if term.deed is Deed.SHIP:
             return move.to is Location.CONTAINER_ISLAND
+        if term.deed is Deed.VISIT:
+            return move.to is Location.OCEAN or move.owner == term.seat
         goods = getattr(getattr(move, "anchor", None) or move, "bought", None)
         return term.deed is not Deed.BUY or isinstance(goods, Lots) and all(
             price <= term.price and color is term.color for price, color, _ in goods.items)
@@ -290,6 +333,10 @@ class SmallTalker:
     @staticmethod
     def _cheaper(term: Term, layout: Lots) -> Lots:
         lots = layout.by_price()
+        if term.deed is Deed.LOWER:
+            for price in [price for price in lots if price > term.price]:
+                lots.setdefault(term.price, type(lots[price])()).update(lots.pop(price))
+            return Lots.of(lots)
         needed = term.count - sum(lot[term.color] for price, lot in lots.items() if price <= term.price)
         for price in sorted(price for price in lots if price > term.price):
             taken = min(needed, lots[price][term.color])

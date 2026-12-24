@@ -69,19 +69,19 @@ def phrase(ask: Optional[Term], give: Optional[Term], companies: Sequence[str]) 
     """An offer or a claim as parts."""
     if ask is None:
         return parts(GIVE[give.deed], give, companies)
-    said, time = parts(ASK[ask.deed], ask, companies), span(ask, give)
+    said, (first, last) = parts(ASK[ask.deed], ask, companies), spans(ask, give)
     if give is None or mirrored(ask, give):
-        return [*said, *time]
+        return [*said, *last]
     if give == ask:
-        return [BOTH, *parts(WILL[ask.deed], ask, companies), *time]
-    return [*said, ", ", *parts(GIVE[give.deed], give, companies), *time]
+        return [BOTH, *parts(WILL[ask.deed], ask, companies), *last]
+    return [*said, *first, ", ", *parts(GIVE[give.deed], give, companies), *last]
 
 
-def span(*terms: Optional[Term]) -> list[str]:
-    """How long an offer runs, where that is more than one turn."""
-    terms = [term for term in terms if term is not None]
-    turns = max(term.turns for term in terms)
-    return [] if turns < 2 else [f" for {turns} turns" if all(term.deed in REFRAINS for term in terms) else f" within {turns} turns"]
+def spans(ask: Term, give: Optional[Term]) -> tuple[list[str], list[str]]:
+    """How long each half of an offer runs, where that is more than one turn. If it is the same for both, the end says it."""
+    first, last = ([] if term is None or term.turns < 2 else [f" {'for' if term.deed in REFRAINS else 'within'} {term.turns} turns"]
+                   for term in (ask, give))
+    return ([], first) if give is None or mirrored(ask, give) or first == last else (first, last)
 
 
 def words(found: Sequence[Part]) -> str:

@@ -178,6 +178,17 @@ def _bids(s: Spot, color) -> range:
     return range(1, max(2, min(25, s.theirs.cash + C.LOAN_AMOUNT * (s.theirs.loans < C.MAX_LOANS))) + 1)
 
 
+def _dear(s: Spot) -> list[int]:
+    """The prices below the highest one in the other's harbor store."""
+    asked = [price for price, lot in s.theirs.board.harbor_district.lots.items() if total(lot)]
+    return [price for price in C.HARBOR_LOT_PRICES if asked and price < max(asked)]
+
+
+def _makes_enough(s: Spot, color: Color) -> int:
+    """How many there can be once they have made one."""
+    return min(2, s.theirs.board.factory_district.contents()[color] + 1)
+
+
 def _bidding(s: Spot) -> bool:
     return s.state.delivery is not None and s.me in s.state.delivery.waiting
 
@@ -187,7 +198,7 @@ ROWS: tuple[Row, ...] = (
         price=lambda s, color, prices: min(3 * total(s.mine.ship.cargo), max(2, s.theirs.cash))),
     Row("buy harbor", when=lambda s: s.mine.ship.space > 0 and s.mine.cash > 2, **_sale(Side.HARBOR)),
     Row("buy factory", when=lambda s: s.mine.board.harbor_space > 0 and s.mine.cash > 0, **_sale(Side.FACTORY)),
-    Row("make", lambda s, color, price: (Term(Deed.MAKE, color), Term(Deed.BUY, color, None, price, s.to, 2)),
+    Row("make", lambda s, color, price: (Term(Deed.MAKE, color), Term(Deed.BUY, color, None, price, s.to, _makes_enough(s, color))),
         when=lambda s: s.theirs.board.factory_space > 0, colors=_makes, prices=lambda s, color: C.FACTORY_LOT_PRICES,
         price=lambda s, color, prices: USUAL[Side.FACTORY]),
     Row("sell", lambda s, color, price: _sell(s, _my_side(s, color), color, price),
@@ -198,6 +209,10 @@ ROWS: tuple[Row, ...] = (
         when=lambda s: s.bank_is_hot() and all(a.bidder != s.to for a in s.state.bank.auctions)),
     Row("rush", lambda s, color, price: (Term(Deed.RUSH, color), Term(Deed.RUSH, color) if color in s.mine.board.factories else None),
         colors=lambda s: [c for c in s.scarce() if c in s.theirs.board.factories]),
+    Row("lower", lambda s, color, price: (Term(Deed.LOWER, side=Side.HARBOR, price=price), Term(Deed.VISIT, seat=s.to)),
+        when=lambda s: s.mine.ship.space > 0 and s.mine.cash > 2 and s.mine.ship.harbor_owner != s.to, prices=lambda s, color: _dear(s)),
+    Row("yield", lambda s, color, price: (Term(Deed.YIELD, seat=s.me), Term(Deed.YIELD, seat=s.to)),
+        when=lambda s: s.bank_is_hot() and any(a.bidder == s.me for a in s.state.bank.auctions)),
     # Said to everyone. The prices of the first are what I might bid.
     Row("purse", lambda s, color, price: (None, Term(Deed.PURSE, price=price)), when=_bidding,
         prices=lambda s, color: range(0, min(25, s.mine.cash + C.LOAN_AMOUNT) + 1),
@@ -208,11 +223,11 @@ ROWS: tuple[Row, ...] = (
 )
 
 
-def ideas(state: GameState, me: int, to: int) -> list[Idea]:
-    """Everything `me` could say to `to` now, offers first."""
+def ideas(state: GameState, me: int, to: int, most: int = OFFERS) -> list[Idea]:
+    """What `me` could say to `to` now, offers first: the `most` useful ones."""
     found = [idea for row in ROWS if (idea := row.idea(Spot(state, me, to))) is not None]
     offers = [idea for idea in found if idea.ask is not None]
-    return offers[:OFFERS] + [idea for idea in found if idea.ask is None][:CLAIMS]
+    return offers[:most] + [idea for idea in found if idea.ask is None][:CLAIMS]
 
 
 def counter(offer: Message, state: GameState) -> Optional[Message]:
@@ -227,8 +242,8 @@ def counter(offer: Message, state: GameState) -> Optional[Message]:
         count = min(ask.count, state.players[offer.speaker if up else offer.to].cash // price)      # what the buyer can pay
         if not count:
             return None
-        sale = Term(Deed.SELL, ask.color, side, price, count=count)
-        buy = Term(Deed.BUY, ask.color, None, price, offer.to if up else offer.speaker, count)
+        sale = Term(Deed.SELL, ask.color, side, price, count=count, turns=ask.turns)
+        buy = Term(Deed.BUY, ask.color, None, price, offer.to if up else offer.speaker, count, ask.turns)
         ask, give = (buy, sale) if up else (sale, buy)
     elif ask.deed is Deed.BID and ask.price > 1 and total(state.players[offer.speaker].ship.cargo):
         cargo = state.players[offer.speaker].ship.cargo      # they have to come with it, and I bid less
@@ -237,6 +252,11 @@ def counter(offer: Message, state: GameState) -> Optional[Message]:
         ask, give = replace(give, price=give.price + 1), ask
     elif give is None and ask.deed in (Deed.PASS, Deed.SHUN) and ask.seat != offer.speaker:
         give = ask                                            # only if you do the same
+    elif give is None and ask.deed is Deed.YIELD and ask.seat == offer.speaker:
+        ask, give = replace(ask, seat=offer.to), ask
+    elif ask.deed is Deed.LOWER and give is not None and ask.price + 1 in (
+            C.FACTORY_LOT_PRICES if ask.side is Side.FACTORY else C.HARBOR_LOT_PRICES):
+        ask, give = give, replace(ask, price=ask.price + 1)
     else:
         return None
     return Message(offer.to, Act.OFFER, offer.speaker, ask, give, offer.number)
