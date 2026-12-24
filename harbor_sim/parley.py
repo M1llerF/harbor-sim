@@ -350,8 +350,8 @@ class Pact:
     nothing, in words that everybody at the table can check.
 
     The one asked goes first, except that goods have to be for sale before anybody can buy them. The time of the second
-    half begins once the first is done. Both run from the start if there is no first and second: for this turn, or where
-    somebody stays away from something until the next delivery or the end (`_at_once`). Whoever listens calls `follow` after
+    half begins once the first is done. Both run from the start if there is no first and second: for this turn, where
+    somebody stays away from something until the next delivery or the end, or where both stay away from it (`at_once`). Whoever listens calls `follow` after
     every move. `state` is the position in which it was agreed: without it a promise for this turn is never seen as broken."""
 
     def __init__(self, offer: Message, turn: int, state: Optional[GameState] = None):
@@ -469,7 +469,7 @@ def at_once(first: Term, second: Optional[Term] = None) -> bool:
     if second is None:
         return False
     return (Span.THIS in (first.span, second.span) or first.deed in REFRAINS and first.span in (Span.DELIVERY, Span.END)
-            or second.deed in REFRAINS and second.span is Span.DELIVERY)
+            or second.deed in REFRAINS and second.span is Span.DELIVERY or first.deed is second.deed and first.deed in REFRAINS)
 
 
 def shades(colors: Iterable[Color]) -> str:

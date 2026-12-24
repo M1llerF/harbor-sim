@@ -232,6 +232,18 @@ def test_the_time_of_a_promise_counts_as_it_says(term, plays, fate):
         assert seen == [("asked", BROKEN)] and plays >= 9 + 4                           # two whole turns of seat 1 from then
 
 
+def test_what_both_keep_away_from_starts_for_both_at_once():
+    """Seat 0 asks seat 1 for a boycott that both keep. Seat 0 is the first to have its turn."""
+    state = game(3, first=2)
+    term = Term(Deed.SHUN, seat=2)
+    pact = Pact(Message(0, Act.OFFER, 1, term, term), state.turn, state)
+    assert [duty.left for duty in pact.open] == [1, 1]
+    seen = [follow(pact, state, EndTurn()) for _ in range(3)]
+    assert seen == [[], [("given", KEPT)], [("asked", KEPT)]] and pact.over
+    pact = Pact(Message(0, Act.OFFER, 1, Term(Deed.LOWER, side=Side.FACTORY, price=2), term), state.turn, state)
+    assert [duty.left for duty in pact.open] == [1, None]                                 # if you do this, then I do not do that
+
+
 def test_a_cargo_ends_what_runs_until_the_next_one():
     state = delivering_game()
     keep, late = (Pact(Message(2, Act.OFFER, 1, term), state.turn, state) for term in (
