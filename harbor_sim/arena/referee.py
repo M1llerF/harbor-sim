@@ -404,7 +404,7 @@ class _Table:
                 talk.counters += said.about is not None
             elif said.act is Act.ACCEPT:
                 talk.accepts += 1
-                self.pacts.append(Pact(self.parley.messages[said.about], said.turn))
+                self.pacts.append(Pact(self.parley.messages[said.about], said.turn, self.state))
                 self.running.append(self.pacts[-1])
             elif said.act is Act.DECLINE:
                 talk.declines += 1

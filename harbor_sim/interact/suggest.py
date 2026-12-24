@@ -232,6 +232,8 @@ def ideas(state: GameState, me: int, to: int, most: int = OFFERS) -> list[Idea]:
 
 def counter(offer: Message, state: GameState) -> Optional[Message]:
     """The offer again, a dollar better for the one who was asked, or None if there is no such thing."""
+    if not offer.simple:
+        return None
     ask, give = offer.ask, offer.give
     if ask.deed in (Deed.SELL, Deed.BUY):                    # the seller wants more, the buyer wants to pay less
         up = ask.deed is Deed.SELL

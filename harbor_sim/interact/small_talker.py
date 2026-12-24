@@ -76,7 +76,7 @@ class SmallTalker:
         self.open.pop(message.about, None)
         if message.act is Act.OFFER and message.to == self.seat:
             self.open[message.number] = message
-        elif message.act is Act.ACCEPT and message.to == self.seat:
+        elif message.act is Act.ACCEPT and message.to == self.seat and self.heard[message.about].simple:
             self._promise(self.heard[message.about].give, message.speaker)
 
     def settled(self, pact: Pact) -> None:
@@ -94,6 +94,8 @@ class SmallTalker:
             self.word.append(Promise(term, set()))
 
     def _answer(self, offer: Message, state: GameState) -> Message:
+        if not offer.simple:
+            return Message(self.seat, Act.DECLINE, offer.speaker, about=offer.number)
         price = self._cost(offer.ask, state)
         gain = 0.0 if offer.give is None else self._trust(offer.speaker) * self._gain(offer.give, offer.speaker, state)
         yes = Message(self.seat, Act.ACCEPT, offer.speaker, about=offer.number)

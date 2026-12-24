@@ -1,16 +1,21 @@
 """What may be said at the table, and who kept their word."""
 
+import json
+from copy import copy
+
 import pytest
 
-from harbor_sim.components import Color
+from harbor_sim.components import COLORS, Color
 from harbor_sim.containers import Lots
 from harbor_sim.engine import apply_events
+from harbor_sim.interact import wording
 from harbor_sim.interact.own_offer import OwnOffer
-from harbor_sim.moves import EndTurn, FactoryPurchase, Reprice
-from harbor_sim.parley import BROKEN, KEPT, LAPSED, Act, Deed, Message, Pact, Parley, Term, from_json, to_json
+from harbor_sim.moves import AcceptBid, Bid, EndTurn, FactoryPurchase, Reprice
+from harbor_sim.parley import (BROKEN, EXPIRED, KEPT, LAPSED, OPEN, Act, Deed, Message, Pact, Parley, Span, Term, filled, from_json,
+                               to_json)
 from harbor_sim.state import Side
 
-from .builders import game, stock
+from .builders import delivering_game, game, stock
 
 OFFER = Message(0, Act.OFFER, 1, ask=Term(Deed.SELL, Color.RED, Side.FACTORY, 2), give=Term(Deed.BUY, Color.RED, price=2, seat=1))
 
@@ -142,3 +147,155 @@ def test_the_time_of_an_offer_is_the_one_it_says():
     offer.choose(offer.ask, Deed.BID)
     offer.choose(offer.give, None)
     assert offer.times == () and offer.terms[0].turns == 1
+
+
+def follow(pact, state, move):
+    """Plays a move and lets the deal see it, as everybody at the table does."""
+    turn, actor = state.turn, state.pending.actor
+    return pact.follow(turn, actor, move, apply_events(state, move), state)
+
+
+def empty(state, seat):
+    for lot in state.players[seat].board.factory_district.lots.values():
+        lot.clear()
+    return state.players[seat].board.factory_district.lots
+
+
+NEW = (Term(Deed.SELL, (Color.RED, Color.BLUE), Side.HARBOR, OPEN, count=OPEN), Term(Deed.SHUN, seat=(2, 1)),
+       Term(Deed.MAKE, COLORS, count=3, turns=4, span=Span.READY), Term(Deed.YIELD, seat=0, span=Span.END), Term(Deed.OPEN))
+
+
+def test_new_terms_come_back_from_json_and_old_ones_look_as_before():
+    for term in NEW:
+        message = Message(0, Act.OFFER, 1, term, Term(Deed.PASS, span=Span.DELIVERY), group=0)
+        assert term.sound and not term.simple and from_json(0, json.loads(json.dumps(to_json(message)))) == message
+    assert to_json(OFFER) == {"act": "offer", "to": 1, "ask": ["sell", "red", "factory", 2, None, 1],
+                              "give": ["buy", "red", None, 2, 1, 1], "about": None}
+    assert Term(Deed.MAKE, (Color.RED,)) == Term(Deed.MAKE, Color.RED) and OFFER.simple
+    for bad in (Term(Deed.VISIT, seat=(1, 2)), Term(Deed.SHUN, seat=1, span=Span.READY), Term(Deed.LOVES, (Color.RED, Color.BLUE)),
+                Term(Deed.PURSE, price=3, seat=1), Term(Deed.SHIP, Color.RED, count=OPEN), Term(Deed.OPEN, Color.RED)):
+        assert not bad.sound, bad
+    for junk in (["make", [], None, None, None, 1], ["shun", None, None, None, [], 1], ["shun", None, None, None, [None], 1],
+                 ["make", ["red", ""], None, None, None, 1], ["make", "red", None, None, None, 1, 1, "soon"], ["make", "red"]):
+        with pytest.raises(ValueError):
+            from_json(0, {**to_json(OFFER), "ask": junk})
+
+
+def test_an_open_offer_is_answered_by_filling_it_in():
+    state, talk = game(3), Parley(3)
+    sale = Term(Deed.SELL, Color.RED, Side.FACTORY, OPEN, count=2), Term(Deed.BUY, Color.RED, None, OPEN, 1, 2)
+    offer = talk.say(Message(0, Act.OFFER, 1, *sale), state)
+    assert "name something" in talk.refusal(Message(1, Act.ACCEPT, 0, about=offer.number), state)
+    assert talk.refusal(filled(offer), state)                                             # still open
+    price = talk.say(filled(offer, price=3), state)
+    assert (price.ask.price, price.give.price, price.ask.deed) == (3, 3, Deed.BUY)
+    talk.say(Message(0, Act.ACCEPT, 1, about=price.number), state)
+    offer = talk.say(Message(2, Act.OFFER, 1, Term(Deed.YIELD, seat=2), Term(Deed.OPEN)), state)
+    wish = talk.say(filled(offer, term=Term(Deed.MAKE, Color.BLUE)), state)
+    assert (wish.ask, wish.give) == (Term(Deed.MAKE, Color.BLUE), offer.ask)
+    for ask, give in ((Term(Deed.OPEN), None), (Term(Deed.OPEN), Term(Deed.OPEN)), (Term(Deed.BID, seat=0, price=OPEN), None),
+                      (Term(Deed.SHUN, seat=(1, 2)), None)):                             # nobody boycotts themselves
+        assert talk.refusal(Message(0, Act.OFFER, 1, ask, give), state)
+
+
+def test_an_offer_to_several_is_one_offer_that_each_answers_alone():
+    state, talk = game(4), Parley(4)
+    first, *rest = [talk.say(Message(0, Act.OFFER, to, Term(Deed.YIELD, seat=0), Term(Deed.VISIT, seat=to), group=7), state) for to in (1, 2, 3)]
+    assert {offer.group for offer in rest} == {first.number} and talk.group(rest[0]) == [first, *rest]
+    assert talk.offers_left(0, state) == 1
+    talk.say(Message(1, Act.DECLINE, 0, about=first.number), state)
+    assert talk.open(state) == rest
+    assert talk.refusal(Message(0, Act.OFFER, 2, Term(Deed.PASS), group=7), state) == "they have not answered your last offer"
+    talk.say(Message(0, Act.OFFER, 1, Term(Deed.PASS), group=7), state)                  # another one, so another group
+    assert talk.offers_left(0, state) == 0
+
+
+@pytest.mark.parametrize("term, plays, fate", [
+    (Term(Deed.MAKE, (Color.RED, Color.BLUE), span=Span.THIS), 1, LAPSED),              # it is not their turn
+    (Term(Deed.YIELD, seat=0, span=Span.THIS), 1, KEPT),
+    (Term(Deed.VISIT, seat=0, span=Span.DELIVERY), 9, None),
+    (Term(Deed.SHUN, seat=(0, 2), span=Span.END), 9, None),
+    (Term(Deed.BUY, Color.RED, None, 2, 0, 1, 2, Span.READY), 9, None)])                # nothing there, so no turn counts
+def test_the_time_of_a_promise_counts_as_it_says(term, plays, fate):
+    """Seat 1 promises, and then nobody does anything."""
+    state = game(3, first=0)
+    empty(state, 0)
+    pact, seen = Pact(Message(0, Act.OFFER, 1, term), state.turn, state), []
+    for _ in range(plays):
+        seen += follow(pact, state, EndTurn())
+    assert seen == ([("asked", fate)] if fate else []) and pact.over is bool(fate)
+    if fate is None and term.deed is Deed.BUY:
+        stock(state, state.players[0].board.factory_district.lots[2], Color.RED)
+        while not pact.over:
+            plays += 1
+            seen += follow(pact, state, EndTurn())
+        assert seen == [("asked", BROKEN)] and plays >= 9 + 4                           # two whole turns of seat 1 from then
+
+
+def test_a_cargo_ends_what_runs_until_the_next_one():
+    state = delivering_game()
+    keep, late = (Pact(Message(2, Act.OFFER, 1, term), state.turn, state) for term in (
+        Term(Deed.YIELD, seat=2, span=Span.DELIVERY), Term(Deed.VISIT, seat=2, span=Span.DELIVERY)))
+    for move in (Bid(1), Bid(2), AcceptBid(2)):
+        turn, actor, events = state.turn, state.pending.actor, apply_events(state, move)
+        for pact in (keep, late):
+            pact.follow(turn, actor, move, events, state)
+    assert keep.fates == {"asked": KEPT} and late.fates == {"asked": LAPSED} and "in time" in late.lapsed
+
+
+def test_any_mix_of_the_colours_will_do_and_may_come_bit_by_bit():
+    state = game(3, first=1)
+    lots = empty(state, 0)
+    for color in (Color.RED, Color.BLUE, Color.BLUE):
+        stock(state, lots[2], color)
+    state.players[1].board.warehouses = 4
+    pact = Pact(Message(0, Act.OFFER, 1, Term(Deed.BUY, (Color.RED, Color.BLUE), None, 2, 0, 3)), state.turn - 1, state)
+    trial = copy(pact)
+    for color, n in ((Color.RED, 1), (Color.BLUE, 2)):
+        assert not pact.over
+        follow(pact, state, FactoryPurchase(0, Lots(((2, color, n),)), Lots(((4, color, n),)) if color is Color.RED else
+                                            Lots(((4, Color.BLUE, 2), (4, Color.RED, 1)))))
+    assert pact.asked and trial.open[0].term.count == 3
+
+
+def test_what_was_possible_for_a_while_has_expired():
+    """The red was there, and is gone before seat 1 has its turn."""
+    state = game(3, first=0)
+    lots = empty(state, 0)
+    stock(state, lots[2], Color.RED)
+    pact = Pact(Message(0, Act.OFFER, 1, Term(Deed.BUY, Color.RED, None, 2, 0)), state.turn, state)
+    lots[2].clear()
+    while not pact.over:
+        follow(pact, state, EndTurn())
+    assert pact.fates == {"asked": EXPIRED} and pact.asked is None and pact.lapsed == "there was none to buy"
+
+
+@pytest.mark.parametrize("ask, give, said", [
+    (Term(Deed.YIELD, seat=0), Term(Deed.OPEN), "Do not outbid me. What do you want for it?"),
+    (Term(Deed.OPEN), Term(Deed.SHUN, seat=(1, 2), turns=3), "I buy nothing from B and C for my next 3 turns. What do you give me for it?"),
+    (Term(Deed.SELL, COLORS, Side.FACTORY, 2, count=3), Term(Deed.BUY, COLORS, None, 2, 3, 3), "Sell me 3 of any color at $2 from your factory."),
+    (Term(Deed.SELL, Color.RED, Side.HARBOR, OPEN, count=2), Term(Deed.BUY, Color.RED, None, OPEN, 3, 2),
+     "Sell me 2 red from your harbor, name your price."),
+    (Term(Deed.BUY, (Color.RED, Color.BLUE), None, 2, 0, OPEN), None, "Buy red or blue from me at $2, you say how many."),
+    (Term(Deed.LOWER, None, Side.HARBOR, 3), Term(Deed.YIELD, seat=3, span=Span.END),
+     "Ask $3 or less in your harbor, then I do not outbid you until the game ends."),
+    (Term(Deed.BUY, Color.RED, None, 2, 0, 1, 2, Span.READY), Term(Deed.PASS, span=Span.DELIVERY),
+     "Buy red from me at $2 once it is there, within your next 2 turns from then, and I stay out of the Bank until the next cargo is sold."),
+    (Term(Deed.PASS, turns=2), Term(Deed.PASS, turns=2), "Let's both stay out of the Bank for 2 turns each."),
+    (None, Term(Deed.COLD, Color.RED, seat=1), "B has no use for red."), (None, Term(Deed.ENDS), "I want to end the game soon.")])
+def test_every_new_term_has_plain_words(ask, give, said):
+    assert wording.sentence(ask, give, "ABCD") == said
+
+
+def test_the_house_bot_and_the_simple_ones_say_no_to_what_they_cannot_weigh():
+    from harbor_sim.interact.session import GameConfig, GameSession
+    for kind in ("heuristic", "house"):
+        session = GameSession(GameConfig(players=3, human_seat=0, bots=[kind] * 3, seed=2))
+        while not session.human_to_move:
+            session.bot_step()
+        offer = Message(0, Act.OFFER, 1, Term(Deed.MAKE, (Color.RED, Color.BLUE), count=2, span=Span.END), Term(Deed.OPEN))
+        assert session.say(offer)
+        for _ in range(3):
+            session.play(EndTurn()) if session.human_to_move else session.bot_step()
+        answer = next(m for m in session.bargains.parley.messages if m.about is not None)
+        assert answer.act is Act.DECLINE and not session.bargains.mute and not getattr(session.agents[1], "talk_errors", 0)

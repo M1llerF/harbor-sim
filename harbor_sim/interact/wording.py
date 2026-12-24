@@ -2,65 +2,87 @@
 
 A `Term` of parley.py has some plain forms: what is asked for ("Make blue"), what is promised in return ("I buy 2
 at $2"), what somebody has to do now ("make blue") and a short name for the deal ("some blue"). A phrase is a tuple of
-parts, so that the window can draw a colour as a crate and a price as a dial."""
+parts, so that the window can draw a colour as a crate and a price as a dial. Several colours are one part, a tuple.
+
+The words for time (`timing`) always say whose turns count and from when. Only the usual time, the next turn of whoever
+does it, goes without saying in a phrase. `part` says it all once there is a deal."""
 
 from __future__ import annotations
 
 from typing import Optional, Sequence, Union
 
-from ..components import Color
-from ..parley import BROKEN, KEPT, REFRAINS, Act, Deed, Message, Pact, Term, on_offer, possible
+from ..components import COLORS, Color
+from ..parley import (BROKEN, EXPIRED, KEPT, OPEN, REFRAINS, Act, Deed, Duty, Message, Pact, Span, Term, at_once, held, on_offer,
+                      possible, shades)
 from ..state import GameState, Side
 
 PRICE = "{price}"
 COLOR = "{color}"
-Part = Union[str, Color, int]        # words, a colour, or a sum of dollars
+Part = Union[str, Color, tuple, int]        # words, a colour, several colours that will all do, or a sum of dollars
 
 # {n} is the count with a space, but nothing for one container. {who} is a company, {where} a store.
 ASK = {Deed.SELL: "Sell me {n}{color} at {price} from your {where}", Deed.MAKE: "Make {n}{color}",
-       Deed.BUY: "Buy my {n}{color} at {price}", Deed.SHIP: "Bring {color} to the island",
+       Deed.BUY: "Buy {n}{color} from me at {price}", Deed.SHIP: "Bring {color} to the island",
        Deed.BID: "Bid {price} on my cargo", Deed.PASS: "Stay out of the Bank", Deed.SHUN: "Buy nothing from {who}",
        Deed.RUSH: "Make {color} to use up the supply", Deed.LOWER: "Ask {price} or less in your {where}", Deed.VISIT: "Visit my harbor",
-       Deed.YIELD: "Do not outbid me"}
+       Deed.YIELD: "Do not outbid me", Deed.OPEN: "What do you give me for it?"}
 GIVE = {Deed.SELL: "I sell you {n}{color} at {price}", Deed.MAKE: "I make {n}{color}", Deed.BUY: "I buy {n}{color} at {price}",
         Deed.SHIP: "I bring {color} to the island", Deed.BID: "I bid {price} on yours", Deed.PASS: "I stay out of the Bank",
         Deed.SHUN: "I buy nothing from {who}", Deed.RUSH: "I make {color} to use up the supply",
         Deed.LOWER: "I ask {price} or less in my {where}", Deed.VISIT: "I visit your harbor", Deed.YIELD: "I do not outbid you",
-        Deed.LOVES: "I love {color}", Deed.HATES: "I hate {color}", Deed.PURSE: "I can pay {price}",
+        Deed.OPEN: "What do you want for it?",
+        Deed.LOVES: "I love {color}", Deed.HATES: "I hate {color}", Deed.COLD: "I have no use for {color}",
+        Deed.PURSE: "I can pay {price}", Deed.POOR: "I am low on money", Deed.ENDS: "I want to end the game soon",
         Deed.LEADS: "{who} is winning"}
+ABOUT = {Deed.LOVES: "{who} loves {color}", Deed.HATES: "{who} hates {color}", Deed.COLD: "{who} has no use for {color}",
+         Deed.POOR: "{who} is low on money", Deed.ENDS: "{who} wants to end the game soon", Deed.LEADS: "{who} is winning"}
+# Without a price, for the other one to name. All others only lose the words for it.
+UNPRICED = {ASK[Deed.BID]: "Bid on my cargo", GIVE[Deed.BID]: "I bid on yours",
+            ASK[Deed.LOWER]: "Lower the prices in your {where}", GIVE[Deed.LOWER]: "I lower the prices in my {where}"}
+NAME_IT = {Deed.BID: ", you say how much", Deed.LOWER: ", you say how low"}      # and otherwise the price
 DEAL = {Deed.SELL: "{n}{color} at {price}", Deed.MAKE: "some {color}", Deed.BUY: "a purchase of {n}{color} at {price}",
         Deed.SHIP: "a trip with {color}", Deed.BID: "a bid of {price}", Deed.PASS: "a quiet Bank",
         Deed.SHUN: "a boycott of {who}", Deed.RUSH: "an end to {color}",
-        Deed.LOWER: "prices up to {price}", Deed.VISIT: "a visit", Deed.YIELD: "no outbidding"}
+        Deed.LOWER: "prices up to {price}", Deed.VISIT: "a visit", Deed.YIELD: "no outbidding", Deed.OPEN: "whatever you want"}
 WILL = {Deed.SELL: "offer {n}{color} at {price}", Deed.MAKE: "make {n}{color}", Deed.BUY: "buy {n}{color} at {price}",
         Deed.SHIP: "bring {color} to the island", Deed.BID: "bid {price}", Deed.PASS: "stay out of the Bank",
         Deed.SHUN: "buy nothing from {who}", Deed.RUSH: "make {color} to use it up",
         Deed.LOWER: "ask {price} or less in the {where}", Deed.VISIT: "visit {who}'s harbor",
-        Deed.YIELD: "not outbid {who}"}         # what somebody has to do now
+        Deed.YIELD: "not outbid {who}", Deed.OPEN: "do whatever is wanted"}         # what somebody has to do now
 PART = {**WILL, Deed.SELL: "put {n}{color} at {price} or less in your {where} store", Deed.BUY: "buy {n}{color} at {price} or less",
         Deed.BID: "bid {price} or more when {who} delivers", Deed.PASS: "make no bid at the Bank",
         Deed.LOWER: "ask {price} or less for all in your {where} store", Deed.VISIT: "sail to {who}'s harbor",
         Deed.YIELD: "never bid more than {who}"}      # the same as an instruction to the one who has to do it
 BOTH = "Let's both "                   # the same thing asked and promised
+CAN = {"your": "you", "my": "I"}       # who can, by whose turns count
+TIME_NAMES = {Span.THIS: "this turn", Span.READY: "once possible", Span.DELIVERY: "next sale", Span.END: "until the end"}
 
 
 def facts(term: Term, companies: Sequence[str]) -> dict[str, str]:
-    return {"n": f"{term.count} " if term.count > 1 else "",
-            "color": term.color.value if term.color else "", "price": f"${term.price}", "amount": f"${term.price}",
-            "who": companies[term.seat] if term.seat is not None else "", "where": term.side.value if term.side else ""}
+    any_color = len(term.colors) == len(COLORS)
+    price = "an open price" if term.price is OPEN else f"${term.price}"
+    return {"n": "" if term.count is OPEN or term.count < 2 else f"{term.count} of " if any_color else f"{term.count} ",
+            "color": shades(term.colors) if term.colors else "", "price": price, "amount": price,
+            "who": " and ".join(companies[seat] for seat in term.seats), "where": term.side.value if term.side else ""}
 
 
 def parts(pattern: str, term: Term, companies: Sequence[str]) -> list[Part]:
-    """The phrase with its colour and its price left as values."""
+    """The phrase with its colours and its price left as values. What the other one is to name is said at the end."""
+    if term.price is OPEN:
+        pattern = UNPRICED.get(pattern, pattern.replace(f" at {PRICE}", ""))
     said = facts(term, companies)
     found: list[Part] = []
-    for k, piece in enumerate(pattern.replace(PRICE, "|$|").replace(COLOR, "|#|").split("|")):
+    for piece in pattern.replace(PRICE, "|$|").replace(COLOR, "|#|").split("|"):
         if piece == "$":
             found.append(term.price)
         elif piece == "#":
             found.append(term.color)
-        elif piece:
-            found.append(piece.format_map(said))
+        elif piece and (text := piece.format_map(said)):
+            found.append(text)
+    if term.count is OPEN:
+        found.append(", you say how many" + " and at what price" * (term.price is OPEN))
+    elif term.price is OPEN:
+        found.append(NAME_IT.get(term.deed, ", name your price"))
     return found
 
 
@@ -71,26 +93,69 @@ def mirrored(ask: Optional[Term], give: Optional[Term]) -> bool:
 
 
 def phrase(ask: Optional[Term], give: Optional[Term], companies: Sequence[str]) -> list[Part]:
-    """An offer or a claim as parts."""
+    """An offer or a claim as parts, without a mark at its end unless that is a question."""
     if ask is None:
-        return parts(GIVE[give.deed], give, companies)
-    said, (first, last) = parts(ASK[ask.deed], ask, companies), spans(ask, give)
+        return parts((GIVE if give.seat is None else ABOUT)[give.deed], give, companies)
+    first, last = spans(ask, give)
+    if ask.deed is Deed.OPEN:
+        return _joined(parts(GIVE[give.deed], give, companies), last, ". ", ASK[Deed.OPEN])
+    said = parts(ASK[ask.deed], ask, companies)
     if give is None or mirrored(ask, give):
-        return [*said, *last]
+        return _joined(said, last)
+    if give.deed is Deed.OPEN:
+        return _joined(said, first, ". ", GIVE[Deed.OPEN])
     if give == ask:
-        return [BOTH, *parts(WILL[ask.deed], ask, companies), *last]
-    return [*said, *first, ", ", *parts(GIVE[give.deed], give, companies), *last]
+        return _joined([BOTH], parts(WILL[ask.deed], ask, companies), last)
+    return _joined(said, first, ", and " if at_once(ask, give) else ", then ", parts(GIVE[give.deed], give, companies), last)
 
 
-def spans(ask: Term, give: Optional[Term]) -> tuple[list[str], list[str]]:
-    """How long each half of an offer runs, where that is more than one turn. If it is the same for both, the end says it."""
-    first, last = ([] if term is None or term.turns < 2 else [f" {'for' if term.deed in REFRAINS else 'within'} {term.turns} turns"]
-                   for term in (ask, give))
-    return ([], first) if give is None or mirrored(ask, give) or first == last else (first, last)
+def _joined(*pieces) -> list[Part]:
+    return [part for piece in pieces for part in ([piece] if isinstance(piece, str) else piece) if part != ""]
+
+
+def sentence(ask: Optional[Term], give: Optional[Term], companies: Sequence[str]) -> str:
+    """The same in words, with a mark at its end."""
+    said = words(phrase(ask, give, companies))
+    return said if said.endswith("?") else f"{said}."
+
+
+def time_name(span: Span, turns: int) -> str:
+    """The short name of a time, for something to choose."""
+    return TIME_NAMES.get(span) or ("next turn" if turns == 1 else f"{turns} turns")
+
+
+def timing(term: Term, whose: str, usual: bool = False) -> str:
+    """How long a term runs or may take, in words. `whose`: "your", "my" or "its". The next turn is only said if `usual`."""
+    keeps, them = term.deed in REFRAINS, CAN.get(whose, "it")
+    if term.span is Span.THIS:
+        return "this turn"
+    if term.span is Span.DELIVERY:
+        return f"{'until' if keeps else 'before'} the next cargo is sold"
+    if term.span is Span.END:
+        return f"{'until' if keeps else 'before'} the game ends"
+    if term.deed is Deed.BID:
+        return "whenever it comes" if term.span is Span.READY else ""
+    if term.span is Span.READY:
+        start = f"once {'they are' if term.count is OPEN or term.count > 1 else 'it is'} there" if term.deed is Deed.BUY else f"as soon as {them} can"
+        return start + (f", within {whose} next {term.turns} turns from then" if term.turns > 1 else "")
+    if term.turns > 1:
+        return f"{'for' if keeps else 'within'} {whose} next {term.turns} turns"
+    return f"{'for' if keeps else 'in'} {whose} next turn" if usual else ""
+
+
+def spans(ask: Term, give: Optional[Term]) -> tuple[str, str]:
+    """The time of each half of an offer, with a space before it. If it is the same for both, the end says it."""
+    first, last = (f" {time}" if time else "" for time in (timing(ask, "your"), timing(give, "my") if give is not None else ""))
+    if give is None or mirrored(ask, give):
+        return "", first
+    if ask.span is give.span is Span.TURNS and ask.turns == give.turns > 1 and (ask.deed in REFRAINS) == (give.deed in REFRAINS):
+        return "", f" {'for' if ask.deed in REFRAINS else 'within'} {ask.turns} turns each"
+    return ("" if first == last else first), last
 
 
 def words(found: Sequence[Part]) -> str:
-    return "".join(part.value if isinstance(part, Color) else f"${part}" if isinstance(part, int) else part for part in found)
+    return "".join(shades(part) if isinstance(part, tuple) else part.value if isinstance(part, Color) else f"${part}" if isinstance(part, int)
+                   else part for part in found)
 
 
 def deal(term: Term, companies: Sequence[str]) -> str:
@@ -103,13 +168,12 @@ def will(term: Term, companies: Sequence[str]) -> str:
 
 def store(term: Term, owner: int, state: GameState) -> Side:
     """In which store of the owner the goods of a purchase lie: where they have the price, else where there are any."""
-    held = {side: state.players[owner].board.district(side).contents()[term.color] for side in Side}
-    sides = sorted(Side, key=lambda side: (on_offer(state, owner, side, term) >= term.count, held[side] >= term.count, side is Side.FACTORY))
+    sides = sorted(Side, key=lambda side: (on_offer(state, owner, side, term) >= term.least, in_store(term, owner, side, state), side is Side.FACTORY))
     return sides[-1]
 
 
 def in_store(term: Term, owner: int, side: Side, state: GameState) -> bool:
-    return state.players[owner].board.district(side).contents()[term.color] >= term.count
+    return held(term, state.players[owner].board.district(side)) >= term.least
 
 
 def wares(message: Message, state: GameState) -> Optional[Term]:
@@ -117,7 +181,7 @@ def wares(message: Message, state: GameState) -> Optional[Term]:
     ask, give = message.ask, message.give
     if give is not None and give.deed is Deed.SELL:
         return give
-    if ask is None or ask.deed is not Deed.BUY or give is not None and give.deed is Deed.MAKE and give.color is ask.color:
+    if ask is None or ask.deed is not Deed.BUY or give is not None and give.deed is Deed.MAKE and set(give.colors) & set(ask.colors):
         return None
     return Term(Deed.SELL, ask.color, store(ask, message.speaker, state), ask.price, count=ask.count)
 
@@ -141,27 +205,36 @@ def whence(message: Message, state: GameState) -> str:
 
 def part(pact: Pact, seat: int, state: GameState, companies: Sequence[str], whose: str = "your") -> str:
     """What a player still has to do in a deal, where and until when, or "" if nothing. `whose`: "its" for a rival."""
-    term, left = next(((term, left) for term, who, left in pact.open if who == seat), (None, None))
-    if term is None:
+    duty = next((duty for duty in pact.open if duty.who == seat), None)
+    if duty is None:
         return ""
+    term = duty.term
     what = PART[term.deed].replace("your", whose).format_map(facts(term, companies))
     if term.deed is Deed.BUY:
         side = store(term, term.seat, state)
         what += f" from {companies[term.seat]}'s {f'harbor store, with {whose} ship there' if side is Side.HARBOR else 'factory store'}"
-        if left is not None and not in_store(term, term.seat, side, state):
+        if duty.left is not None and not duty.waits and not in_store(term, term.seat, side, state):
             what += f", once {term.count if term.count > 1 else 'it'} {'are' if term.count > 1 else 'is'} there"
-    if left is None:
+    if duty.left is None:
         other = companies[pact.offer.speaker if seat == pact.offer.to else pact.offer.to]
-        return f"once {other} has done its part, {what}."
-    if term.deed is Deed.BID:
-        return f"{what}."
-    keeps = term.deed in REFRAINS
-    if left > 1:
-        when = f"{'for' if keeps else 'within'} {whose} next {left} turns"
+        when = timing(term, whose)
+        what = f"once {other} has done its part, {what}"
     else:
-        this = state.current == seat and state.turn > pact.since
-        when = f"{'until' if keeps else 'before'} the end of {'this' if this else f'{whose} next'} turn"
-    return f"{what}, {when}."
+        when = _until(duty, whose, state)
+    return f"{what}, {when}." if when else f"{what}."
+
+
+def _until(duty: Duty, whose: str, state: GameState) -> str:
+    """Until when somebody has to do what is due now, or keep away from something."""
+    term, keeps = duty.term, duty.term.deed in REFRAINS
+    if term.span is Span.THIS:
+        return f"{'until' if keeps else 'before'} this turn ends"
+    if not duty.counts or duty.waits or term.deed is Deed.BID:
+        return timing(term, whose)
+    if duty.left > 1:
+        return f"{'for' if keeps else 'within'} {whose} next {duty.left} turns"
+    this = state.current == duty.who and state.turn > duty.since
+    return f"{'until' if keeps else 'before'} the end of {'this' if this else f'{whose} next'} turn"
 
 
 def fate(doer: str, other: str, term: Term, kind: str, why: str, companies: Sequence[str]) -> str:
@@ -169,7 +242,9 @@ def fate(doer: str, other: str, term: Term, kind: str, why: str, companies: Sequ
     what = will(term, companies)
     if kind == KEPT:
         return f"{doer} kept a promise to {other}: {what}."
-    return f"{doer} did not keep a promise to {other}: {what}." if kind == BROKEN else f"A deal of {doer} and {other} lapsed: {what}, but {why}."
+    if kind == BROKEN:
+        return f"{doer} did not keep a promise to {other}: {what}."
+    return f"A deal of {doer} and {other} {'ran out' if kind == EXPIRED else 'could not be kept'}: {what}, but {why}."
 
 
 def record(kept: int, broken: int) -> str:
@@ -181,4 +256,4 @@ def plain(message: Message, offer: Optional[Message], companies: Sequence[str]) 
     """What a person says at the click of a button. `offer`: the one that an answer is about."""
     if message.act in (Act.ACCEPT, Act.DECLINE):
         return f"Deal, I will {will(offer.ask, companies)}." if message.act is Act.ACCEPT else "No deal."
-    return words(phrase(message.ask, message.give, companies)) + "."
+    return sentence(message.ask, message.give, companies)

@@ -379,10 +379,14 @@ class TableTalk:
                 seller = state.delivery.deliverer
                 facts = {"other": self.companies[seller], "goods": crates(state.players[seller].ship.cargo), "amount": f"${give.price}"}
                 return self._line(seat, "claim" if give.price else "out", facts)
+            if give.deed.value not in self.personas[seat].lines or give.deed is not Deed.LEADS and give.seat is not None:
+                return wording.sentence(None, give, self.companies)
             return self._line(seat, give.deed.value, self._facts(give))
         said = [self._line(seat, "counter", {})] if offer is not None else []
+        if not message.simple:
+            return " ".join([*said, wording.sentence(ask, give, self.companies)])
         said.append(self._line(seat, f"ask_{ask.deed.value}", self._facts(ask)))
-        first, last = ([f"{time.strip().capitalize()}." for time in span] for span in wording.spans(ask, give))
+        first, last = ([f"{time[1:2].upper()}{time[2:]}."] if time else [] for time in wording.spans(ask, give))
         where = wording.whence(message, state)
         if ask.deed is Deed.BUY:
             said.append(where)

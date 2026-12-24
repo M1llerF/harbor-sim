@@ -223,7 +223,7 @@ class Brain:
                 rival.answered(theirs, m.act is Act.ACCEPT)
                 if m.act is Act.DECLINE:
                     rival.rest_until = m.turn + self.policy.rest * self.players
-            if m.act is Act.ACCEPT and offer is not None:
+            if m.act is Act.ACCEPT and offer is not None and offer.simple:      # (the engine has no words for the rest yet)
                 deal = Deal(offer, m.turn)
                 self.deals.append(deal)
                 if self.seat in deal.sides:
@@ -239,7 +239,7 @@ class Brain:
 
     def _believe(self, m):
         """A claim about a card is weak evidence, as strong as its speaker has been truthful."""
-        if m.give.deed not in (Deed.LOVES, Deed.HATES):
+        if m.give.deed not in (Deed.LOVES, Deed.HATES) or m.give.seat is not None:
             return
         rival, color, row = self.people[m.speaker], m.give.color, 0 if m.give.deed is Deed.LOVES else 4
         fits = [card[row] is color for card in SCORING_CARDS]
@@ -510,6 +510,8 @@ class Brain:
     def answer(self, state, offer, seconds):
         p, r = self.policy, offer.speaker
         no, yes = (Message(self.seat, act, r, None, None, offer.number) for act in (Act.DECLINE, Act.ACCEPT))
+        if not offer.simple:
+            return no
         rival, turn, stake = self.people[r], state.turn, self._stake(r)
         ask, give = to_native(offer.ask, self.seat), to_native(offer.give, r)
         built, turned = pair(ask, give, turn)

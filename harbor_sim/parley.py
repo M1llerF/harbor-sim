@@ -5,30 +5,35 @@ hears of it. Everyone at the table hears every message, as around a real board. 
 said: it may be a lie, and it never says more about the game than its speaker chose to.
 
 An offer asks one player for a `Term` and may give one in return ("Sell red for $2 and I buy 2"). The other one takes
-it, turns it down, or answers with another offer. A claim is a remark about cards, money or a rival.
+it, turns it down, or answers with another offer. A term may allow several colours, any of which will do, and it may
+leave its price, its count or the whole return `OPEN` for the other one to name. Then a yes is no answer: they name it in
+an offer of their own (`filled`). The same offer to several players is one message for each, with the same `group`.
+A claim is a remark about cards, money or a rival, the speaker's own or somebody else's.
 
 `Pact` follows an agreement from the public moves alone, so all who listen can tell who kept their word. A promise is
-kept, broken (it could have been done and was not) or lapsed (it could not be done, or it never came to that)."""
+kept, broken (it could have been done in time and was not), expired (it was possible for a while, or what it waited for
+did not come) or lapsed (it never could be done). Only the second is anybody's fault."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
-from typing import Iterable, Optional
+from typing import Iterable, Optional, Union
 
 from . import components as C
-from .components import Color
+from .components import COLORS, Color
 from .decisions import ChooseAction
-from .moves import (Bid, BuildFactory, EndTurn, FactoryPurchase, HarborPurchase, Produce, RaiseBankBid, Sail,
-                    StartBankAuction)
+from .moves import (AcceptBid, Bid, BuildFactory, BuyOut, EndTurn, FactoryPurchase, HarborPurchase, Produce, RaiseBankBid,
+                    Sail, StartBankAuction)
 from .events import AuctionOutbid, BidsRevealed
 from .state import GameState, Location, Side, total
 
-OFFERS_A_TURN = 2        # offers one player may open in one turn of the game
+OFFERS_A_TURN = 2        # offers one player may open in one turn of the game. One to several players counts once
 CLAIMS_A_TURN = 1
 COUNTERS = 2             # how often an offer may go back and forth
-AWAITED = 3              # turns of a seat in which its delivery may come, before a bid promised for it lapses
-LONGEST = 5              # turns that a promise may run
+AWAITED = 3              # turns of a seat in which its delivery may come, before a bid promised for it expires
+LONGEST = 9              # turns that a promise may run
+MOST = 9                 # containers in one promise
 LIFE = 1                 # whole turns of the one asked that an offer without an answer stays open
 
 
@@ -40,57 +45,123 @@ class Act(str, Enum):
 
 
 class Deed(str, Enum):
-    """What a term is about. All but the last four can be promised or asked for, those are claims."""
+    """What a term is about. Those in CLAIMS are only claimed, all others can be promised or asked for."""
     SELL = "sell"        # has `count` of `color` in the `side` store for `price` or less
     MAKE = "make"        # makes `color`, or builds its factory. With a `count` until so many lie in the factory store
     BUY = "buy"          # buys `count` of `color` from `seat`, paying up to `price` each
     SHIP = "ship"        # takes `color` to Container Island
     BID = "bid"          # bids `price` or more on the next delivery of `seat`
     PASS = "pass"        # places no bid at the Bank
-    SHUN = "shun"        # buys nothing from `seat`
+    SHUN = "shun"        # buys nothing from `seat`, or from any of them
     RUSH = "rush"        # takes `color` out of the supply, to end the game sooner
     LOWER = "lower"      # asks `price` or less for everything in the `side` store
     VISIT = "visit"      # docks at the harbor of `seat`
     YIELD = "yield"      # never bids more than `seat`, at the Bank or for a cargo
-    LOVES = "loves"      # `color` is worth the most to me
-    HATES = "hates"      # `color` is worth the least to me
+    OPEN = "open"        # whatever the other one names
+    LOVES = "loves"      # `color` is worth the most to me, or to `seat`
+    HATES = "hates"      # `color` is worth the least to me, or to `seat`
+    COLD = "cold"        # I have no use for `color` now, or `seat` has none
     PURSE = "purse"      # I can spend `price` on this
+    POOR = "poor"        # I am low on money, or `seat` is
+    ENDS = "ends"        # I want the game to end soon, or `seat` does
     LEADS = "leads"      # `seat` is winning
 
 
-CLAIMS = frozenset({Deed.LOVES, Deed.HATES, Deed.PURSE, Deed.LEADS})
+class Open(str, Enum):
+    OPEN = "open"
+
+
+OPEN = Open.OPEN         # as a price or a count: the one who is spoken to names it
+
+
+class Span(str, Enum):
+    """How the time of a term counts."""
+    TURNS = "turns"         # `turns` whole turns of the one who does it, starting with their next one
+    THIS = "this"           # before the turn that runs ends
+    READY = "ready"         # the turns start to count once it can be done
+    DELIVERY = "delivery"   # until the next cargo is sold at the island
+    END = "end"             # until the game ends
+
+
+CLAIMS = frozenset({Deed.LOVES, Deed.HATES, Deed.COLD, Deed.PURSE, Deed.POOR, Deed.ENDS, Deed.LEADS})
 REFRAINS = frozenset({Deed.PASS, Deed.SHUN, Deed.YIELD})         # kept by not doing something
 SHOWN = frozenset({Deed.SELL, Deed.LOWER})                       # judged by what is on show once the turn is over
+COUNTED = frozenset({Deed.SELL, Deed.MAKE, Deed.BUY})            # about a number of containers
 NEEDS = {Deed.SELL: ("color", "side", "price"), Deed.MAKE: ("color",), Deed.BUY: ("color", "seat", "price"),
          Deed.SHIP: ("color",), Deed.BID: ("seat", "price"), Deed.PASS: (), Deed.SHUN: ("seat",), Deed.RUSH: ("color",),
-         Deed.LOWER: ("side", "price"), Deed.VISIT: ("seat",), Deed.YIELD: ("seat",),
-         Deed.LOVES: ("color",), Deed.HATES: ("color",), Deed.PURSE: ("price",), Deed.LEADS: ("seat",)}
+         Deed.LOWER: ("side", "price"), Deed.VISIT: ("seat",), Deed.YIELD: ("seat",), Deed.OPEN: (),
+         Deed.LOVES: ("color",), Deed.HATES: ("color",), Deed.COLD: ("color",), Deed.PURSE: ("price",), Deed.POOR: (),
+         Deed.ENDS: (), Deed.LEADS: ("seat",)}
+MAY_NAME = CLAIMS - {Deed.PURSE}         # claims that can be about somebody else, who is then the `seat`
 FIELDS = ("color", "side", "price", "seat")
-KEPT, BROKEN, LAPSED = "kept", "broken", "lapsed"        # what can become of a promise
+KEPT, BROKEN, EXPIRED, LAPSED = "kept", "broken", "expired", "lapsed"        # what can become of a promise
 
 
 @dataclass(frozen=True)
 class Term:
-    """`turns` is how many whole turns of its doer it may take, or how many it lasts if it is about not doing something."""
+    """`turns` is how many whole turns of its doer it may take, or how many it lasts if it is about not doing something.
+    `span` says how they count, or what else ends it. Several colours are a tuple, and any mix of them will do. Several
+    seats are one too, for a boycott of them all. A tuple of one is the same as the one itself."""
     deed: Deed
-    color: Optional[Color] = None
+    color: Union[Color, tuple[Color, ...], None] = None
     side: Optional[Side] = None
-    price: Optional[int] = None
-    seat: Optional[int] = None
-    count: int = 1
+    price: Union[int, Open, None] = None
+    seat: Union[int, tuple[int, ...], None] = None
+    count: Union[int, Open] = 1
     turns: int = 1
+    span: Span = Span.TURNS
+
+    def __post_init__(self):
+        for name, order in (("color", COLORS.index), ("seat", int)):
+            value = getattr(self, name)
+            if isinstance(value, tuple):
+                values = tuple(sorted(set(value), key=order))
+                object.__setattr__(self, name, values[0] if len(values) == 1 else values)
+
+    @property
+    def colors(self) -> tuple[Color, ...]:
+        return self.color if isinstance(self.color, tuple) else () if self.color is None else (self.color,)
+
+    @property
+    def seats(self) -> tuple[int, ...]:
+        return self.seat if isinstance(self.seat, tuple) else () if self.seat is None else (self.seat,)
+
+    @property
+    def least(self) -> int:
+        """The count, one if it is still open."""
+        return 1 if self.count is OPEN else self.count
+
+    @property
+    def is_open(self) -> bool:
+        """Whether something in it is left to the other one to name."""
+        return self.deed is Deed.OPEN or self.price is OPEN or self.count is OPEN
+
+    @property
+    def simple(self) -> bool:
+        """One colour, one seat, nothing open and a time in turns: all that there was at first."""
+        return not (self.is_open or isinstance(self.color, tuple) or isinstance(self.seat, tuple) or self.span is not Span.TURNS)
 
     @property
     def sound(self) -> bool:
         """Whether it says just what its deed needs."""
-        return (all((getattr(self, name) is not None) == (name in NEEDS[self.deed]) for name in FIELDS)
-                and 1 <= self.count <= 9 and 1 <= self.turns <= LONGEST and (self.price is None or 0 <= self.price <= 99))
+        claim, needs = self.deed in CLAIMS, NEEDS[self.deed]
+        named = (name for name in FIELDS if name != "seat" or name in needs or self.deed not in MAY_NAME)
+        return (all((getattr(self, name) is not None) == (name in needs) for name in named)
+                and self.color != () and self.seat != () and not (claim and isinstance(self.color, tuple))
+                and not (isinstance(self.seat, tuple) and self.deed is not Deed.SHUN)
+                and (self.deed in COUNTED if self.count is OPEN else 1 <= self.count <= MOST)
+                and (not claim if self.price is OPEN else self.price is None or 0 <= self.price <= 99)
+                and 1 <= self.turns <= LONGEST and (self.turns == 1 or self.span in (Span.TURNS, Span.READY))
+                and not (self.span is Span.READY and self.deed in REFRAINS)
+                and not (self.span is not Span.TURNS and (claim or self.deed is Deed.OPEN)))
 
 
 @dataclass(frozen=True)
 class Message:
     """`to` is None for a remark to everyone. `ask` is what `to` should do, `give` what the speaker promises or claims.
-    `about` is the number of the offer that this answers. `number` and `turn` are filled in by the `Parley`."""
+    `about` is the number of the offer that this answers. `number` and `turn` are filled in by the `Parley`. `group` is
+    for the same offer to several players: give each of its messages one, and the `Parley` makes it the number of the
+    first of them."""
     speaker: int
     act: Act
     to: Optional[int] = None
@@ -99,6 +170,36 @@ class Message:
     about: Optional[int] = None
     number: int = -1
     turn: int = 0
+    group: Optional[int] = None
+
+    @property
+    def terms(self) -> tuple[Term, ...]:
+        return tuple(term for term in (self.ask, self.give) if term is not None)
+
+    @property
+    def is_open(self) -> bool:
+        """Whether an offer leaves something for the other one to name, so that a yes is no answer."""
+        return any(term.is_open for term in self.terms)
+
+    @property
+    def simple(self) -> bool:
+        return all(term.simple for term in self.terms)
+
+    @property
+    def subject(self) -> int:
+        """Whom a claim is about."""
+        return self.speaker if self.give.seat is None else self.give.seat
+
+
+def filled(offer: Message, price: Optional[int] = None, count: Optional[int] = None, term: Optional[Term] = None) -> Message:
+    """The answer to an offer that leaves something open: the same the other way round, with the price, the count or the
+    whole half (`term`) that the one asked wants."""
+    def fill(half: Optional[Term]) -> Optional[Term]:
+        if half is None or half.deed is Deed.OPEN:
+            return term if half is not None else None
+        return replace(half, price=price if half.price is OPEN and price is not None else half.price,
+                       count=count if half.count is OPEN and count is not None else half.count)
+    return Message(offer.to, Act.OFFER, offer.speaker, fill(offer.give), fill(offer.ask), offer.number)
 
 
 @dataclass
@@ -115,17 +216,17 @@ class Parley:
             return "the game is over"
         if not 0 <= who < self.players or to is not None and (to == who or not 0 <= to < self.players):
             return "there is nobody to say it to"
-        terms = [term for term in (message.ask, message.give) if term is not None]
-        if any(not term.sound or term.seat is not None and not 0 <= term.seat < self.players for term in terms):
+        terms = message.terms
+        if any(not term.sound or not all(0 <= seat < self.players for seat in term.seats) for term in terms):
             return "it makes no sense"
         if message.act is Act.CLAIM:
-            if message.ask or not message.give or message.give.deed not in CLAIMS or message.about is not None:
+            if message.ask or not message.give or message.give.deed not in CLAIMS or message.about is not None or message.group is not None:
                 return "it makes no sense"
             return "" if self._said(who, Act.CLAIM, state.turn) < CLAIMS_A_TURN else "you have made your remark this turn"
         if any(term.deed in CLAIMS for term in terms) or to is None:
             return "it makes no sense"
-        if message.act is Act.OFFER and message.ask is None:
-            return "an offer asks for something"
+        if message.act is Act.OFFER and (problem := self._nonsense(message)):
+            return problem
         if message.act is not Act.OFFER and terms:
             return "it makes no sense"
         if message.about is None:
@@ -133,12 +234,32 @@ class Parley:
                 return "there is nothing to answer"
             if any(offer.speaker == who and offer.to == to for offer in self.open(state)):
                 return "they have not answered your last offer"
-            return "" if self._said(who, Act.OFFER, state.turn) < OFFERS_A_TURN else f"you have made your {OFFERS_A_TURN} offers for this turn"
+            if self._said(who, Act.OFFER, state.turn) < OFFERS_A_TURN or self._joins(message, state) is not None:
+                return ""
+            return f"you have made your {OFFERS_A_TURN} offers for this turn"
         offer = next((offer for offer in self.open(state) if offer.number == message.about), None)
         if offer is None or (offer.to, offer.speaker) != (who, to):
             return "that offer is no longer open"
+        if message.act is Act.ACCEPT and offer.is_open:
+            return "they want you to name something, so answer with an offer"
         if message.act is Act.OFFER and self.depth(offer) >= COUNTERS:
             return "take it or leave it"
+        if message.is_open and (offer.is_open or self.depth(offer) + 1 >= COUNTERS):
+            return "it is up to you now to say what you want"
+        return ""
+
+    @staticmethod
+    def _nonsense(offer: Message) -> str:
+        """What is wrong with the two halves of an offer."""
+        ask, give = offer.ask, offer.give
+        if ask is None:
+            return "an offer asks for something"
+        if ask.deed is Deed.OPEN and (give is None or give.deed is Deed.OPEN):
+            return "say what you would do for it"
+        if give is None and ask.is_open:
+            return "say what you would do for it, or ask what they want"
+        if any(term is not None and term.deed is Deed.SHUN and doer in term.seats for term, doer in ((ask, offer.to), (give, offer.speaker))):
+            return "nobody can boycott themselves"
         return ""
 
     def offers_left(self, who: int, state: GameState) -> int:
@@ -149,98 +270,178 @@ class Parley:
         problem = self.refusal(message, state)
         if problem:
             raise ValueError(problem)
-        said = Message(message.speaker, message.act, message.to, message.ask, message.give, message.about,
-                       len(self.messages), state.turn)
+        number, group = len(self.messages), None
+        if message.group is not None and message.act is Act.OFFER and message.about is None:
+            joined = self._joins(message, state)
+            group = number if joined is None else joined
+        said = replace(message, number=number, turn=state.turn, group=group)
         self.messages.append(said)
         return said
 
     def open(self, state: GameState) -> list[Message]:
-        """The offers that still wait for an answer."""
+        """The offers that still wait for an answer. One for this turn alone is gone with the turn."""
         answered = {message.about for message in self.messages}
         return [message for message in self.messages if message.act is Act.OFFER and message.number not in answered
-                and state.turn - message.turn <= LIFE * self.players]
+                and state.turn - message.turn <= (0 if any(term.span is Span.THIS for term in message.terms) else LIFE * self.players)]
 
     def depth(self, offer: Message) -> int:
         """How many offers this one answers, one after the other."""
         return 0 if offer.about is None else 1 + self.depth(self.messages[offer.about])
+
+    def group(self, offer: Message) -> list[Message]:
+        """An offer with all others of its group, the first one first."""
+        return [offer] if offer.group is None else [m for m in self.messages[offer.group:] if m.group == offer.group]
 
     def since(self, seat: int) -> tuple[Message, ...]:
         """What this seat has not heard yet."""
         start, self._cursors[seat] = self._cursors.get(seat, 0), len(self.messages)
         return tuple(self.messages[start:])
 
+    def _joins(self, message: Message, state: GameState) -> Optional[int]:
+        """The group that an offer belongs to: its speaker's latest offer, if that says the same to somebody else."""
+        last = next((m for m in reversed(self.messages) if m.speaker == message.speaker and m.act is Act.OFFER and m.about is None), None)
+        if message.group is None or last is None or last.group is None or last.turn != state.turn or _said_to(last) != _said_to(message):
+            return None
+        return last.group if all(m.to != message.to for m in self.group(last)) else None
+
     def _said(self, who: int, act: Act, turn: int) -> int:
-        return sum(m.speaker == who and m.act is act and m.about is None and m.turn == turn for m in self.messages)
+        return sum(m.speaker == who and m.act is act and m.about is None and m.turn == turn and m.group in (None, m.number)
+                   for m in self.messages)
+
+
+def _said_to(offer: Message) -> list:
+    """What an offer says, the same for each of a group: "I visit you" is another seat for each."""
+    return [term and replace(term, seat=-1 if term.seat == offer.to else term.seat) for term in (offer.ask, offer.give)]
+
+
+@dataclass(eq=False)
+class Duty:
+    """One half of a deal that is still to do. `left` is how many whole turns it may take: 0 where no turns are counted,
+    None as long as the other half comes first. `since` is the turn in which it became due, which does not count."""
+    side: str                        # "asked" or "given"
+    term: Term
+    who: int
+    since: int = 0
+    left: Optional[int] = None
+    able: bool = False               # whether it could have been done at some time
+    there: bool = False              # whether the goods to buy were for sale at some time
+    turned: bool = False             # whether its doer had a turn since
+
+    @property
+    def waits(self) -> bool:
+        """Whether its turns do not count yet, as it could not be done so far."""
+        return self.term.span is Span.READY and not self.able
+
+    @property
+    def counts(self) -> bool:
+        """Whether it has a number of turns. A bid for whenever the cargo comes has none."""
+        return self.term.span is Span.TURNS or self.term.span is Span.READY and self.term.deed is not Deed.BID
+
+    def look(self, state: GameState) -> None:
+        """Notes what could be done now."""
+        self.there = self.there or self.term.deed is Deed.BUY and for_sale(self.term, state)
+        if state.current == self.who and isinstance(state.pending, ChooseAction) and state.turn_state.actions_used < C.ACTIONS_PER_TURN:
+            self.turned, self.able = True, self.able or possible(self.term, self.who, state)
 
 
 class Pact:
     """An offer that was taken. `asked` and `given` say whether each side did it: None as long as it is open, or for
-    good if it lapsed or never came to that. `lapsed` then says why, in words that everybody at the table can check. The
-    one asked goes first, except that goods have to be for sale before anybody can buy them. The first has until the end
-    of their next whole turn, the second until the end of their next whole turn after that, or for as many `turns` as
-    were agreed. Whoever listens calls `follow` after every move."""
+    good if nobody is to blame or it never came to that. `fates` holds what became of each half, and `lapsed` why it came to
+    nothing, in words that everybody at the table can check.
 
-    def __init__(self, offer: Message, turn: int):
+    The one asked goes first, except that goods have to be for sale before anybody can buy them. The time of the second
+    half begins once the first is done. Both run from the start if there is no first and second: for this turn, or where
+    somebody stays away from something until the next delivery or the end (`_at_once`). Whoever listens calls `follow` after
+    every move. `state` is the position in which it was agreed: without it a promise for this turn is never seen as broken."""
+
+    def __init__(self, offer: Message, turn: int, state: Optional[GameState] = None):
         self.offer, self.turn = offer, turn
         self.asked: Optional[bool] = None
         self.given: Optional[bool] = None
         self.lapsed = ""
+        self.fates: dict[str, str] = {}
         ask, give = offer.ask, offer.give
-        self._due = [("asked", ask, offer.to)] + ([("given", give, offer.speaker)] if give is not None else [])
+        self._due = [Duty("asked", ask, offer.to)] + ([Duty("given", give, offer.speaker)] if give is not None else [])
         self._trade = give is not None and any(goods.deed in (Deed.SELL, Deed.MAKE) and sale.deed is Deed.BUY
-                                               and goods.color is sale.color for goods, sale in ((ask, give), (give, ask)))
+                                               and set(goods.colors) & set(sale.colors) for goods, sale in ((ask, give), (give, ask)))
         if self._trade and ask.deed is Deed.BUY:
             self._due.reverse()
-        self._begin(turn)
+        for duty in self._due if at_once(*(duty.term for duty in self._due)) else self._due[:1]:
+            self._begin(duty, turn)
+            if state is not None:
+                duty.look(state)
 
-    def _begin(self, turn: int) -> None:
-        """What is due now is due since this turn, for so many whole turns, and nobody has seen yet that it can be done."""
-        self._since, self._able = turn, False
-        self._left = patience(self._due[0][1]) if self._due else 0
+    def __copy__(self) -> "Pact":
+        """One to try moves on: what it notes stays its own."""
+        new = object.__new__(Pact)
+        new.__dict__.update(self.__dict__, fates=dict(self.fates), _due=[replace(duty) for duty in self._due])
+        return new
+
+    @staticmethod
+    def _begin(duty: Duty, turn: int) -> None:
+        duty.since, duty.left = turn, patience(duty.term) if duty.counts else 0
 
     @property
     def over(self) -> bool:
         return not self._due
 
     @property
-    def since(self) -> int:
-        """The turn in which what is due now became due. That turn does not count."""
-        return self._since
-
-    @property
-    def open(self) -> list[tuple[Term, int, Optional[int]]]:
-        """What is still to do: (term, whose it is, how many whole turns are left), None if the other half comes first."""
-        return [(term, who, None if k else max(1, self._left)) for k, (_, term, who) in enumerate(self._due)]
+    def open(self) -> list[Duty]:
+        """What is still to do, first what comes first."""
+        return list(self._due)
 
     def follow(self, turn: int, actor: int, move, events: Iterable, after: GameState) -> list[tuple[str, str]]:
         """A move that `actor` made in `turn` of the game, as anyone at the table may see it. Returns what it settles:
-        ("asked" or "given", KEPT, BROKEN or LAPSED)."""
+        ("asked" or "given", KEPT, BROKEN, EXPIRED or LAPSED)."""
         if self.over:
             return []
-        events = tuple(events)
-        if self._trade and len(self._due) > 1 and did(*self._due[1][1:], actor, move, events, after):
-            settled = [(side, KEPT) for side, *_ in self._due]             # sold, so both did their part
-            self.asked = self.given = True
-            self._due = []
-            return settled
-        side, term, who = self._due[0]
-        fate = self._judge(term, who, turn, actor, move, events, after)
-        if fate is None:
-            return []
-        if fate != LAPSED:
-            setattr(self, side, fate == KEPT)
-        self._due = self._due[1:] if fate == KEPT else []
-        self._begin(turn)
-        return [(side, fate)]
+        events, settled = tuple(events), []
+        if self._trade and len(self._due) > 1 and did(self._due[1].term, self._due[1].who, actor, move, events, after):
+            settled = [(duty.side, KEPT) for duty in self._due]           # sold, so both did their part
+        else:
+            for duty in [duty for duty in self._due if duty.left is not None]:
+                fate = self._judge(duty, turn, actor, move, events, after)
+                if fate is not None:
+                    settled.append((duty.side, fate))
+                    if fate != KEPT:
+                        break
+        for side, fate in settled:
+            self._settle(side, fate)
+        for duty in self._due:
+            if duty.left is None and settled:
+                self._begin(duty, turn)
+                if after.game_over:                                       # it never came to that
+                    self.lapsed = "the game ended first"
+                    settled.append((duty.side, EXPIRED))
+                    self._settle(duty.side, EXPIRED)
+                    break
+            self._buys_some(duty, actor, move, after)
+        return settled
 
-    def _judge(self, term: Term, who: int, turn: int, actor: int, move, events, after: GameState) -> Optional[str]:
-        clock = term.seat if term.deed is Deed.BID else who                # a bid waits for a delivery
-        ends = actor == clock and turn > self._since and (isinstance(move, EndTurn) or after.turn > turn or after.game_over)
-        self._left -= ends
-        last = ends and self._left <= 0
+    def _settle(self, side: str, fate: str) -> None:
+        self.fates[side] = fate
+        if fate in (KEPT, BROKEN):
+            setattr(self, side, fate == KEPT)
+        self._due = [duty for duty in self._due if duty.side != side] if fate == KEPT else []
+
+    @staticmethod
+    def _buys_some(duty: Duty, actor: int, move, after: GameState) -> None:
+        """What was agreed on may be bought bit by bit. The rest is still to do."""
+        if duty.term.deed is Deed.BUY and actor == duty.who and 0 < (n := bought(duty.term, move, after, actor)) < duty.term.count:
+            duty.term = replace(duty.term, count=duty.term.count - n)
+
+    def _judge(self, duty: Duty, turn: int, actor: int, move, events, after: GameState) -> Optional[str]:
+        term, who, span, over = duty.term, duty.who, duty.term.span, after.game_over
+        ends = isinstance(move, EndTurn) or after.turn > turn or over
+        mine = ends and actor == (term.seat if term.deed is Deed.BID else who)            # a bid waits for a delivery
+        out = {Span.THIS: ends, Span.END: over, Span.DELIVERY: isinstance(move, (AcceptBid, BuyOut))}.get(span, False)   # its time is up
+        if mine and duty.counts and turn > duty.since and not duty.waits:
+            duty.left -= 1
+            out = duty.left <= 0
+        last = out or over
         done = did(term, who, actor, move, events, after)
         if term.deed in SHOWN:
-            done = done and (isinstance(move, EndTurn) or after.turn > turn or after.game_over)
+            done = (mine or last) and shows(term, who, after)
         if term.deed in REFRAINS:
             return BROKEN if done else KEPT if last else None
         if done:
@@ -250,14 +451,33 @@ class Pact:
                 return BROKEN
             self.lapsed = "there was no money for it"
             return LAPSED
-        if not self._able and after.current == who and isinstance(after.pending, ChooseAction):
-            self._able = possible(term, who, after)
         if not last:
+            duty.look(after)                                               # (what comes after the last moment is too late)
             return None
-        if self._able and (term.deed is not Deed.BUY or for_sale(term, after)):
+        gone = term.deed is Deed.BUY and not for_sale(term, after)
+        if duty.able and out and not gone:
             return BROKEN
-        self.lapsed = hindrance(term, who, after)
-        return LAPSED
+        if not out and not duty.waits:
+            self.lapsed = "the game ended first"
+            return EXPIRED
+        self.lapsed = hindrance(term, who, after) if duty.turned or gone or term.deed is Deed.BID else "their turn did not come in time"
+        return EXPIRED if duty.able or term.deed is Deed.BID or gone and duty.there else LAPSED
+
+
+def at_once(first: Term, second: Optional[Term] = None) -> bool:
+    """Whether both halves of a deal run from the start, instead of the second one after the first."""
+    if second is None:
+        return False
+    return (Span.THIS in (first.span, second.span) or first.deed in REFRAINS and first.span in (Span.DELIVERY, Span.END)
+            or second.deed in REFRAINS and second.span is Span.DELIVERY)
+
+
+def shades(colors: Iterable[Color]) -> str:
+    """Colours in words, any of which will do."""
+    names = [color.value for color in colors]
+    if len(names) == len(COLORS):
+        return "any color"
+    return " or ".join(filter(None, (", ".join(names[:-1]), names[-1])))
 
 
 def patience(term: Term) -> int:
@@ -265,15 +485,21 @@ def patience(term: Term) -> int:
     return AWAITED if term.deed is Deed.BID else max(term.turns, term.count if term.deed is Deed.MAKE else 1)
 
 
+def held(term: Term, store) -> int:
+    """How many of its colours lie in a store."""
+    contents = store.contents()
+    return sum(contents[color] for color in term.colors)
+
+
 def on_offer(state: GameState, seat: int, side: Side, term: Term) -> int:
-    """How many of its colour a store has for its price or less."""
+    """How many of its colours a store has for its price or less."""
     lots = state.players[seat].board.district(side).lots
-    return sum(lot[term.color] for price, lot in lots.items() if price <= term.price)
+    return sum(lot[color] for price, lot in lots.items() if term.price is OPEN or price <= term.price for color in term.colors)
 
 
 def for_sale(term: Term, state: GameState) -> bool:
     """Whether the goods of a sale can still be bought at the price that was agreed."""
-    return any(on_offer(state, term.seat, side, term) >= term.count for side in Side)
+    return any(on_offer(state, term.seat, side, term) >= term.least for side in Side)
 
 
 def _makes(state: GameState, who: int, color: Color) -> bool:
@@ -284,28 +510,30 @@ def _makes(state: GameState, who: int, color: Color) -> bool:
 
 def possible(term: Term, who: int, state: GameState) -> bool:
     """Whether a player could do what a term says in a turn that starts here, as far as the open position tells."""
-    player, board, color = state.players[who], state.players[who].board, term.color
+    player, board, colors = state.players[who], state.players[who].board, term.colors
     match term.deed:
         case Deed.SELL:
-            missing = term.count - board.district(term.side).contents()[color]
-            if term.side is Side.FACTORY:
-                return missing <= _makes(state, who, color)
-            there = sum(state.players[seat].board.factory_district.contents()[color] for seat in state.opponents(who))
+            missing = term.least - held(term, board.district(term.side))
+            if term.side is Side.FACTORY:                                 # a turn makes one of each colour
+                return missing <= min(sum(_makes(state, who, color) for color in colors), board.factory_space)
+            there = sum(held(term, state.players[seat].board.factory_district) for seat in state.opponents(who))
             return missing <= max(0, min(there, board.harbor_space, player.cash))
         case Deed.MAKE:
             cost = board.next_factory_cost
-            return _makes(state, who, color) or (color not in board.factories and state.supply.factories[color] > 0
-                                                 and cost is not None and cost <= player.cash)
+            return any(_makes(state, who, color) or (color not in board.factories and state.supply.factories[color] > 0
+                                                     and cost is not None and cost <= player.cash) for color in colors)
         case Deed.RUSH:
-            return _makes(state, who, color)
+            return any(_makes(state, who, color) for color in colors)
         case Deed.BUY:
             room = {Side.FACTORY: board.harbor_space, Side.HARBOR: player.ship.space}
-            return player.cash >= term.count * term.price and any(
-                room[side] >= term.count and on_offer(state, term.seat, side, term) >= term.count for side in Side)
+            return player.cash >= term.least * (0 if term.price is OPEN else term.price) and any(
+                room[side] >= term.least and on_offer(state, term.seat, side, term) >= term.least for side in Side)
         case Deed.SHIP:
-            return player.ship.cargo[color] > 0
+            return any(player.ship.cargo[color] > 0 for color in colors)
         case Deed.LOWER:
             return board.district(term.side).stored() > 0
+        case Deed.BID:
+            return False                                                  # not before the cargo is there
     return True
 
 
@@ -315,19 +543,19 @@ def hindrance(term: Term, who: int, state: GameState) -> str:
     match term.deed:
         case Deed.BUY if not for_sale(term, state):
             here = max(on_offer(state, term.seat, side, term) for side in Side)
-            held = max(state.players[term.seat].board.district(side).contents()[term.color] for side in Side)
-            return (f"there was only {here} to buy" if here else "it cost more than that" if held >= term.count
+            most = max(held(term, state.players[term.seat].board.district(side)) for side in Side)
+            return (f"there was only {here} to buy" if here else "it cost more than that" if most >= term.count
                     else "there was none to buy")
         case Deed.BUY:
             return "there was no money for it" if player.cash < term.count * term.price else "there was no room for it"
-        case Deed.MAKE | Deed.RUSH if not state.supply.containers[term.color]:
-            return f"there is no {term.color.value} left"
-        case Deed.MAKE | Deed.RUSH if term.color in board.factories and board.factory_space <= 0:
+        case Deed.MAKE | Deed.RUSH if not any(state.supply.containers[color] for color in term.colors):
+            return f"there is no {shades(term.colors)} left"
+        case Deed.MAKE | Deed.RUSH if set(term.colors) & set(board.factories) and board.factory_space <= 0:
             return "there was no room for it"
         case Deed.MAKE:
             return "there was no money for it"
         case Deed.SHIP:
-            return f"there was no {term.color.value} on the ship"
+            return f"there was no {shades(term.colors)} on the ship"
         case Deed.LOWER:
             return "the store was empty"
         case Deed.BID:
@@ -342,6 +570,14 @@ def breaks(term: Term, who: int, move, before: GameState) -> bool:
     if isinstance(move, RaiseBankBid):
         return any(auction.kind is move.bid.kind and auction.bidder == term.seat for auction in before.bank.auctions)
     return isinstance(move, Bid) and move.amount > 0 and before.delivery.deliverer != term.seat
+
+
+def shows(term: Term, who: int, state: GameState) -> bool:
+    """Whether a store has on show what a promise in SHOWN says."""
+    if term.deed is Deed.SELL:
+        return on_offer(state, who, term.side, term) >= term.count
+    prices = [price for price, lot in state.players[who].board.district(term.side).lots.items() if total(lot)]
+    return bool(prices) and max(prices) <= term.price
 
 
 def did(term: Term, who: int, actor: int, move, events: Iterable, after: GameState) -> Optional[bool]:
@@ -359,28 +595,32 @@ def did(term: Term, who: int, actor: int, move, events: Iterable, after: GameSta
         return next((amount >= term.price for bidder, amount, _ in opened.bids if bidder == who), None)
     if actor != who:
         return False
-    if deed is Deed.SELL:
-        return on_offer(after, who, term.side, term) >= term.count
-    if deed is Deed.LOWER:
-        prices = [price for price, lot in after.players[who].board.district(term.side).lots.items() if total(lot)]
-        return bool(prices) and max(prices) <= term.price
+    if deed in SHOWN:
+        return shows(term, who, after)
     if deed is Deed.VISIT:
         return after.players[who].ship.harbor_owner == term.seat
     if deed is Deed.MAKE and term.count > 1:
-        return after.players[who].board.factory_district.contents()[term.color] >= term.count
+        return held(term, after.players[who].board.factory_district) >= term.count
     if deed in (Deed.MAKE, Deed.RUSH):
-        made = isinstance(move, Produce) and term.color in after.players[who].board.factories
-        return made or deed is Deed.MAKE and isinstance(move, BuildFactory) and move.color is term.color
+        made = isinstance(move, Produce) and any(color in after.players[who].board.factories for color in term.colors)
+        return made or deed is Deed.MAKE and isinstance(move, BuildFactory) and move.color in term.colors
     if deed is Deed.SHIP:
-        return isinstance(move, Sail) and move.to is Location.CONTAINER_ISLAND and after.players[who].ship.cargo[term.color] > 0
+        return (isinstance(move, Sail) and move.to is Location.CONTAINER_ISLAND
+                and any(after.players[who].ship.cargo[color] > 0 for color in term.colors))
     if deed is Deed.PASS:
         return isinstance(move, (StartBankAuction, RaiseBankBid))
-    seller, bought = bought_from(move, after, who)
-    if seller != term.seat:
-        return False
     if deed is Deed.SHUN:
-        return bought is not None and len(bought) > 0
-    return sum(n for price, color, n in bought.items if color is term.color and price <= term.price) >= term.count
+        seller, goods = bought_from(move, after, who)
+        return seller in term.seats and goods is not None and len(goods) > 0
+    return bought(term, move, after, who) >= term.count
+
+
+def bought(term: Term, move, after: GameState, who: int) -> int:
+    """How many containers a move buys as a BUY says."""
+    seller, goods = bought_from(move, after, who)
+    if seller is None or seller != term.seat:
+        return 0
+    return sum(n for price, color, n in goods.items if color in term.colors and price <= term.price)
 
 
 def bought_from(move, after: GameState, who: int):
@@ -395,11 +635,17 @@ def bought_from(move, after: GameState, who: int):
 
 
 def to_json(message: Message) -> dict:
+    """A term is a list, without the turns and the span at its end where they say nothing new. Several values are a list too."""
+    def plain(value):
+        return [plain(one) for one in value] if isinstance(value, tuple) else value.value if isinstance(value, Enum) else value
+
     def term(value: Optional[Term]):
-        return None if value is None else [value.deed.value, value.color and value.color.value, value.side and value.side.value,
-                                           value.price, value.seat, value.count,
-                                           *([value.turns] if value.turns > 1 else [])]
-    return {"act": message.act.value, "to": message.to, "ask": term(message.ask), "give": term(message.give), "about": message.about}
+        if value is None:
+            return None
+        said = [value.deed, value.color, value.side, value.price, value.seat, value.count, value.turns, value.span]
+        return [plain(part) for part in said[:8 if value.span is not Span.TURNS else 7 if value.turns > 1 else 6]]
+    return {"act": message.act.value, "to": message.to, "ask": term(message.ask), "give": term(message.give), "about": message.about,
+            **({"group": message.group} if message.group is not None else {})}
 
 
 def from_json(speaker: int, obj) -> Message:
@@ -409,13 +655,25 @@ def from_json(speaker: int, obj) -> Message:
             return value
         raise ValueError("not a number")
 
+    def amount(value, optional: bool = True):
+        return OPEN if value == OPEN.value else number(value, optional)
+
+    def several(value, one):
+        """One value, or a list of them."""
+        if isinstance(value, (list, tuple)):
+            if not 0 < len(value) <= 9:
+                raise ValueError("no such list")
+            return tuple(one(part) for part in value)
+        return None if value is None else one(value)
+
     def term(value) -> Optional[Term]:
         if value is None:
             return None
-        deed, color, side, price, seat, count, turns = value if len(value) > 6 else (*value, 1)
-        return Term(Deed(deed), None if color is None else Color(color), None if side is None else Side(side), number(price),
-                    number(seat), number(count, False), number(turns, False))
+        deed, color, side, price, seat, count, turns, span = (*value, *(1, Span.TURNS)[len(value) - 6:]) if len(value) < 8 else value
+        return Term(Deed(deed), several(color, Color), None if side is None else Side(side), amount(price),
+                    several(seat, lambda one: number(one, False)), amount(count, False), number(turns, False), Span(span))
     try:
-        return Message(speaker, Act(obj["act"]), number(obj["to"]), term(obj["ask"]), term(obj["give"]), number(obj["about"]))
-    except (KeyError, TypeError, ValueError) as error:
+        return Message(speaker, Act(obj["act"]), number(obj["to"]), term(obj["ask"]), term(obj["give"]), number(obj["about"]),
+                       group=number(obj.get("group")))
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
         raise ValueError(f"not a message: {error}") from error

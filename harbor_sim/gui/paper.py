@@ -24,7 +24,7 @@ from .tools.pixel.art.emblems import COLOURS, EMBLEMS, emblem_map
 from .tools.pixel.art.master import MASTER
 from .tools.pixel.art.ship import L as SHIP_L
 
-KEPT, BROKEN, LAPSED = "kept", "broken", "lapsed"
+KEPT, BROKEN, EXPIRED, LAPSED = "kept", "broken", "expired", "lapsed"
 W, H = SHIP_L, 27                      # a picture: as wide as a berth, and from above the quay's edge to its far side
 RISE = 8                               # how many rows of it are above the berth
 PAPER_W, PAPER_H = 21, 17
@@ -197,7 +197,7 @@ def _lapsed(sheet: np.ndarray, _: int) -> list[Frame]:
     return [*_rising(sheet), Frame(260, pages[0]), Frame(200, pages[1]), Frame(200, pages[2]), Frame(420, pages[3])]
 
 
-PLAYS = {KEPT: _kept, BROKEN: _broken, LAPSED: _lapsed}
+PLAYS = {KEPT: _kept, BROKEN: _broken, EXPIRED: _lapsed, LAPSED: _lapsed}
 
 
 @lru_cache(maxsize=16)

@@ -18,7 +18,7 @@ from ..interact.draft import Verdict
 from ..interact.own_offer import OwnOffer
 from ..interact.recap import Goods
 from ..interact.suggest import Idea
-from ..parley import BROKEN, KEPT, LAPSED, Act, Message, Pact
+from ..parley import BROKEN, EXPIRED, KEPT, LAPSED, Act, Message, Pact
 from ..zones import purse
 from .offer_panel import offer_panel
 from .pacing import THINK_POLL_MS, Thought
@@ -34,6 +34,7 @@ FATES = {KEPT: (("........g", ".......gg", "......gg.", "g....gg..", "gg..gg..."
          BROKEN: (("www...www", "wgw..wgww", "wggw..wgw", "wwww.wwww", "wgw..wggw", "wggw..wgw", "www...www"),
                   {"w": "red", "g": "grey1"}),
          LAPSED: ((".ssssss..", ".ss..ss..", ".ssssss..", ".s....s..", ".ssssss..", ".s...ss..", ".ssssss.."), {"s": "sand_dk"})}
+FATES[EXPIRED] = FATES[LAPSED]
 SETTLED = 2                                   # how many ended deals the menu still lists
 MARK = (11, 12)                               # where the mark stands on a company panel: at the logo, as the numbers need the rest
 
