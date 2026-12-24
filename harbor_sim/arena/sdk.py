@@ -21,6 +21,7 @@ from ..engine import IllegalMove, apply_events
 from ..events import BidsRevealed
 from ..movegen import PricingPolicy, SimplePricing, legal_moves
 from ..moves import Bid, Move
+from ..interact.history import History, history
 from ..parley import Act, Message, Pact
 from ..state import GameState
 from ..view import determinize
@@ -52,16 +53,21 @@ class AgentBot:
 
 
 class Follower:
-    """Plays the public history on the engine and follows every deal, so a bot can tell who kept their word.
+    """Plays the public history on the engine and follows every deal, so a bot can tell who kept their word. `past` is what
+    interact/history.py makes of it: every negotiation, promise, trade and claim, the same as a person can look up.
     Call `update` with every observation. A sealed bid waits until all bids are open, and the moves after it too."""
 
     def __init__(self):
         self.state: GameState | None = None
         self.queue: list[Record] = []
         self.offers: dict[int, Message] = {}
+        self.said: list[Message] = []
+        self.records: list[Record] = []
         self.pacts: list[Pact] = []
 
     def update(self, obs: Observation) -> None:
+        self.said += obs.talk
+        self.records += obs.history
         for message in obs.talk:
             if message.act is Act.OFFER:
                 self.offers[message.number] = message
@@ -84,6 +90,13 @@ class Follower:
             self.queue.clear()
         if not self.queue:
             self.state = obs.view.state.clone()
+            for pact in self.pacts:
+                if pact.turn == self.state.turn:              # agreed in the turn that runs, perhaps for this turn
+                    pact.look(self.state)
+
+    @property
+    def past(self) -> History:
+        return history(self.said, self.pacts, self.records, self.state)
 
     def _opened(self, record: Record) -> Move | None:
         if not isinstance(record.move, SealedBid):

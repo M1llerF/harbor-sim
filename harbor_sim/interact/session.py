@@ -43,6 +43,7 @@ from ..view import observe
 from ..zones import ZoneId
 from . import describe
 from .bargains import Bargains, Fate
+from .history import History, history
 from .own_offer import OwnOffer
 from .bots import PERSON, make_bot
 from .catalog import ActionCatalog, Entry
@@ -653,6 +654,11 @@ class GameSession:
     def counter(self, offer: Message) -> OwnOffer:
         """The same for an answer to an offer: its terms turned round, to be changed."""
         return OwnOffer.counter(self.display_state(), offer, self.later)
+
+    @property
+    def past(self) -> History:
+        """All negotiations, promises, trades and claims so far, as everybody at the table could know them."""
+        return history(self.bargains.parley.messages, self.bargains.pacts, self.history.entries, self.committed)
 
     @property
     def later(self) -> frozenset[int]:

@@ -62,6 +62,7 @@ class Bargains:
         self.parley = Parley(len(agents))
         self.on = True
         self.running: list[Pact] = []
+        self.pacts: list[Pact] = []              # these and all that are over
         self.fates: list[Fate] = []              # what became of every promise so far
         self.news: dict[int, list[News]] = {seat: [] for seat in self.people}
         self.mute: set[int] = set()              # bots whose talking failed
@@ -201,6 +202,7 @@ class Bargains:
             self._asked.append(said)
         elif said.act is Act.ACCEPT:
             self.running.append(Pact(offer, said.turn, state))
+            self.pacts.append(self.running[-1])
         self.talk.utter(said, offer, state, lines, self.people)
         if offer is not None and said.to in self.people and not self.present(said.to):
             self._answered(said, offer, state)
@@ -307,6 +309,8 @@ class Bargains:
         first, some = (found.get(id(fate.pact)) if purchase else None for found in (self._sold, self._some))
         why = (f"{companies[first]} bought it first" if first is not None else f"there was only {some} to buy" if some
                else fate.pact.lapsed)
+        if purchase:
+            fate.pact.lapsed = why               # (the history says it too)
         fact = wording.fate(companies[doer], companies[other], fate.term, fate.kind, why, companies)
         log.append(fact)
         if first is not None:

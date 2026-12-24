@@ -360,6 +360,7 @@ class Pact:
         self.given: Optional[bool] = None
         self.lapsed = ""
         self.fates: dict[str, str] = {}
+        self.ended: dict[str, int] = {}          # and in which turn
         ask, give = offer.ask, offer.give
         self._due = [Duty("asked", ask, offer.to)] + ([Duty("given", give, offer.speaker)] if give is not None else [])
         self._trade = give is not None and any(goods.deed in (Deed.SELL, Deed.MAKE) and sale.deed is Deed.BUY
@@ -368,13 +369,19 @@ class Pact:
             self._due.reverse()
         for duty in self._due if at_once(*(duty.term for duty in self._due)) else self._due[:1]:
             self._begin(duty, turn)
-            if state is not None:
+        if state is not None:
+            self.look(state)
+
+    def look(self, state: GameState) -> None:
+        """Notes what could be done in this position."""
+        for duty in self._due:
+            if duty.left is not None:
                 duty.look(state)
 
     def __copy__(self) -> "Pact":
         """One to try moves on: what it notes stays its own."""
         new = object.__new__(Pact)
-        new.__dict__.update(self.__dict__, fates=dict(self.fates), _due=[replace(duty) for duty in self._due])
+        new.__dict__.update(self.__dict__, fates=dict(self.fates), ended=dict(self.ended), _due=[replace(duty) for duty in self._due])
         return new
 
     @staticmethod
@@ -406,20 +413,20 @@ class Pact:
                     if fate != KEPT:
                         break
         for side, fate in settled:
-            self._settle(side, fate)
+            self._settle(side, fate, turn)
         for duty in self._due:
             if duty.left is None and settled:
                 self._begin(duty, turn)
                 if after.game_over:                                       # it never came to that
                     self.lapsed = "the game ended first"
                     settled.append((duty.side, EXPIRED))
-                    self._settle(duty.side, EXPIRED)
+                    self._settle(duty.side, EXPIRED, turn)
                     break
             self._buys_some(duty, actor, move, after)
         return settled
 
-    def _settle(self, side: str, fate: str) -> None:
-        self.fates[side] = fate
+    def _settle(self, side: str, fate: str, turn: int) -> None:
+        self.fates[side], self.ended[side] = fate, turn
         if fate in (KEPT, BROKEN):
             setattr(self, side, fate == KEPT)
         self._due = [duty for duty in self._due if duty.side != side] if fate == KEPT else []
