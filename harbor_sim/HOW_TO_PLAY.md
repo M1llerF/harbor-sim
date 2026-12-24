@@ -31,7 +31,7 @@ Who goes first is drawn at random.
 ## New to the game?
 Press **L** in the New game panel, or pick **Learn to play** in the menu. It is a short game of a few minutes against two easy rivals, on the real table. A box says one thing at a time: make goods, buy, build, make a deal, sail, bid, sell. It goes on when you did it, and **X** leaves it at any time. At its end you can play a real game, or do it again.
 
-In your first real games, a line and a blinking frame show the button you need when you hesitate. Each hint goes for good once you know it. **Hints for new players**, in the menu, turns them off, or brings them all back.
+In your first real games, a line and a white frame show the button you need when you hesitate. Each hint goes for good once you know it. **Hints for new players**, in the menu, turns them off, or brings them all back.
 
 **Rules** (or **F1**) explains the game in nine short pages.
 

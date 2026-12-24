@@ -1,4 +1,4 @@
-"""The tutorial in the window: a small box with one instruction, and a frame that blinks round what it is about.
+"""The tutorial in the window: a small box with one instruction, and a steady frame round what it is about.
 
 What it says and when is interact/lesson.py's. The box lies on the water where a fourth company would be, so it covers
 nothing, and it takes no key but Space (after something to read) and X (to leave), and at the end N and D."""
@@ -13,12 +13,13 @@ from ..interact.lesson import COLOURS, YOU, Lesson, Step
 from ..interact.session import GameConfig
 from . import lettering
 from .geometry import Rect
-from .hints import BLINK_MS, frame
+from .hints import frame
 from .sheet import BUTTON_H, Hot, Sheet
 from .strip_painter import BLOCKS, TOP
 
 ROOM = 148                                 # how wide its words may run
 PAD = 6
+LOOK_MS = 650                              # how often it looks whether the lesson moved on
 MIDDLE = (557, 262)                        # of the box, on the open water right of the panel to confirm
 
 
@@ -30,11 +31,11 @@ def lesson_config() -> GameConfig:
 class Tutorial:
     def __init__(self, app):
         self.app = app
-        self.lit = True
+        self.framed: list[Rect] = []       # what has a frame now
         self.hot: list[Hot] = []           # the box's buttons, on the table
         self.body: Optional[Rect] = None
         self.said = ""                      # the words it shows
-        self._after = app.root.after(BLINK_MS, self._blink)
+        self._after = app.root.after(LOOK_MS, self._look)
 
     @property
     def step(self) -> Optional[Step]:
@@ -90,15 +91,14 @@ class Tutorial:
         self.app.renderer.clear("lesson-box")
 
     # --- on the table --------------------------------------------------------------------------------
-    def _blink(self) -> None:
-        self._after = self.app.root.after(BLINK_MS, self._blink)
-        self.lit = not self.lit
-        if not self._follow():
+    def _look(self) -> None:
+        self._after = self.app.root.after(LOOK_MS, self._look)
+        if not self._follow() and self._targets(self.step) != self.framed:
             self._place_frames(self.step)
 
-    def _targets(self, step: Step) -> list[Rect]:
+    def _targets(self, step: Optional[Step]) -> list[Rect]:
         """What the step is about, on the table."""
-        app, points = self.app, step.points
+        app, points = self.app, step.points if step is not None else None
         if app.scene is None or app.drawn_state is None or points is None:
             return []
         if isinstance(points, CardAction):
@@ -127,7 +127,8 @@ class Tutorial:
     def _place_frames(self, step: Optional[Step]) -> None:
         renderer = self.app.renderer
         renderer.clear("lesson")
-        for rect in self._targets(step) if step is not None and self.lit else ():
+        self.framed = self._targets(step)
+        for rect in self.framed:
             renderer.stamp(frame(round(rect.x1 - rect.x0), round(rect.y1 - rect.y0)), *renderer.to_canvas(round(rect.x0), round(rect.y0)),
                            "lesson")
 

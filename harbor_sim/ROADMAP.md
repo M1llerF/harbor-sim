@@ -30,7 +30,7 @@ Rules that keep this working:
 - The golden traces in `tests/data/` replay recorded games move by move. Record them again (`python -m harbor_sim.tests.golden`) only after a deliberate change to the rules.
 - Any edit in `ai/native/` compiles the library again at the next start, even an edit to a comment.
 - The tutorial is a real game: `interact/lesson.py` sets the table, plays the rivals and holds the script as a table of steps (`STEPS`). A step is found from the state alone, so undo works. `gui/tutorial.py` only shows it.
-- Hints for new players are one row each in `gui/hints.py`: the words, when they fit and what blinks. What a player knows is kept by `gui/settings.py`.
+- Hints for new players are one row each in `gui/hints.py`: the words, when they fit and what gets a frame. What a player knows is kept by `gui/settings.py`.
 - With several people at one screen, nothing may be shown or done for somebody before they took the controls (`session.handing`).
 - An action a player can take is one row of data in `interact/flows.py`. Mouse, menus and keys all drive the same flow.
 

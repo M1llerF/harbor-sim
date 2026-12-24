@@ -1,6 +1,6 @@
-"""First time hints: the one control that blinks, with a line about it, when a new player seems to need it.
+"""First time hints: one control in a steady frame, with a line about it, when a new player seems to need it.
 
-`HINTS` is the list, the most pressing first: when each one fits, what blinks and what it says. A hint waits a moment,
+`HINTS` is the list, the most pressing first: when each one fits, what it frames and what it says. A hint waits a moment,
 for whoever knows the control has used it by then. `did(name)` tells that a control was used and `learnt(name)` asks.
 What has been learnt never comes back, unless the hints are turned on again in the menu. Without a settings file
 (tests, films, demos) nothing is ever shown."""
@@ -21,8 +21,7 @@ from .strip_painter import BLOCKS, TOP
 from .tools.pixel.art.master import MASTER
 
 ALONE, HELPED = 2, 1                       # what one use counts, without and with the hint on show
-WAIT_MS, BLINK_MS = 2200, 650
-READ_BLINKS = 4
+WAIT_MS, READ_MS = 2200, 2000              # before a hint shows, and how long until it counts as read
 
 
 @dataclass(frozen=True)
@@ -30,7 +29,7 @@ class Hint:
     name: str
     words: Union[str, Callable]             # or (app) -> str
     fits: Callable                          # (app) -> bool
-    place: Callable                         # (app) -> the Rect that blinks
+    place: Callable                         # (app) -> the Rect it frames
     known: int = 1                          # learnt from here on
     once: bool = False                      # only to be read: learnt once it was on show for a while
 
@@ -88,9 +87,8 @@ class Hints:
         self.app = app
         self.now: Optional[Hint] = None     # the one that fits now
         self.shown = False                  # whether it is on show, after its wait
-        self.lit = False
         self._after: Optional[str] = None
-        self._blinks = 0                    # how often the one on show has blinked
+        self._read = False                  # whether it was on show long enough to be read
         self._told = None                   # the turn or card already counted
 
     # --- what is known -------------------------------------------------------------------------------
@@ -135,7 +133,7 @@ class Hints:
             self._stop()
             self.now = fitting
             if fitting is not None:
-                self._after = app.root.after(WAIT_MS, self._blink)
+                self._after = app.root.after(WAIT_MS, self._show)
 
     def _notice(self, session) -> None:
         """What was done that no command tells of."""
@@ -144,22 +142,20 @@ class Hints:
             self._told = session.committed.turn
             self.did("action")
 
-    def _blink(self) -> None:
-        app = self.app
-        self._after = app.root.after(BLINK_MS, self._blink)
-        self.lit = not self.lit if self.shown else True
-        fresh, self.shown = not self.shown, True
-        if fresh:
-            self._blinks = 0
-            app.chrome.place()
-        self._blinks += 1
+    def _show(self) -> None:
+        self._after = self.app.root.after(READ_MS, self._was_read)
+        self.shown = True
+        self.app.chrome.place()
         self.place()
+
+    def _was_read(self) -> None:
+        self._after, self._read = None, True
 
     def _stop(self) -> None:
         if self._after is not None:
             self.app.root.after_cancel(self._after)
-        read = self.shown and self.now.once and self._blinks >= READ_BLINKS and self.now.name
-        was, self._after, self.now, self.shown, self.lit = self.shown, None, None, False, False
+        read = self._read and self.now.once and self.now.name
+        was, self._after, self.now, self.shown, self._read = self.shown, None, None, False, False
         if was:
             self.app.chrome.place()
             self.place()
@@ -167,10 +163,10 @@ class Hints:
             self.did(read)
 
     def place(self) -> None:
-        """Draws its frame, after every redraw of the table and at every blink."""
+        """Draws its frame, after every redraw of the table."""
         app = self.app
         app.renderer.clear("hint")
-        if self.lit and self.now is not None and app.scene is not None and app.drawn_state is not None:
+        if self.shown and self.now is not None and app.scene is not None and app.drawn_state is not None:
             box = self.now.place(app)
             app.renderer.stamp(frame(int(box.x1 - box.x0), int(box.y1 - box.y0)),
                                *app.renderer.to_canvas(box.x0, box.y0), "hint")

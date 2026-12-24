@@ -33,7 +33,7 @@ def test_a_hint_goes_once_the_player_knows_the_control(window):
             window._tick()
         window._cancel_tick()
     assert hints.now.name == "next" and not hints.words            # it waits a moment first
-    hints._blink()
+    hints._show()
     assert "Space" in hints.words and window.canvas.find_withtag("hint")
     for _ in range(6):
         hints.did("next")
@@ -57,9 +57,9 @@ def test_a_new_player_soon_hears_about_deals(window):
         window.refresh()
     hints.look()
     assert hints.now.name == "talk" and session.turn is None
-    for _ in range(4):
-        hints._blink()
+    hints._show()
     assert "rival's name" in hints.words
+    hints._was_read()
     hints._stop()
     assert hints.learnt("talk")
 
