@@ -74,6 +74,8 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self.root = root
         self.settings = settings or Settings()              # what is remembered from one start to the next
         self.hints = Hints(self)
+        self.begun: Optional[int] = None                    # the own turn that was announced last (handover.py)
+        self.beginning = None                               # its band is on show, and END TURN rests
         self.tutorial: Optional[Tutorial] = None            # the lesson that is running
         self.auto_close = auto_close
         self.errors: list[str] = []
@@ -248,7 +250,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         first = self.session is None
         setup = Setup(self.evolved is not None, self.evolved_note, self.config, self.setup)
         panel = self.panels.open(setup.panel(begin, self.quit if first else lambda: None, leaving=first,
-                                              rules=self.show_rules))
+                                              rules=self.show_rules, learn=self.learn, new=not self.settings.chosen.get("played")))
 
         def look_again() -> None:                 # the house bot may need a while to get ready
             waiting = HOUSE_BOT.preparing
@@ -266,6 +268,9 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         for panel in list(self.panels.stack):
             panel.close()
         self.confirm_panel = None
+        self._begin_over()
+        self.begun = None
+        self.settings.choose("played", True)
         if config.lesson is None:                 # (the next game starts from the settings of the last real one)
             self.config = config
         if self.tutorial is not None:
@@ -331,6 +336,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self.bubbles.place()
         self.place_deal_marks()
         self.hints.place()
+        self._place_begin()
         if self.tutorial is not None:
             self.tutorial.place()
         catalog = None if session.spectating else session.catalog()
@@ -351,6 +357,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         if not self.holding:
             self._start_answer()
             self._call()
+        self._begin_turn()
         self.redraw(events, skip, animation_ms, ship_ms)
         state = session.display_state()
         self.root.title(f"Harbor Sim - seed {session.config.seed}, turn {state.turn}, {session.moves_played} moves, "
@@ -409,7 +416,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self.renderer.tooltip(*at, hotspot if isinstance(hotspot, str) else self.chrome.tooltip(hotspot))
 
     def _append_log(self) -> None:
-        log, speeches = self.session.log, self.session.talk.speeches
+        log, speeches = self.session.settled_log, self.session.talk.speeches
         if len(log) < self.log_shown:  # undone moves leave the log
             self.chrome.log_clear()
             self.log_shown = self.talk_shown = 0

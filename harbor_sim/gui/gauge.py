@@ -117,6 +117,11 @@ class Gauge:
         self._wait()
 
     @property
+    def told(self) -> bool:
+        """Whether it shows a chance by now."""
+        return self.shown and self.review.chance is not None
+
+    @property
     def shown(self) -> bool:
         return self.review is not None and not self.review.problem and not HOUSE_BOT.problem
 
@@ -154,9 +159,11 @@ class Gauge:
             return ""
         chance, change = self.review.chance, self.review.change
         if chance is None:
-            return "Your chance to win is being worked out."
-        words = f"Your chance to win is about {round(100 * chance)}%. The white line is an even share."
+            return "The win bar: how likely you are to win. The dots mean that it is still being worked out."
+        words = f"The win bar: you win from here in about {round(100 * chance)} of 100 games. The white line is an even share."
+        if self.review.judging:
+            return f"{words} The dots: your last action is still being judged."
         if change is None:
             return words
         points = round(100 * change, 1)
-        return f"{words} Your last action " + (f"changed it by {points:+.1f} points." if points else "did not change it.")
+        return f"{words} Your last action " + (f"changed that by {points:+.1f}." if points else "did not change it.")

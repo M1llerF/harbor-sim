@@ -328,8 +328,16 @@ def test_the_setup_dialog_lets_you_pick_your_colour_and_deals_the_others(window)
     from harbor_sim.gui.dialogs import Setup
     window.new_game()
     panel = window.panels.top
-    for key in (*["Tab"] * 5, "Right", "Right", "Tab", *["Right"] * 4, "Return"):     # seat 3, black, Start
-        panel.key(key)
+    panel.focus = 2                                                  # your company: black
+    for _ in range(4):
+        panel.key("Right")
+    more = next(row for row in panel.shown if getattr(row, "label", "") == "More settings")
+    more.command()
+    panel.refresh()
+    seat = next(row for row in panel.shown if getattr(row, "label", "") == "Your seat")
+    seat.turn(1)
+    seat.turn(1)
+    panel.key("Return")
     config = window.config
     assert config.human_seat == 2 and config.colors[2] is P.BLACK and len(set(config.colors)) == 4
     window._cancel_tick()
@@ -354,7 +362,7 @@ def test_the_win_bar_judges_an_action_and_can_be_turned_off(window):
     assert "Your last action" not in window.gauge.tip(210, 300)
     window.session._play_human(EndTurn())
     window.refresh()
-    assert judged().change < 0 and "Your last action changed it by -" in window.gauge.tip(210, 300)
+    assert judged().change < 0 and "Your last action changed that by -" in window.gauge.tip(210, 300)
     window.judging.set(False)
     window.gauge.switched()
     assert not window.canvas.find_withtag("gauge") and window.gauge.tip(210, 300) == ""
@@ -422,11 +430,69 @@ def test_the_next_person_has_to_take_the_controls(window):
     assert window.hand_panel is None and session is not window.session
 
 
+def test_nobody_sees_the_card_of_the_one_who_has_not_taken_the_controls(window):
+    from harbor_sim.gui.keys import KEYS
+    window.start(GameConfig(players=3, human_seat=0, bots=[PERSON] * 3, seed=0))
+    window._cancel_tick()
+    window.take_over()
+    window.asked_at = None
+    window.take_over()
+    session, first = window.session, window.session.human
+    window.turn_card()
+    assert session.card_open
+    session.play(EndTurn())
+    window.refresh()
+    assert session.handing not in (None, first) and session.card_covered           # it closed with the hand over
+    window.asked_at = "now"                                                       # (even Enter is too early here)
+    for name in {key for row in KEYS for key in row.keys} | {"x", "question", "F1", "F11", "Return"}:
+        if name != "F11":
+            window._key(SimpleNamespace(keysym=name, state=0))
+        assert session.card_covered and session.handing is not None, name
+        for panel in [p for p in window.panels.stack if p is not window.hand_panel]:
+            panel.close()
+    for x in range(4, 640, 24):
+        window.click(x, 345, None)
+        assert session.card_covered and session.handing is not None, x
+    window.turn_card()
+    assert session.card_covered and window.gauge.review is None
+
+
+def test_your_turn_is_announced_and_a_click_too_many_on_next_does_not_end_it(window):
+    window.start(GameConfig(players=3, human_seat=0, bots=["heuristic"] * 3, seed=0))
+    window.stepping.set("move")
+    session = window.session
+    for _ in range(60):
+        window._cancel_tick()
+        if window.watching:
+            window.next() if window.holding else window._tick()
+        elif session.moves_played and window.beginning is not None:
+            break
+        else:
+            session.play(EndTurn())
+            window._hold()
+            window.refresh()
+    window._cancel_tick()
+    assert window.canvas.find_withtag("begin")
+    window.end_turn()
+    assert not session.pending_commit and "just begun" in window.chrome.message_text
+    window._begin_over()
+    assert not window.canvas.find_withtag("begin")
+    turn = session.committed.turn
+    window.end_turn()
+    assert session.pending_commit and session.state.turn == turn + 1
+    header = f"--- Turn {turn + 1}"
+    assert any(line.startswith(header) for line in session.log)                    # the next turn is worked out already
+    assert not any(line.startswith(header) for line in session.settled_log)        # but not told before you confirm
+    shown = [line for line, _ in window.chrome.log_panel.lines]
+    assert not any(line.startswith(header) for line in shown)
+
+
 def test_another_player_can_be_picked_and_a_click_turns_the_card_over(window, monkeypatch):
     monkeypatch.setattr("harbor_sim.gui.dialogs.BRAINS", {4: ("house",) * 4})     # whoever sits there
     window.new_game()
     panel = window.panels.top
-    for key in (*["Tab"] * 9, "Left", "Return"):            # seat 2's bot: the last choice, Start
+    panel.focus = 1                                           # people at this screen: 2, Start
+    for key in ("Right", "Return"):
         panel.key(key)
     session = window.session
     window._cancel_tick()

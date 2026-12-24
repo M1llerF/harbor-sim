@@ -209,6 +209,13 @@ class GameSession:
         return self.turn.pending_commit if self.turn is not None else None
 
     @property
+    def settled_log(self) -> list[str]:
+        """The log, without the next turn's first lines while this one still waits to be confirmed."""
+        first = self.turn.applied[-1].note[0] if self.pending_commit and self.turn.applied else len(self.log)
+        end = next((k for k in range(first, len(self.log)) if self.log[k].startswith("---") or self.log[k] == "Game over."), len(self.log))
+        return self.log[:end]
+
+    @property
     def bots_may_act(self) -> bool:
         return self.turn is None and self.actor is not None and self.actor not in self.humans
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from .panels import Panel, Words
+from .panels import Button, Panel, Words
 
 INK = {"turn": "yellow", "you": "orange", "talk": "white", "deal": "foam"}
 WIDTH, HEIGHT = 200, 126                          # below the row of the speech bubbles
@@ -36,6 +36,7 @@ class LogPanel:
             return
         self.panel = self.app.panels.open(Panel(
             "Game log", self._rows, keep=True, modal=False, room=WIDTH, tall=HEIGHT, end=True,
+            buttons=[Button("Close", self.app.chrome.open_log, "G")],
             place=lambda size, edges: (edges[2] - size[0] - 2, 330 - size[1])))
 
     def _rows(self) -> list[Words]:

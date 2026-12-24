@@ -1,7 +1,8 @@
-"""Several people at one screen: the controls go from one to the next, and the next one takes them.
+"""Whose turn it is, said loudly: a band when your own turn begins, and the hand over between several people.
 
 A band in the colour of their company says whose turn it is. Until they press Enter or click, nothing of theirs is
-shown and nothing can be done for them (`session.handing`). `HandOver` is a part of the window (app.py)."""
+shown and nothing can be done for them (`session.handing`). For one person the band only passes by, and END TURN
+rests for that moment, as NEXT was just in its place. `HandOver` is a part of the window (app.py)."""
 
 from __future__ import annotations
 
@@ -11,13 +12,14 @@ from typing import Callable, Optional
 from ..decisions import ChooseAction, ChooseBid, ChooseRunoffBid
 from . import lettering
 from .panels import Button, Panel, Row, Told, Words
-from .sheet import PLAYER_PLATE
+from .sheet import PLAYER_PLATE, Sheet
 from .tools.pixel.art.companies import THEMES
 from .tools.pixel.art.logos import logo
 from .tools.pixel.art.offshore_bank import text
 from .tools.pixel.font import text_size
 
 BAND_H = 34
+BEGIN_MS = 1200                                   # how long the band of your own turn stays, and END TURN rests
 QUIET_MS = 500                                    # a key pressed for the one before counts for nothing
 
 
@@ -67,6 +69,36 @@ def hand_over(session, take: Callable[[], object]) -> Panel:
 
 
 class HandOver:
+    # --- one person's own turn ---
+    def _begin_turn(self) -> None:
+        """Announces the turn of the one at the controls, once, after the rivals' turns."""
+        session = self.session
+        if (session.turn is not None or session.over or self.watching or not session.human_to_move
+                or not isinstance(session.state.pending, ChooseAction) or self.begun == session.committed.turn):
+            return
+        self.begun = session.committed.turn
+        if session.moves_played:
+            self._begin_over()
+            self.beginning = self.root.after(BEGIN_MS, self._begin_over)
+
+    def _begin_over(self) -> None:
+        if self.beginning is not None:
+            self.root.after_cancel(self.beginning)
+            self.beginning = None
+            self.renderer.clear("begin")
+            self.chrome.refresh()
+
+    def _place_begin(self) -> None:
+        """Draws the band low on the table, after every redraw."""
+        self.renderer.clear("begin")
+        if self.beginning is None or self.session.shared or self.tutorial is not None:
+            return
+        band = Band(self.session.committed.players[self.session.human].color.value, "YOUR TURN")
+        sheet = Sheet(band.width() + 12, BAND_H, "ink")
+        band.paint(sheet, 6, 0, band.width(), None, 0)
+        self.renderer.stamp(sheet.rgba, *self.renderer.to_canvas(320 - sheet.w // 2, 288 - BAND_H // 2), "begin")
+
+    # --- several people ---
     def _call(self) -> None:
         """Asks for the next person, once what came before has been seen."""
         session = self.session

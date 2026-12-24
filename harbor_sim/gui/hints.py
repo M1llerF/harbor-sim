@@ -8,27 +8,31 @@ What has been learnt never comes back, unless the hints are turned on again in t
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Optional, Union
 
 import numpy as np
 
 from ..decisions import ChooseAction
-from ..zones import purse
+from ..state import Location
+from ..zones import ZoneId, ZoneKind, purse
+from .gauge import place_of
 from .geometry import Rect
 from .strip_painter import BLOCKS, TOP
 from .tools.pixel.art.master import MASTER
 
 ALONE, HELPED = 2, 1                       # what one use counts, without and with the hint on show
 WAIT_MS, BLINK_MS = 2200, 650
+READ_BLINKS = 4
 
 
 @dataclass(frozen=True)
 class Hint:
     name: str
-    words: str
+    words: Union[str, Callable]             # or (app) -> str
     fits: Callable                          # (app) -> bool
     place: Callable                         # (app) -> the Rect that blinks
     known: int = 1                          # learnt from here on
+    once: bool = False                      # only to be read: learnt once it was on show for a while
 
 
 def _block(name: str) -> Callable:
@@ -47,16 +51,28 @@ def _rival(app) -> Rect:
     return app.scene.rect_of(purse((session.human + 1) % session.config.players), app.drawn_state)
 
 
+def _colour(app) -> str:
+    return app.session.committed.players[app.session.human].color.value.title()
+
+
+def _island(app) -> Rect:
+    return app.scene.rect_of(ZoneId(ZoneKind.DOCK, None, Location.CONTAINER_ISLAND), app.drawn_state)
+
+
 HINTS = (
     Hint("next", "Press Space or click NEXT to see the next move.", lambda app: app.holding, _block("end"), 6),
-    Hint("action", "Your turn. Pick one of these, or click a place on your board.",
+    Hint("action", lambda app: f"You are {_colour(app)}. You have two actions a turn: pick one here, or click your board.",
          lambda app: _own_turn(app) and app.session.turn is None, _block("toolbar"), 4),
     Hint("end", "Nothing more to do? Press E or click END TURN.",
          lambda app: _own_turn(app) and app.session.state.turn_state.actions_used == 2, _block("end")),
     Hint("card", "Your secret card. Press V or click it to look, when nobody else does.",
          lambda app: _own_turn(app) and app.session.card_covered, _block("score")),
+    Hint("money", "A container makes money on its way: factory, harbor store, ship, and Container Island, where all bid for it.",
+         lambda app: _own_turn(app) and app.session.turn is not None, _island, once=True),
     Hint("talk", "You can make deals. Press T or click a rival's name.",
          lambda app: _own_turn(app) and app.session.turn is not None and app.session.bargains.on, _rival),
+    Hint("win", "This bar shows how likely you are to win, and what your last action changed.",
+         lambda app: _own_turn(app) and app.gauge.told, lambda app: place_of(app.scene, app.session.human)[0], once=True),
 )
 BY_NAME = {hint.name: hint for hint in HINTS}
 
@@ -68,6 +84,7 @@ class Hints:
         self.shown = False                  # whether it is on show, after its wait
         self.lit = False
         self._after: Optional[str] = None
+        self._blinks = 0                    # how often the one on show has blinked
         self._told = None                   # the turn or card already counted
 
     # --- what is known -------------------------------------------------------------------------------
@@ -96,7 +113,9 @@ class Hints:
     # --- on show -------------------------------------------------------------------------------------
     @property
     def words(self) -> str:
-        return self.now.words if self.shown and self.now is not None else ""
+        if not self.shown or self.now is None:
+            return ""
+        return self.now.words if isinstance(self.now.words, str) else self.now.words(self.app)
 
     def look(self) -> None:
         """After every change of the game: which hint fits now, if any."""
@@ -125,16 +144,21 @@ class Hints:
         self.lit = not self.lit if self.shown else True
         fresh, self.shown = not self.shown, True
         if fresh:
+            self._blinks = 0
             app.chrome.place()
+        self._blinks += 1
         self.place()
 
     def _stop(self) -> None:
         if self._after is not None:
             self.app.root.after_cancel(self._after)
+        read = self.shown and self.now.once and self._blinks >= READ_BLINKS and self.now.name
         was, self._after, self.now, self.shown, self.lit = self.shown, None, None, False, False
         if was:
             self.app.chrome.place()
             self.place()
+        if read:
+            self.did(read)
 
     def place(self) -> None:
         """Draws its frame, after every redraw of the table and at every blink."""

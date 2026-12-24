@@ -162,7 +162,7 @@ STEPS = (
          points=lambda state: [purse(YOU)], reading=True),
     Step(1, "How a container makes money: out of a factory, into a harbor store, onto a ship, and to Container Island, where "
             "everyone bids for it. You have two actions a turn.", points=_dock(Location.CONTAINER_ISLAND), reading=True),
-    Step(1, "Your factory makes goods. Press P, or click MAKE.", lambda s: _doing(s, A.PRODUCE) or _now(s).turn_state.produced,
+    Step(1, "Your factory makes goods. Press M, or click MAKE.", lambda s: _doing(s, A.PRODUCE) or _now(s).turn_state.produced,
          points=A.PRODUCE, allows=frozenset({A.PRODUCE})),
     Step(1, "Now its price. Press 3 and Enter, or drag it to the $3 lot and click Done.", lambda s: _now(s).turn_state.produced,
          points=_lots(ZoneKind.FACTORY_LOT, YOU, (3,)), allows=frozenset({A.PRODUCE})),
@@ -225,7 +225,7 @@ STEPS = (
     Step(12, "The Bank at the top is for later. It auctions goods and money. F1 opens the rules at any time."),
     Step(13, "Here you see how many containers are left. White has run out. When a second colour runs out, the game ends after that turn.",
          points="supply", reading=True),
-    Step(13, "Only one red one is left. Make it: P, or MAKE.", lambda s: _now(s).turn_state.produced, points=A.PRODUCE,
+    Step(13, "Only one red one is left. Make it: M, or MAKE.", lambda s: _now(s).turn_state.produced, points=A.PRODUCE,
          allows=frozenset({A.PRODUCE})),
     Step(13, "You need not use both actions. End your turn: press E, or click END TURN.",
          points=A.END_TURN, allows=frozenset({A.END_TURN})),
