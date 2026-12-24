@@ -19,12 +19,18 @@ def test_the_table_is_never_flooded_and_an_offer_is_answered_once():
     offer = talk.say(OFFER, state)
     assert talk.refusal(OFFER, state) and talk.open(state) == [offer]
     assert talk.refusal(Message(2, Act.ACCEPT, 0, about=offer.number), state)           # not theirs to answer
+    assert talk.refusal(Message(1, Act.ACCEPT, 0, ask=OFFER.ask, about=offer.number), state)    # a yes adds nothing
     counter = talk.say(Message(1, Act.OFFER, 0, ask=Term(Deed.BUY, Color.RED, price=3, seat=1), about=offer.number), state)
     talk.say(Message(0, Act.DECLINE, 1, about=counter.number), state)
     assert not talk.open(state) and len(talk.since(2)) == 3 and not talk.since(2)
     with pytest.raises(ValueError):
         talk.say(Message(0, Act.CLAIM, give=Term(Deed.LOVES)), state)                   # loves what?
     assert from_json(0, to_json(OFFER)) == OFFER
+    for junk in ("", [], {}, False, 0):
+        with pytest.raises(ValueError):
+            from_json(0, {**to_json(OFFER), "ask": ["make", junk, None, None, None, 1]})
+        with pytest.raises(ValueError):
+            from_json(0, {**to_json(OFFER), "ask": ["sell", "red", junk, 2, None, 1]})
 
 
 @pytest.mark.parametrize("kept", [True, False])

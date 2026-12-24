@@ -112,6 +112,8 @@ class Parley:
             return "it makes no sense"
         if message.act is Act.OFFER and message.ask is None:
             return "an offer asks for something"
+        if message.act is not Act.OFFER and terms:
+            return "it makes no sense"
         if message.about is None:
             if message.act is not Act.OFFER:
                 return "there is nothing to answer"
@@ -251,7 +253,8 @@ def from_json(speaker: int, obj) -> Message:
         if value is None:
             return None
         deed, color, side, price, seat, count = value
-        return Term(Deed(deed), color and Color(color), side and Side(side), number(price), number(seat), number(count, False))
+        return Term(Deed(deed), None if color is None else Color(color), None if side is None else Side(side), number(price),
+                    number(seat), number(count, False))
     try:
         return Message(speaker, Act(obj["act"]), number(obj["to"]), term(obj["ask"]), term(obj["give"]), number(obj["about"]))
     except (KeyError, TypeError, ValueError) as error:
