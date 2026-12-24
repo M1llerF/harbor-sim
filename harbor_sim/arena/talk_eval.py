@@ -4,7 +4,8 @@
     python -m harbor_sim.arena.talk_eval report FOLDER
 
 A table is the company of the seat under test: three times one character of bots/partners, `mixed` (one of each kind that
-talks), `silent` (the house bot), or `talkers` (the talking bot itself). A block is one deal, played in every seat.
+talks), `silent` (the house bot), `talkers` (the talking bot itself) or `among:NAME` (one of the bots under test, with
+each of the others as a guest). A block is one deal, played in every seat.
 `--sims N` gives every house search N playouts in place of a time, which is quick and exactly repeatable. Without it the
 normal clock of the arena counts. The deals follow from a secret in FOLDER, so a bot that is added later plays the same
 ones, and a stopped run goes on where it was. Every interval is taken over deals, not over games."""
@@ -20,6 +21,7 @@ from collections import Counter, defaultdict
 from itertools import combinations
 from pathlib import Path
 
+from ..parley import from_json
 from .referee import TimeControl
 from .tournament import Entrant, Game, _rotations, fmt, load, margin, play_game, run, win_share
 
@@ -27,7 +29,8 @@ BOTS = Path(__file__).resolve().parent / "bots"
 SILENT = "silent"
 CHARACTERS = ("cooperative", "dishonest", "opportunist", "refuser")
 MIXED = ("cooperative", "dishonest", "opportunist", "refuser")
-TALKERS = "talkers"
+TALKERS, AMONG = "talkers", "among:"
+AGAIN = 3        # rounds within which the same thing asked of the same player counts as asked again
 TABLES = (SILENT, *CHARACTERS, "mixed", TALKERS)
 PATIENT = TimeControl(decision_limit=20.0, bank_seconds=3000.0, talk_limit=5.0)  # with --sims the clock decides nothing
 
@@ -46,6 +49,9 @@ def lineups(tables: list[str], bots: dict[str, str], players: int, options: dict
         for bot in bots if table == TALKERS else [None]:
             if table == TALKERS:
                 company = [Entrant(f"{bot} (table)", bots[bot], options)] * (players - 1)
+            elif table.startswith(AMONG):
+                host = table[len(AMONG):]
+                company = [Entrant(f"{host} (table)", bots[host], options)] * (players - 1)
             elif table == SILENT:
                 company = [Entrant("silent (table)", silent, options)] * (players - 1)
             else:
@@ -87,15 +93,35 @@ def play(task) -> dict:
             store[0] += n
             store[1] += price * n
     deals = Counter()
-    for number, _, asked, given in result.pacts:
+    for number, _, asked, given, _ in result.pacts:
         offer = result.talk[number][3]
         for term, kept in (("ask", asked), ("give", given)):
             if offer[term]:
                 deals[f"{term} {offer[term][0]} {'open' if kept is None else 'kept' if kept else 'broken'}"] += 1
-    row.update(mix=[dict(m) for m in mix], trades=trades, deals=dict(deals),
+    row.update(mix=[dict(m) for m in mix], trades=trades, deals=dict(deals), speech=_speech(result, players),
                bids=[move["amount"] for _, _, move in result.record if move["type"] == "Bid" and move["amount"]],
                busiest=max(Counter((turn, speaker) for turn, _, speaker, _ in result.talk).values(), default=0))
     return row
+
+
+def _speech(result, players: int) -> list[dict]:
+    """What each seat opened in a game and what came of it. An offer to several players counts once."""
+    said = [from_json(speaker, message) for _, _, speaker, message in result.talk]
+    fates, found, before = {number: fate for number, *_, fate in result.pacts}, [Counter() for _ in range(players)], {}
+    for number, (offer, (turn, *_)) in enumerate(zip(said, result.talk)):
+        if offer.ask is None:
+            continue
+        mine, new = found[offer.speaker], not offer.simple or offer.group is not None
+        for side, fate in fates.get(number, {}).items():         # by whose promise it was
+            found[offer.to if side == "asked" else offer.speaker][fate] += 1
+        if offer.group in (None, number) and offer.about is None:
+            key = offer.speaker, offer.to, offer.ask.deed, offer.ask.color
+            mine.update(offers=1, new=new, open=offer.is_open, again=turn - before.get(key, -999) < AGAIN * players)
+            before[key] = turn
+        if new:
+            answer = next((m.act.value for m in said[number + 1:] if m.about == number), "none")
+            mine.update({"new said": 1, "new " + answer: 1})
+    return [dict(counts) for counts in found]
 
 
 # The report
@@ -228,6 +254,19 @@ def _conduct(found: dict, results: list[dict], players: int) -> list[str]:
             if seat["talk"]["calls"]:
                 rows[f"{seat['name']} at {r['format']}"].append((r, seat))
     lines += [_talk_line(name, rows[name]) for name in sorted(rows)]
+    lines += ["", "| bot at table | offers | with new parts | left open | asked again | new ones taken | answered by a counter | promises kept | broken | "
+              "expired | never possible |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+    speech = defaultdict(list)
+    for r in results:
+        for seat, counts in zip(r["seats"], r.get("speech", ())):
+            if r["players"] == players and seat["talk"]["calls"]:
+                speech[f"{seat['name']} at {r['format']}"].append(Counter(counts))
+    for name, games in sorted(speech.items()):
+        n = sum(games, Counter())
+        part = lambda k: f"{n[k] / n['new said']:.0%}" if n["new said"] else "-"
+        per = lambda k: f"{n[k] / len(games):.1f}"
+        lines.append(f"| {name} | {per('offers')} | {per('new')} | {per('open')} | {per('again')} | {part('new accept')} | {part('new offer')} | "
+                     + " | ".join(map(per, ("kept", "broken", "expired", "lapsed"))) + " |")
     busiest = max((r["busiest"] for r in results if r["players"] == players), default=0)
     lines += ["", f"Most messages of one seat in one turn: {busiest}.", "", "### Deals by kind (kept, broken, never due)", ""]
     for table, deals in kinds.items():

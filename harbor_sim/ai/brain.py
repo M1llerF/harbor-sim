@@ -23,7 +23,7 @@ from .people import Rival, squashes
 DEEDS = (Deed.SELL, Deed.MAKE, Deed.BUY, Deed.SHIP, Deed.BID, Deed.PASS, Deed.SHUN, Deed.RUSH, Deed.LOWER, Deed.VISIT, Deed.YIELD)
 SELL, MAKE, BUY, SHIP, BID, PASS, SHUN, RUSH, LOWER, VISIT, YIELD = range(11)
 KNOWN = 8                                                 # the deeds that the network has learnt. The others are played out
-NEW_IDEAS, NEW_CHANCE = 2, 0.35                           # how many offers of the other kinds are played out as well, and how often
+NEW_IDEAS, NEW_CHANCE = 2, 0.5                           # how many offers of the other kinds are played out as well, and how often
 SIDES = (Side.FACTORY, Side.HARBOR)
 SPANS = tuple(Span)
 TURNS, THIS, READY, DELIVERY, END = range(5)
@@ -67,10 +67,9 @@ class Policy:
     offers: int = 2                  # a turn, each to another rival
     least_hope: float = 0.4          # makes no offer that is less likely to be taken
     doubt: float = 1.0               # how much more an offer has to promise if its receiver rarely keeps their word (0: no more)
-    gives_up: float = 0.7            # makes no more offers to who has broken this many promises for each one kept
     rest: int = 1                    # rounds without offers to a rival who said no, longer if they do it again
     again: int = 4                   # rounds before it asks the same rival for the same thing again
-    ask_open: float = 0.5            # how often it lets a rival name the terms who has turned down the last offer
+    ask_open: float = 0.7            # how often it lets a rival name the terms who has turned down the last offer, or whom it does not know
     open_yield: float = 0.35         # share of what a favour is worth to us that is left after they named their price
     groups: bool = True              # asks everybody at once for what it wants from everybody
     seconds: float = 0.09            # for playing deals out, per call. 0: trust the network alone
@@ -543,7 +542,7 @@ class Brain:
         chosen = [deals[k] for k in best]
         favours = self._favours(deals, ranked) if opening else []
         if seconds > 0.004:
-            chosen += self._wider([(deals[k], ranked[k][0]) for k in best])
+            chosen += self._wider([(deals[k], ranked[k][0]) for k in np.argsort(-ranked[:, 0])[:60] if ranked[k][0] > 0])
         if seconds > 0.02 and self.rng.random() < NEW_CHANCE:
             fresh = [(r, *idea) for r in rivals for idea in self._new_ideas(state, r, leader)]
             fresh = [deal for deal in fresh if self.last_offer.get(deal[0]) != deal and not (opening and self._lately(*deal, state.turn))]
@@ -561,13 +560,13 @@ class Brain:
         return sorted(found.values(), key=lambda f: -f[0] - self.policy.warmth * self.feelings[f[1]])
 
     def _favours(self, deals, ranked):
-        """What we would like most of each rival whom we cannot read, as they turned down our last offer. Our own goods are left
-        out: they can see what those cost."""
+        """What we would like most of each rival whom we cannot read, as they turned down our last offer or never got one. Our own
+        goods are left out: they can see what those cost."""
         found = {}
         for deal, (_, theirs, ours) in zip(deals, ranked):
-            r, ask, give = deal
+            (r, ask, give), rival = deal, self.people[deal[0]]
             left = ours + min(0.0, theirs)
-            if give is NONE and ask[0] != BUY and self.people[r].streak and left > found.get(r, (0.0,))[0]:
+            if give is NONE and ask[0] != BUY and (rival.streak or not rival.taken + rival.refused) and left > found.get(r, (0.0,))[0]:
                 found[r] = left, deal
         return [deal for _, deal in found.values() if self.rng.random() < self.policy.ask_open]
 
@@ -576,7 +575,7 @@ class Brain:
         """The best sale with the other colours that would do as well, so that they can pick what suits them."""
         for (r, a, g), score in best:
             if g[0] in (SELL, BUY) and a[1] == g[1]:
-                same = [d[1][1] for d, s in best if d[0] == r and s > score / 2 and (d[1][0], *d[1][2:]) == (a[0], *a[2:])
+                same = [d[1][1] for d, s in best if d[0] == r and s > score / 3 and (d[1][0], *d[1][2:]) == (a[0], *a[2:])
                         and (d[2][0], *d[2][2:]) == (g[0], *g[2:])]
                 colors = 0
                 for one in same:
@@ -615,10 +614,6 @@ class Brain:
         """The gain from which an offer to this rival is worth making: more for somebody whose word is worth less than a stranger's."""
         return self.policy.offer_margin * min(3.0, max(.6, STRANGER / self.people[r].keeps())) ** self.policy.doubt
 
-    def _useless(self, rival):
-        """Whether offers to them are a waste, by what everybody has seen of their word."""
-        return rival.hopeless or rival.kept + rival.broken >= 6 and rival.broken > self.policy.gives_up * rival.kept
-
     # Speaking.
 
     def speak(self, state, open_offers, my_turn, seconds=None):
@@ -634,7 +629,7 @@ class Brain:
     def _open(self, state, seconds):
         p, said = self.policy, []
         pending = {self.said[n].to for n in self.waiting if n < len(self.said) and self.said[n]}
-        free = [i for i, r in self.people.items() if not r.silent and not self._useless(r) and i not in pending and r.rest_until <= state.turn
+        free = [i for i, r in self.people.items() if not r.silent and not r.hopeless and i not in pending and r.rest_until <= state.turn
                 and r.greed[-1] < .75 and not any(self.seat in d.sides and i in d.sides for d in self.deals)]
         if free and self.left > .05 and self.rng.random() < p.share:
             found = [f for f in self.propose(state, free, seconds * .85, True) if f[0] > self._margin(f[1])]
@@ -695,7 +690,7 @@ class Brain:
         value = max(honest, sly)
         enough = p.accept_margin if turned or give[0] < 0 else p.first_margin
         counter = None
-        if self.depth(offer) < COUNTERS and value < 6 and not self._useless(rival):
+        if self.depth(offer) < COUNTERS and value < 6 and not rival.hopeless:
             counter = next(iter(self.propose(state, [r], seconds * .6)), None)
         if counter and counter[0] > max(self._margin(r), value + p.counter_edge if value > enough else 0):
             _, _, a, g, theirs, ours = counter

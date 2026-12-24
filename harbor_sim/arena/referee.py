@@ -121,7 +121,7 @@ class MatchResult:
     cards: tuple[tuple[str, ...], ...]
     record: Optional[list] = None  # (turn, actor, encoded move) per move, when asked for
     talk: Optional[list] = None    # (turn, moves played before it, speaker, message as JSON), when asked for
-    pacts: Optional[list] = None   # (number of the offer, turn it was taken, asked kept, given kept), when asked for
+    pacts: Optional[list] = None   # (number of the offer, turn it was taken, asked kept, given kept, what became of each half), when asked for
 
 
 def fallback_move(state: GameState) -> Move:
@@ -426,7 +426,7 @@ class _Table:
         self.running = [pact for pact in self.running if not pact.over]
 
     def outcomes(self) -> list:
-        return [(pact.offer.number, pact.turn, pact.asked, pact.given) for pact in self.pacts]
+        return [(pact.offer.number, pact.turn, pact.asked, pact.given, dict(pact.fates)) for pact in self.pacts]
 
 
 def _question(seat: _Seat, stats: SeatStats, state: GameState, who: int, log: PublicLog, tc: TimeControl, decision: int,

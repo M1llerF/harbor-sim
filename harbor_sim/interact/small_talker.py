@@ -38,7 +38,7 @@ PATIENT = (Span.READY, Span.END)      # there is time until it can be done
 LATER = 0.8            # dollars that a promise costs which cannot be kept yet
 UNNAMED = 0.8          # dollars that somebody will want who may name what they want
 FAVOR = 1.5            # dollars from which naming a higher wish only spoils the deal
-FOR_ALL = {Deed.YIELD, Deed.PASS, Deed.SHUN, Deed.RUSH}         # what one may want from everybody at once
+FOR_ALL = {Deed.YIELD, Deed.PASS, Deed.SHUN, Deed.RUSH, Deed.BID}         # what one may want from everybody at once
 SHUNNED = 0.5          # dollars by which it is likelier to ask somebody whom others buy nothing from
 WARNED = 5             # dollars behind the leader at which a warning about somebody is still believed
 
@@ -177,7 +177,8 @@ class SmallTalker:
         if best is None:
             return []
         _, to, idea = best
-        everybody = [f for f in found if f[2].kind == idea.kind] if idea.ask.deed in FOR_ALL else []
+        said_to = lambda f: [term and replace(term, seat=-1 if term.seat == f[1] else term.seat) for term in (f[2].ask, f[2].give)]
+        everybody = [f for f in found if said_to(f) == said_to(best)] if idea.ask.deed in FOR_ALL else []
         said = ([f[2].message(self.seat, f[1]) for f in everybody] if len({f[1] for f in everybody}) > 1 else
                 [self._loosened(idea, to, state)])
         for message in said:
