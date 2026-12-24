@@ -312,6 +312,7 @@ class Panel:
     place: Optional[Callable[[tuple, tuple], tuple]] = None   # (its size, the window's edges) to its corner
     tall: Optional[int] = None                    # the most rows of pixels its contents may take
     end: bool = False                             # opens scrolled to the end (a log)
+    form: bool = False                            # Enter on a setting changes it, and only the button itself goes on
 
     focus: Optional[int] = field(default=None, init=False)
     scroll: int = field(default=0, init=False)
@@ -408,8 +409,10 @@ class Panel:
     def _paint_buttons(self, sheet: Sheet, buttons: list[Button], y: int) -> None:
         x, first = PAD, self.stops - len(buttons)
         for k, b in enumerate(buttons):
-            x = sheet.button(x, y, b.label, "go" if b.go else "on", b.key, focused=self.focus == first + k,
-                             command=b.command, value=first + k) + 7
+            here = self.focus == first + k
+            sheet.button(x, y, b.label, "go" if b.go else "on", b.key if here or not (self.form and b.go) else "", focused=here,
+                         command=b.command, value=first + k)
+            x += Sheet.button_width(b.label, b.key) + 7
 
     # --- keys and pointer ----------------------------------------------------------------------------
     def key(self, name: str, shift: bool = False) -> bool:
@@ -424,18 +427,26 @@ class Panel:
         if name in ("Return", "KP_Enter"):
             go = next((b for b in self.footer.values() if b.go), None)
             command = standing.command if isinstance(standing, Button) else standing.press() if standing else None
+            if command is None and self.form and standing is not None:
+                if not standing.turn(1):
+                    self.focus += 1               # (something to type: on to the next line)
+                self.refresh()
+                return True
             command = command or (go.command if go else None)
             if command is not None:
                 command()
+                self.refresh()
             return True
         for b in self.footer.values():
             if b.key and name in KEY_NAMES.get(b.key, (b.key.lower(),)):
                 b.command()
+                self.refresh()
                 return True
         digit = name.removeprefix("KP_")
         for row in self.shown:
             if isinstance(row, Item) and row.number and row.number == digit:
                 row.command()
+                self.refresh()
                 return True
         across = {"Left": -1, "Right": 1}.get(name)
         if across and isinstance(standing, Row) and standing.turn(across):
@@ -469,8 +480,7 @@ class Panel:
         if hot is not None:
             self.focus = hot.value
             hot.command()
-            if self.host is not None:
-                self.refresh()
+            self.refresh()
 
     def scroll_by(self, pixels: int) -> None:
         self.end = False

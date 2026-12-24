@@ -45,7 +45,7 @@ SHORTCUTS = (
     ("Delete", "Take a container back out of your bid"),
     ("G", "The game log"),
     ("V", "Look at your card, or cover it (with several players)"),
-    ("T", "Talk to a rival, again for the next one"),
+    ("T", "Talk to a rival, first to one whose offer waits"),
     ("Y, N, O", "Answer an offer: yes, no, the third button"),
     ("F1", "The rules"),
     ("F11", "Full screen on or off"),
@@ -163,7 +163,7 @@ class Setup:
         if self.human is not None:
             rows.append(Pick("Your company", [(c, c.value.title()) for c in C.PLAYER_COLORS], self.companies[self.human],
                              lambda colour: self.set_company(self.human, colour), w))
-        rows.append(Words("", gap=-6))
+        rows += [Pick("Game length", [(length, length.title()) for length in LENGTHS], self.length, put("length"), w), Words("", gap=-6)]
         person, rival = 1, 0
         for seat in self.others:
             here = self.human is not None and self.bots.get(seat) == PERSON
@@ -180,7 +180,7 @@ class Setup:
                 rows.append(Words(f"The {bot} rival cannot play here ({problem}).", "grey2", gap=3))
         rows.append(Item("Fewer settings" if self.more else "More settings", lambda: put("more")(not self.more)))
         if self.more:
-            rows += [Words("", gap=-7), Pick("Game length", [(length, length.title()) for length in LENGTHS], self.length, put("length"), w)]
+            rows.append(Words("", gap=-7))
             if self.human is not None:
                 rows.append(Pick("Your seat", [(k, f"Seat {k + 1}") for k in range(self.players)], self.human, self.set_human, w))
             rows += [Entry("Seed", self.seed, put("seed"), "random", w),
@@ -203,7 +203,7 @@ class Setup:
                       [Button("Start", begin, "Enter", go=True), *([Button("Learn to play", learn, "L")] if learn else []),
                        Button("Rules", rules, "F1"),
                        Button("Quit" if leaving else "Cancel", stop, "Esc")],
-                      escape=(lambda: None) if leaving else stop)
+                      escape=(lambda: None) if leaving else stop, form=True)
         return panel
 
 
@@ -238,7 +238,7 @@ def confirm_turn(session: GameSession, confirm: Callable, undo_last: Callable, b
     return Panel(title, rows, buttons, escape=back or undo_last, room=270, place=place)
 
 
-def final_scores(session: GameSession, new_game: Callable[[], object]) -> Panel:
+def final_scores(session: GameSession, new_game: Callable[[], object], learn: Callable[[], object]) -> Panel:
     winners = session.winners()
     if session.stalled:
         headline = f"The game stalled and was stopped after {session.config.max_turns} turns. Nobody wins."
@@ -248,17 +248,22 @@ def final_scores(session: GameSession, new_game: Callable[[], object]) -> Panel:
     for seat, (values, card) in enumerate(zip(describe.score_rows(session.scores(), session.names), session.revealed_cards())):
         ink = "yellow" if seat in winners else "white"
         rows.append([*((value, ink) for value in values), Goods(tuple(colour.value for colour in card))])
-    panel = Panel("Final scores", [
+    def leave_for(command: Callable[[], object]) -> Callable:
+        return lambda: (panel.close(), command())
+    taught = session.lesson is not None
+    panel = Panel("That was the lesson" if taught else "Final scores", [
         Words(headline, "yellow"), Words("", gap=-6), Table(rows, ("Player", "Cash", "Island", "Left", "Loans", "Total", "Stock", "Card")),
         Words("Total = cash + island + what is left on ship, Bank and harbor - $11 a loan. Ties go to the most factory "
               "stock. A card's colours are worth $10, $10 or 5, $6, $4 and $2.", "grey2", gap=4)],
-        lambda: [Button("New game", lambda: (panel.close(), new_game()), "N", go=True), Button("Close", panel.close, "Esc")], room=330)
+        lambda: [Button("Play a real game" if taught else "New game", leave_for(new_game), "N", go=True),
+                 *([Button("Do it again", leave_for(learn), "D")] if taught else []), Button("Close", panel.close, "Esc")], room=330)
     return panel
 
 
-def question(text: str, yes: str, then: Callable[[], object], no: str = "Cancel") -> Panel:
+def question(text: str, yes: str, then: Callable[[], object], no: str = "Stay") -> Panel:
+    """Asks before something is lost. Enter and Esc both mean no, and yes has the key of its first letter."""
     panel = Panel("", [Words(text, "white")],
-                  lambda: [Button(yes, lambda: (panel.close(), then()), "Enter", go=True), Button(no, panel.close, "Esc")])
+                  lambda: [Button(no, panel.close, "Enter", go=True), Button(yes, lambda: (panel.close(), then()), yes[0])])
     return panel
 
 

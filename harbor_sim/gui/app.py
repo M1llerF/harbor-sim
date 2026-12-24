@@ -26,7 +26,7 @@ import sys
 import tkinter as tk
 import traceback
 from tkinter import ttk
-from typing import Optional
+from typing import Callable, Optional
 
 from ..components import PLAYER_COLORS
 from ..interact import describe
@@ -108,6 +108,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self.words_after: Optional[str] = None
         self.who: Optional[Panel] = None
         self.rules: Optional[Panel] = None
+        self.leaving: Optional[Panel] = None                # asks whether the game may be left
         self.stepping = tk.StringVar(value=stepping)        # rivals wait for Next: after each "move", each "turn", or "off"
         self.holding = False                                # a rival's move or turn stays on show until Next
         self.pace = tk.DoubleVar(value=1.0)                 # reading time when rivals play on by themselves
@@ -134,6 +135,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         root.geometry(f"{width}x{height}+5+0")
         root.minsize(int(900 * self.ui_zoom), int(600 * self.ui_zoom))
         root.report_callback_exception = self.on_error
+        root.protocol("WM_DELETE_WINDOW", self.quit)
         self._build()
         root.bind("<Key>", self._key)
         root.bind("<F11>", lambda _: self.toggle_full_screen())
@@ -197,7 +199,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
     def show_scores(self) -> None:
         """The final scores again (the end-of-game window)."""
         if self.session is not None and self.session.over:
-            self.panels.open(final_scores(self.session, self.new_game))
+            self.panels.open(final_scores(self.session, self.new_game, self.learn))
 
     def show_shortcuts(self) -> None:
         self.panels.open(shortcuts())
@@ -209,8 +211,17 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         elif self.drag.pressed_at is None:
             self.rules = self.panels.open(rules())
 
+    def _ask_first(self, yes: str, then: Callable[[], object]) -> None:
+        """A game that runs is lost by this, so it asks. The question comes once, however often the window is closed."""
+        if self.session is None or self.session.over:
+            then()
+        elif self.leaving is None or not self.leaving.open:
+            text = "Leave the lesson? You can start it again from the menu." if self.tutorial is not None else (
+                "Leave this game? It is not saved.")
+            self.leaving = self.panels.open(question(text, yes, then))
+
     def quit(self) -> None:
-        self.root.destroy()
+        self._ask_first("Quit", self.root.destroy)
 
     def toggle_full_screen(self) -> None:
         self.root.attributes("-fullscreen", not self.root.attributes("-fullscreen"))
@@ -226,20 +237,14 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
             self.bubbles.silence()
 
     def new_game(self) -> None:
-        if self.session is not None and not self.session.over:
-            self.panels.open(question("Leave the game you are playing?", "New game", self._set_up, "Keep playing"))
-        else:
-            self._set_up()
+        self._ask_first("New game", self._set_up)
 
     def learn(self) -> None:
         """Starts the tutorial."""
         self.start(lesson_config())
 
     def start_lesson(self) -> None:
-        if self.session is not None and not self.session.over:
-            self.panels.open(question("Leave the game you are playing?", "Learn to play", self.learn, "Keep playing"))
-        else:
-            self.learn()
+        self._ask_first("Learn to play", self.learn)
 
     def _set_up(self) -> None:
         def begin(config: GameConfig) -> None:
@@ -267,7 +272,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self._cancel_tick()
         for panel in list(self.panels.stack):
             panel.close()
-        self.confirm_panel = None
+        self.confirm_panel = self.leaving = None
         self._begin_over()
         self.begun = None
         self.settings.choose("played", True)

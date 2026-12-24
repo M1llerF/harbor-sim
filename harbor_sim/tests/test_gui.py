@@ -337,7 +337,7 @@ def test_the_setup_dialog_lets_you_pick_your_colour_and_deals_the_others(window)
     seat = next(row for row in panel.shown if getattr(row, "label", "") == "Your seat")
     seat.turn(1)
     seat.turn(1)
-    panel.key("Return")
+    _press_start(panel)
     config = window.config
     assert config.human_seat == 2 and config.colors[2] is P.BLACK and len(set(config.colors)) == 4
     window._cancel_tick()
@@ -487,13 +487,70 @@ def test_your_turn_is_announced_and_a_click_too_many_on_next_does_not_end_it(win
     assert not any(line.startswith(header) for line in shown)
 
 
+def _press_start(panel):
+    while getattr(panel.standing(), "label", "") != "Start":
+        panel.key("Down")
+    panel.key("Return")
+
+
+def test_enter_on_a_setting_changes_it_and_only_start_starts(window):
+    window.start(GameConfig(players=3, human_seat=0, bots=["heuristic"] * 3, seed=0))
+    window._cancel_tick()
+    window._set_up()
+    panel, session = window.panels.top, window.session
+    assert panel.standing().label == "Start"
+    panel.focus = 0
+    panel.key("Return")
+    assert panel.open and window.session is session and next(row.value for row in panel.shown if row.label == "Players") == 4
+    labels = lambda: [getattr(row, "label", "") for row in panel.shown]  # noqa: E731
+    assert "Game length" in labels() and "Seed" not in labels()
+    while getattr(panel.standing(), "label", "") != "More settings":
+        panel.key("Down")
+    panel.key("Return")                                       # the panel shows it at once
+    assert "Seed" in labels() and panel.standing().label == "Fewer settings"
+    while panel.standing().label != "Seed":
+        panel.key("Down")
+    for key in ("7", "Return"):
+        panel.key(key)
+    assert panel.standing().label == "Start" and window.session is session
+    panel.key("Return")
+    assert window.config.seed == 7 and len(window.session.state.players) == 4
+    window._cancel_tick()
+
+
+def test_leaving_a_game_asks_first_and_enter_stays(window, monkeypatch):
+    window.start(GameConfig(players=3, human_seat=0, bots=["heuristic"] * 3, seed=0))
+    window._cancel_tick()
+    left, session = [], window.session
+    monkeypatch.setattr(window.root, "destroy", lambda: left.append(True))
+    window.chrome.open_menu()
+    menu = window.menu
+    strip = strip_hot(window, command="menu").rect
+    scale = window.renderer.scale
+    assert (menu.widget.winfo_reqheight() + int(menu.widget.place_info()["y"]) - window.renderer.origin[1]) / scale <= strip.y0
+    window.chrome.open_menu()
+    assert not menu.open
+    close = window.root.protocol("WM_DELETE_WINDOW")
+    for ask in (window.quit, lambda: window.root.tk.call(close), window.new_game, window.start_lesson):
+        for key in ("Return", "Escape"):
+            ask()
+            ask()                                             # (asked once)
+            assert len(window.panels.stack) == 1 and window.panels.top.standing().label == "Stay"
+            window._key(SimpleNamespace(keysym=key, state=0))
+            assert not window.panels.stack and window.session is session and not left
+    window.quit()
+    window._key(SimpleNamespace(keysym="q", state=0))
+    assert left == [True]
+    monkeypatch.undo()
+
+
 def test_another_player_can_be_picked_and_a_click_turns_the_card_over(window, monkeypatch):
     monkeypatch.setattr("harbor_sim.gui.dialogs.BRAINS", {4: ("house",) * 4})     # whoever sits there
     window.new_game()
     panel = window.panels.top
     panel.focus = 1                                           # people at this screen: 2, Start
-    for key in ("Right", "Return"):
-        panel.key(key)
+    panel.key("Right")
+    _press_start(panel)
     session = window.session
     window._cancel_tick()
     assert session.humans == (0, 1) and session.card_covered

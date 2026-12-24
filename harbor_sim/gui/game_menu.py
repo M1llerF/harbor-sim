@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .hours import CHOICES
 from .panels import Item, Panel, Pick, Row, Words, beside
+from .strip_painter import TOP
 
 STEPPING = (("move", "After each move"), ("turn", "After each turn"), ("off", "Never"))
 PACES = ((0.6, "Short"), (1.0, "Normal"), (1.6, "Long"))
@@ -12,7 +13,12 @@ SWITCH = ((True, "On"), (False, "Off"))
 
 
 def open_menu(app, at) -> None:
-    """Pops the menu up at a table point. Its choices are the window's own commands."""
+    """Pops the menu up at a table point, above the strip, whose buttons it never covers. Again closes it. Its choices
+    are the window's own commands."""
+    if app.menu is not None and app.menu.open:
+        app.menu.close()
+        return
+
     def leave_for(command):
         def go() -> None:
             menu.close()
@@ -39,7 +45,7 @@ def open_menu(app, at) -> None:
                 Pick("Hints for new players", SWITCH, app.hints.on, app.hints.switch, w),
                 Words("", gap=-5),
                 *(Item(label, leave_for(command), str(k)) for k, (label, command) in enumerate(commands, start=1))]
-    menu = app.menu = Panel("", rows, modal=False, popup=True, place=beside(*at))
+    menu = app.menu = Panel("", rows, modal=False, popup=True, place=beside(at[0], min(at[1], TOP)))
     menu.build()
     app.menu_entries = commands
     app.post_menu(menu, at)
