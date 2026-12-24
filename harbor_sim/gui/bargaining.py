@@ -12,29 +12,25 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 from ..components import Color
-from ..interact import suggest, wording
+from ..interact import wording
 from ..interact.bargains import ANSWER, OFFER
 from ..interact.draft import Verdict
-from ..interact.own_offer import OwnOffer
 from ..interact.recap import Goods
 from ..interact.suggest import Idea
-from ..parley import BROKEN, EXPIRED, KEPT, LAPSED, Act, Message, Pact
+from ..parley import BROKEN, COUNTERS, EXPIRED, KEPT, LAPSED, Act, Message, Pact
 from ..zones import purse
+from .answers import answers_panel
+from .deal_rows import Marked, Reply
 from .offer_panel import offer_panel
 from .pacing import THINK_POLL_MS, Thought
 from .panels import Button, Item, Panel, Row, Words
 from .pixels import pixels
 from .sheet import Sheet
+from .tools.pixel.art import deal_marks as marks
 from . import lettering
 
 DIAL = 9                                      # the width of a - or a + beside a price
-BALLOON = (".kkkkkkkkk.", "kwwwwwwwwwk", "kwkwwkwwkwk", "kwwwwwwwwwk", ".kkwwkkkkk.", "..kwk......", "..kk.......")
-# What became of a deal: a tick, a torn sheet, a faded one.
-FATES = {KEPT: (("........g", ".......gg", "......gg.", "g....gg..", "gg..gg...", ".gggg....", "..gg....."), {"g": "green"}),
-         BROKEN: (("www...www", "wgw..wgww", "wggw..wgw", "wwww.wwww", "wgw..wggw", "wggw..wgw", "www...www"),
-                  {"w": "red", "g": "grey1"}),
-         LAPSED: ((".ssssss..", ".ss..ss..", ".ssssss..", ".s....s..", ".ssssss..", ".s...ss..", ".ssssss.."), {"s": "sand_dk"})}
-FATES[EXPIRED] = FATES[LAPSED]
+FATES = {KEPT: marks.KEPT, BROKEN: marks.BROKEN, EXPIRED: marks.EXPIRED, LAPSED: marks.LAPSED}     # what became of a deal
 SETTLED = 2                                   # how many ended deals the menu still lists
 MARK = (11, 12)                               # where the mark stands on a company panel: at the logo, as the numbers need the rest
 
@@ -111,34 +107,20 @@ class Offer(Item):
         return True
 
 
-@dataclass
-class Ended(Words):
-    """A line with a small mark in front of it: a deal was kept, broken or lapsed."""
-    kind: str = KEPT
-
-    def __post_init__(self) -> None:
-        self.indent = 13
-
-    def paint(self, sheet: Sheet, x, y, width, focus, first) -> None:
-        super().paint(sheet, x, y, width, focus, first)
-        art = pixels(*FATES[self.kind])
-        seen = art[..., 3] > 0
-        sheet.a[y + self.gap:y + self.gap + art.shape[0], x:x + art.shape[1]][seen] = art[..., :3][seen]
+def ended(text: str, colour: str, kind: str, gap: int = 0) -> Marked:
+    """A line with the sign of what became of a deal in front of it."""
+    return Marked(text, colour, gap=gap, art=FATES[kind])
 
 
 class Bargaining:
     # --- the menu ------------------------------------------------------------------------------------
     def bargain(self, seat: int) -> None:
-        """A rival's company panel was clicked: an offer of theirs that still waits comes back, or else the menu opens."""
+        """A rival's company panel was clicked: their panel opens, with their offer on top if one waits."""
         session = self.session
         if session.spectating or session.over or not session.bargains.on or seat == session.human:
             return
         if session.not_your_word:
             self.message(_sentence(session.not_your_word))
-            return
-        if self.bubbles.recall(seat):
-            who = session.companies[seat]
-            self.message(f"{who} waits for your answer. To talk about something else, click {who} again (T).")
             return
         self.hints.did("talk")
         self.partner, self.dialled = seat, {}
@@ -158,14 +140,24 @@ class Bargaining:
         return place
 
     def own_offer(self) -> None:
-        """An offer put together from parts, for the partner of the menu."""
-        seat, session = self.partner, self.session
-        offer = OwnOffer(session.display_state(), session.human, seat)
+        """An offer put together from parts, first for the partner of the panel."""
+        seat = self.partner
+        self._open_builder(self.session.own_offer(seat), seat, lambda: self.bargain(seat), lambda: None)
 
+    def counter(self, offer: Message) -> None:
+        """The answer to an offer with other terms: the same panel, with theirs turned round. Then back to where it was."""
+        back = self.show_answers if self.answers_open else lambda: self.bargain_panel.close()
+        self._open_builder(self.session.counter(offer), offer.speaker, back, back)
+
+    def _open_builder(self, offer: OwnOffer, seat: int, back: Callable[[], object], after: Callable[[], object]) -> None:
         def send() -> None:
+            if offer.problem:
+                self.message(_sentence(offer.problem))
+                return
             panel.close()
-            self.say(offer.message())
-        panel = offer_panel(offer, session, send, lambda: self.bargain(seat), self._beside(seat))
+            self.say_all(offer.messages())
+            after()
+        panel = offer_panel(self, offer, send, back, self._beside(seat))
         self.bargain_panel = self.panels.open(panel)
 
     def partner_at(self, x: float, y: float) -> Optional[int]:
@@ -177,13 +169,16 @@ class Bargaining:
                      and self.scene.rect_of(purse(seat), self.drawn_state).contains(x, y)), None)
 
     def next_partner(self) -> None:
-        """The key for it: the menu of the next rival, first the one whose offer waits, or who plays or has just spoken."""
+        """The key for it: the panel of the next rival, first the one whose offer waits, or who plays. Several offers that
+        wait come together first."""
         session = self.session
         if session is None or session.spectating or session.over or not session.bargains.on:
             return
         rivals = [(session.human + k) % session.config.players for k in range(1, session.config.players)]
         if self.bargain_panel is not None and self.bargain_panel.open:
             self.bargain(rivals[(rivals.index(self.partner) + 1) % len(rivals)] if self.partner in rivals else rivals[0])
+        elif len(session.offers()) > 1 and not self.answers_open:
+            self.show_answers()
         else:
             asks = self.bubbles.offer or next(iter(session.offers()[::-1]), None)
             first = asks.speaker if asks is not None else session.committed.current
@@ -193,6 +188,12 @@ class Bargaining:
         session, seat = self.session, self.partner
         me, companies = session.human, session.companies
         rows: list[Row] = []
+        offers = session.offers()
+        for offer in offers:
+            if offer.speaker == seat:
+                rows += [Words("They offer you", "grey2"), self.reply_row(offer)]
+        if len(offers) > 1:
+            rows.append(Item(f"See all {len(offers)} offers to you", self.show_answers, "9"))
         agreed, running = set(), session.bargains.between(me, seat)
         for pact in running:
             offer = pact.offer
@@ -208,7 +209,7 @@ class Bargaining:
             who = "You" if fate.doer == me else companies[fate.doer]
             what = {KEPT: "kept", BROKEN: "broke"}.get(fate.kind)
             text = f"{who} {what} a promise" if what else "It came to nothing"
-            rows.append(Ended(f"{text}: {wording.will(fate.term, companies)}", "grey2", kind=fate.kind))
+            rows.append(ended(f"{text}: {wording.will(fate.term, companies)}", "grey2", fate.kind))
         records = [f"{who}: {found}" for who, found in (("You", wording.record(*session.bargains.word(me, seat))),
                                                         (companies[seat], wording.record(*session.bargains.word(seat, me)))) if found]
         if records:
@@ -232,8 +233,7 @@ class Bargaining:
                                   lambda price, color, i=idea: self._dial(i, price, color)))
                 number += 1
             if not everyone and not why and session.bargains.talks(seat):
-                rows.append(Item("Your own offer...", self.own_offer, str(number)))
-                number += 1
+                rows.append(Item("Your own offer...", self.own_offer, "0"))
                 left = session.bargains.parley.offers_left(me, session.committed)
                 rows.append(Words(f"You can make {left} more offer{'s' if left > 1 else ''} this turn.", "grey2"))
         return rows
@@ -274,6 +274,35 @@ class Bargaining:
             self.tell_part(session.bargains.running[-1])
         return verdict
 
+    def say_all(self, messages: list[Message]) -> None:
+        """An offer to one, or the same to several. What several say to it then comes together in one panel."""
+        if len(messages) == 1:
+            self.say(messages[0])
+            return
+        session = self.session
+        verdict = session.say_all(messages)
+        self.message(f"{verdict.reason[:1].upper()}{verdict.reason[1:]}." if verdict.reason else "")
+        if verdict:
+            self.asked[session.human] = next(m for m in reversed(session.bargains.parley.messages) if m.group is not None)
+            self.show_answers()
+            self.hear_bots(True)
+
+    def show_answers(self) -> None:
+        """The offers that wait for you, and what was said to your last offer to several, all in one panel."""
+        left = self.scene.size[0] / 2
+        self.answers_shown = self.panels.open(answers_panel(self, lambda size, edges: (round(left - size[0] / 2), 8)))
+        self.bubbles.listen()
+
+    @property
+    def answers_open(self) -> bool:
+        return self.answers_shown is not None and self.answers_shown.open
+
+    def reply_row(self, offer: Message) -> Reply:
+        """An offer to you with the buttons that answer it."""
+        session = self.session
+        said = " ".join(filter(None, (wording.sentence(offer.ask, offer.give, session.companies), wording.whence(offer, session.committed))))
+        return Reply(offer.speaker, said, self.answers(offer), lambda seat: session.committed.players[seat].color.value)
+
     def tell_part(self, pact: Pact) -> None:
         """A deal moves nothing by itself: says who has to do what now, and until when."""
         session, me = self.session, self.session.human
@@ -291,21 +320,20 @@ class Bargaining:
             self.bubbles.reminded = session.committed.turn
             self.message(f"You promised to {' And to '.join(due)}")
 
-    def answers(self, offer: Message) -> list[tuple[str, str, Message]]:
-        """What can be said to an offer: (words, key, message)."""
+    def answers(self, offer: Message) -> list[tuple[str, str, Callable[[], object]]]:
+        """What can be said to an offer: (words, key, what it does). One that leaves something open cannot simply be taken."""
         me, them, number = offer.to, offer.speaker, offer.number
-        found = [("Yes", "Y", Message(me, Act.ACCEPT, them, about=number)), ("No", "N", Message(me, Act.DECLINE, them, about=number))]
-        better = suggest.counter(offer, self.session.committed)
-        if better is not None and not self._why_not(better):
-            price = next((term.price for term in (better.give, better.ask) if term is not None and term.price is not None), None)
-            found.append((f"${price}?" if price is not None else "You too?", "O", better))
+        found = [("Yes", "Y", lambda: self.say(Message(me, Act.ACCEPT, them, about=number)))] if not offer.is_open else []
+        found.append(("No", "N", lambda: self.say(Message(me, Act.DECLINE, them, about=number))))
+        if self.session.bargains.parley.depth(offer) < COUNTERS:
+            found.insert(0 if offer.is_open else 2, ("Name it" if offer.is_open else "Counter", "O", lambda: self.counter(offer)))
         return found
 
     def answer(self, key: str) -> None:
         offer = self.bubbles.offer
-        message = next((message for _, name, message in self.answers(offer) if name == key), None) if offer is not None else None
-        if message is not None:
-            self.say(message)
+        command = next((command for _, name, command in self.answers(offer) if name == key), None) if offer is not None else None
+        if command is not None:
+            command()
 
     def tell_news(self) -> None:
         """Several people at one screen: what was said to the one who has taken the controls while others played."""
@@ -318,7 +346,7 @@ class Bargaining:
         session.bargains.told(session.human)
         rows: list[Row] = []
         for item in news:
-            rows.append(Words(item.text, "white", gap=3) if item.kind == ANSWER else Ended(item.text, "white", gap=3, kind=item.kind))
+            rows.append(Words(item.text, "white", gap=3) if item.kind == ANSWER else ended(item.text, "white", item.kind, gap=3))
             if item.said:
                 rows.append(Words(f"{session.companies[item.seat]}: \"{item.said}\"", "grey2", indent=13))
         panel = Panel(f"Since your last turn, {session.companies[session.human]}", rows, [
@@ -358,6 +386,8 @@ class Bargaining:
         elif session is not None:
             self._think_ahead()
         if spoken:
+            if self.answers_open:
+                self.answers_shown.refresh()
             self._append_log()
             self.bubbles.listen()
             self.place_deal_marks()
@@ -389,7 +419,7 @@ class Bargaining:
             if seat == session.human or not (deal or seat in asking or session.bargains.on):
                 continue
             rect = self.scene.rect_of(purse(seat), self.drawn_state)
-            picture = pixels(BALLOON, {"k": "ink", "w": "yellow" if seat in asking else "white" if deal else "grey2"})
+            picture = pixels(marks.WAITING[0], {"k": "ink", "w": "yellow" if seat in asking else "white" if deal else "grey2"})
             self.renderer.stamp(picture, *self.renderer.to_canvas(rect.x0 + MARK[0], rect.y0 + MARK[1]), "deals")
 
 

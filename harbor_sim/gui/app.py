@@ -103,6 +103,8 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self.bubbles = TalkBubbles(self)
         self.bargaining = tk.BooleanVar(value=True)         # whether players make each other offers
         self.bargain_panel: Optional[Panel] = None          # the menu of offers, to `partner`
+        self.answers_shown: Optional[Panel] = None          # the panel with several answers at once
+        self.asked: dict[int, object] = {}                  # by seat: its last offer to several
         self.partner, self.dialled = None, {}               # `dialled`: its lines with another price or colour
         self.words: Optional[Thought] = None                # what a slow rival is about to say
         self.words_after: Optional[str] = None
@@ -296,6 +298,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self.root.update_idletasks()
         self.renderer.fit(self.canvas.winfo_width(), self.canvas.winfo_height())
         self.end_shown = self.holding = self.rushing = self.skipping = False
+        self.asked = {}
         self.told = self.thought = self.held = self.hand_panel = self.words = None
         self.fresh = self.seen_step = 0
         self.log_shown = self.talk_shown = 0
@@ -374,6 +377,8 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self.bubbles.listen()
         if self.bargain_panel is not None:
             self.bargain_panel.refresh()
+        if self.answers_shown is not None:
+            self.answers_shown.refresh()
         if self.who is not None:
             self.who.refresh()
         self._refresh_confirm()
@@ -430,7 +435,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         for index in range(self.log_shown, len(log) + 1):
             while self.talk_shown < len(speeches) and speeches[self.talk_shown][0] <= index:
                 speech = speeches[self.talk_shown][1]
-                to = f" to {self.session.companies[speech.to]}" if speech.to is not None else ""
+                to = f" to {speech.whom or self.session.companies[speech.to]}" if speech.to is not None else ""
                 person = speech.seat in self.session.humans
                 name = speech.name if not person else self.session.companies[speech.seat] if self.session.shared else "You"
                 rows.append((f"{name}{to}: \"{speech.text}\"", "deal" if speech.to is not None or speech.message else "talk"))

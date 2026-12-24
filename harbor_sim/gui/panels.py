@@ -1,7 +1,7 @@
 """Panels over the table: the menus, questions, lists and the log, as pixel art on the table's own grid.
 
 A `Panel` is data: a title, rows and buttons. Its rows may be a function, called again at every `refresh`,
-so a panel follows what it shows. The rows below are the whole kit: words, tables, a turn's steps, choices,
+so a panel follows what it shows. It may have pages (`tabs`), and Tab goes from one to the next. The rows below are the whole kit: words, tables, a turn's steps, choices,
 an entry field and menu lines. `Panels` keeps the open ones, gives them the keys and the pointer, and puts
 them on the window. A modal panel holds the game until it is answered, and a menu closes at a click elsewhere."""
 
@@ -17,6 +17,7 @@ from .sheet import BUTTON_H, Hot, Sheet
 
 PAD = 7
 TITLE_H = 15
+TABS_H = 17
 LINE = lettering.LINE
 WHEEL_LINES = 3
 SCROLL_W = 5
@@ -49,6 +50,9 @@ class Row:
     def stop(self, k: int) -> "Row":
         """What has the keyboard at the row's stop k."""
         return self
+
+    def arrive(self) -> None:
+        """The keyboard has just come here."""
 
 
 @dataclass
@@ -313,6 +317,8 @@ class Panel:
     tall: Optional[int] = None                    # the most rows of pixels its contents may take
     end: bool = False                             # opens scrolled to the end (a log)
     form: bool = False                            # Enter on a setting changes it, and only the button itself goes on
+    tabs: Union[Sequence[tuple], Callable[[], Sequence[tuple]]] = ()     # its pages: (value, name)
+    tab: object = None                            # the page that is open
 
     focus: Optional[int] = field(default=None, init=False)
     scroll: int = field(default=0, init=False)
@@ -323,6 +329,7 @@ class Panel:
     footer: dict[str, Button] = field(default_factory=dict, init=False)
     first: Optional[int] = field(default=None, init=False)   # the row to have on top at the next painting
     span: int = field(default=0, init=False)      # rows of pixels that are out of view
+    follow: bool = field(default=False, init=False)          # the next painting scrolls to where the keyboard is
 
     # --- contents ------------------------------------------------------------------------------------
     def build(self) -> None:
@@ -337,7 +344,7 @@ class Panel:
             count = sum(row.stops for row in self.shown)
             go = next((count + k for k, b in enumerate(self.footer.values()) if b.go), None)
             self.focus = go if go is not None else 0
-        self.focus = min(self.focus, stops - 1) if stops else None
+        self.focus = min(self.focus or 0, stops - 1) if stops else None
 
     @property
     def stops(self) -> int:
@@ -359,16 +366,20 @@ class Panel:
         self.build()
         buttons = list(self.footer.values())
         bar = sum(Sheet.button_width(b.label, b.key) + 7 for b in buttons) - 7 if buttons else 0
-        width = min(room_w - 2 * PAD - SCROLL_W, max(bar, lettering.width(self.title), min(
+        pages = self.pages
+        across = sum(lettering.width(name) + 11 for _, name in pages) + 22 if pages else 0
+        width = min(room_w - 2 * PAD - SCROLL_W, max(bar, across, lettering.width(self.title), min(
             self.room, max((row.width() for row in self.shown), default=0)),
             max((row.width() for row in self.shown if not isinstance(row, (Words, Told))), default=0)))
         heights = [row.height(width) for row in self.shown]
-        top = TITLE_H if self.title else 4
+        top = (TITLE_H if self.title else 4) + (TABS_H if pages else 0)
         foot = BUTTON_H + 11 if buttons else 5
         view = min(sum(heights), room_h - top - foot, *([self.tall] if self.tall else []))
         self.span = max(0, sum(heights) - view)
         if self.first is not None:
             self.scroll, self.first, self.end = sum(heights[:self.first]), None, False
+        if self.follow:
+            self._show_focus(heights, view)
         self.scroll = self.span if self.end else min(self.scroll, self.span)
         sheet = Sheet(width + 2 * PAD + (SCROLL_W if self.span else 0), top + view + foot, "ink")
         sheet.box(1, 1, sheet.w - 1, sheet.h - 1, "asphalt_dk")
@@ -378,6 +389,8 @@ class Panel:
             sheet.box(1, 1, sheet.w - 1, 12, "asphalt")
             sheet.box(1, 1, sheet.w - 1, 2, "yellow")
             sheet.words(self.title, PAD, 3, "yellow")
+        if pages:
+            self._paint_tabs(sheet, pages, top - TABS_H)
         if self.span:
             x, length = sheet.w - SCROLL_W, max(8, view * view // (view + self.span))
             at = top + (view - length) * self.scroll // self.span
@@ -386,6 +399,36 @@ class Panel:
         self._paint_buttons(sheet, buttons, sheet.h - BUTTON_H - 5)
         self.hot += sheet.hot
         return sheet
+
+    @property
+    def pages(self) -> Sequence[tuple]:
+        return self.tabs() if callable(self.tabs) else self.tabs
+
+    def open_page(self, value) -> None:
+        """Another of its pages, from the top."""
+        self.tab, self.focus, self.scroll = value, 0, 0
+
+    def _paint_tabs(self, sheet: Sheet, pages: Sequence[tuple], y: int) -> None:
+        """The names of its pages, the open one joined to what is below, and the key that goes on to the next."""
+        sheet.box(1, y + TABS_H - 4, sheet.w - 1, y + TABS_H - 3, "steel")
+        x = PAD - 3
+        for value, name in pages:
+            here, end = value == self.tab, x + lettering.width(name) + 9
+            sheet.box(x, y, end, y + TABS_H - 3, "steel")
+            sheet.box(x + 1, y + 1, end - 1, y + TABS_H - (3 if here else 4), "asphalt_dk" if here else "asphalt")
+            sheet.words(name, x + 5, y + 2, "yellow" if here else "white")
+            sheet.spot(x, y, end, y + TABS_H - 3, name, command=lambda v=value: self.open_page(v))
+            x = end + 2
+        sheet.words("Tab", sheet.w - PAD - lettering.width("Tab"), y + 2, "grey2")
+
+    def _show_focus(self, heights: list[int], view: int) -> None:
+        """Scrolls just so far that the row with the keyboard is in view."""
+        self.follow, k, y = False, self.focus if self.focus is not None else 0, 0
+        for row, height in zip(self.shown, heights):
+            if k < row.stops:
+                self.scroll = min(y, max(self.scroll, y + height - view))
+                return
+            k, y = k - row.stops, y + height
 
     def _paint_rows(self, sheet: Sheet, heights: list[int], width: int, top: int, view: int) -> None:
         """The rows in view, painted on a sheet of their own when they scroll."""
@@ -448,6 +491,11 @@ class Panel:
                 row.command()
                 self.refresh()
                 return True
+        pages = [value for value, _ in self.pages]
+        if pages and name in ("Tab", "ISO_Left_Tab"):
+            self.open_page(pages[(pages.index(self.tab) + (-1 if shift or name != "Tab" else 1)) % len(pages)])
+            self.refresh()
+            return True
         across = {"Left": -1, "Right": 1}.get(name)
         if across and isinstance(standing, Row) and standing.turn(across):
             self.refresh()
@@ -462,6 +510,9 @@ class Panel:
             self.scroll_by(step * LINE)
         elif self.stops:
             self.focus = ((self.focus or 0) + step) % self.stops
+            self.follow = True
+            if isinstance(self.standing(), Row):
+                self.standing().arrive()
             self.refresh()
         return True
 
@@ -478,7 +529,7 @@ class Panel:
     def click(self, x: float, y: float) -> None:
         hot = self.at(x, y)
         if hot is not None:
-            self.focus = hot.value
+            self.focus = hot.value if hot.value is not None else self.focus
             hot.command()
             self.refresh()
 

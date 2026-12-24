@@ -16,7 +16,7 @@ from ..moves import EndTurn
 from ..parley import BROKEN
 from ..zones import ZoneKind
 from .art_layout import SEATS
-from .bargaining import Ended
+from .bargaining import ended
 from .panels import Button, Entry, Item, Panel, Pick, Row, Table, Told, Two, Words
 
 STORE = {ZoneKind.FACTORY_LOT: "factory store", ZoneKind.HARBOR_LOT: "harbor store"}
@@ -230,8 +230,8 @@ def confirm_turn(session: GameSession, confirm: Callable, undo_last: Callable, b
     said = f"{'+' if change > 0 else '-'}${abs(change)}" if change else "no change"
     rows += [Words("", gap=-5), Table([[("Cash", "grey1"), (f"${then} before", "white"), (f"${now} now", "white"),
                                         (said, "green" if change > 0 else "orange" if change else "grey2")]])]
-    rows += [Ended(f"You break your promise to {session.companies[fate.other]}: {wording.will(fate.term, session.companies)}.",
-                   "orange", gap=3, kind=BROKEN) for fate in session.breaking()]
+    rows += [ended(f"You break your promise to {session.companies[fate.other]}: {wording.will(fate.term, session.companies)}.",
+                   "orange", BROKEN, gap=3) for fate in session.breaking()]
     rows.append(Words(session.pending_commit[:1].upper() + session.pending_commit[1:] + ".", "grey2", gap=3))
     buttons = [Button("Confirm", confirm, "Enter", go=True), Button("Undo last", undo_last, "Backspace")]
     if back is not None:

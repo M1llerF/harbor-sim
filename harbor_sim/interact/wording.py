@@ -55,7 +55,7 @@ PART = {**WILL, Deed.SELL: "put {n}{color} at {price} or less in your {where} st
         Deed.YIELD: "never bid more than {who}"}      # the same as an instruction to the one who has to do it
 BOTH = "Let's both "                   # the same thing asked and promised
 CAN = {"your": "you", "my": "I"}       # who can, by whose turns count
-TIME_NAMES = {Span.THIS: "this turn", Span.READY: "once possible", Span.DELIVERY: "next sale", Span.END: "until the end"}
+TIME_NAMES = {Span.THIS: "this turn", Span.READY: "once possible", Span.DELIVERY: "until next sale", Span.END: "until the end"}
 
 
 def facts(term: Term, companies: Sequence[str]) -> dict[str, str]:

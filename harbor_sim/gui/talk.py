@@ -10,7 +10,7 @@ interact/table_talk.py.
 
 An offer to the person at the controls is a bubble with buttons (and keys). It stands until it is answered, or until
 its speaker's turn is over and it has been there for a while. Then it folds up into a mark on the speaker's company
-panel, and a click there brings it back for as long as it is open (`recall`). The game goes on all the time.
+panel, and a click there opens their panel, with the offer and its buttons on top. The game goes on all the time.
 
 A click on any other bubble sends it away, and the next line comes at once. Several people at one screen hear only
 what is said during their own turn. The rest waits for them (`Bargaining.tell_news`)."""
@@ -183,7 +183,7 @@ class TalkBubbles:
         found, session = [], self.app.session
         for speech in new:
             said = speech.message
-            if not speech.loud or said is not None and said.act is Act.OFFER and said.to in session.humans:
+            if not speech.loud or said is not None and said.act is Act.OFFER and speech.to in session.humans:
                 continue
             if said is not None and said.act is Act.ACCEPT and not {said.speaker, said.to} & set(session.humans):
                 found.append(session.talk.offer_before(speech))        # two rivals agreed: first what about
@@ -197,12 +197,15 @@ class TalkBubbles:
         if self.offer is not None and self.offer.number not in {offer.number for offer in open_now}:
             self.forget_offer()
         fresh = [offer for offer in open_now if offer.number not in self.folded]
-        if self.offer is None and fresh:
+        if app.answers_open:                     # they are all to be seen there
+            self.folded |= {offer.number for offer in fresh}
+            self.forget_offer()
+        elif self.offer is None and fresh:
             self._show_offer(fresh[-1])
 
     def _show_offer(self, offer) -> None:
         app, session = self.app, self.app.session
-        speech = next(s for _, s in reversed(session.talk.speeches) if s.message is not None and s.message.number == offer.number)
+        speech = session.talk.speech_of(offer.number)
         self.offer, self.passed, self.seen_turn = offer, False, session.committed.turn
         self.buttons = answer_buttons(app.answers(offer))
         colour = session.committed.players[offer.speaker].color.value
@@ -238,16 +241,6 @@ class TalkBubbles:
         self.offer = self.ripe = None
         self.showing.pop(OFFER, None)
         self.place()
-
-    def recall(self, seat: int) -> bool:
-        """Brings back an offer of this seat that is still open. False if there is none, or it is on show."""
-        for offer in reversed(self.app.session.offers()):
-            if offer.speaker == seat and offer.number in self.folded:
-                self.folded.discard(offer.number)
-                self._show_offer(offer)
-                self.app.place_deal_marks()
-                return True
-        return False
 
     def click(self, x: float, y: float) -> bool:
         """A click on the table. True if it was on a bubble, which never means anything else."""
@@ -302,10 +295,10 @@ class TalkBubbles:
 
     def _name(self, speech) -> str:
         """The characters are the bots'. A person is "You", or their company where several share the screen."""
-        session = self.app.session
+        session, to = self.app.session, f" to {speech.whom}" if len(speech.heard_by) > 1 else ""
         if speech.seat in session.humans:
-            return session.companies[speech.seat] if session.shared else "You"
-        return speech.name.split(" (")[0]
+            return (session.companies[speech.seat] if session.shared else "You") + to
+        return speech.name.split(" (")[0] + to
 
     def _share(self, speech, answer) -> float:
         """How much of a line's time passes before its answer starts: all of it if there is no room for both."""

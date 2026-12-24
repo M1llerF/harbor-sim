@@ -1,158 +1,147 @@
-"""The panel for an offer of your own (interact/own_offer.py): what you want, what you give for it and the time.
+"""The panel that puts an offer together (interact/own_offer.py): to whom, what they should do and what you do for it.
 
-Every choice lies open and takes one click. By keyboard Up and Down go from one to the next, Left and Right change it, a
-digit sets a number or a price, and Enter makes the offer."""
+Of the two halves one is open, with its deeds and only the parts that its deed has. The other is one line, which a click
+or the keyboard opens. What takes several values has boxes to tick (choices.py). The sentence at the end always says the
+whole offer. Up and Down go from line to line, Left and Right change it, a letter goes to the deed or colour that begins
+with it, a digit sets a number, Space ticks, and Enter makes the offer."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any, Callable, Optional, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Callable
 
-from ..components import Color
+from ..components import COLORS
 from ..interact import wording
 from ..interact.own_offer import CHOICES, Half, OwnOffer
-from ..parley import OPEN
-from ..interact.recap import Goods, Who
+from ..interact.recap import Who
+from ..parley import OPEN, Deed, Span, Term
 from ..state import Side
-from . import lettering
+from .choices import WIDTH, Choose, Fold, InLine, Picture
 from .panels import Button, Panel, Row, Words
-from .sheet import Sheet
+from .tools.pixel.art.deal_marks import ANY_CRATE, EVERYONE
 
-H = 13
-GAP = 3
-DIAL = 9
-WIDTH = 244
+ANY, ALL = Picture.of(ANY_CRATE), Picture.of(EVERYONE)
 SIDES = {Side.FACTORY: "factory", Side.HARBOR: "harbor"}
+LABELS = {"count": "How many", "color": "Colour", "price": "Price", "side": "Store", "seat": "Company", "time": "Time"}
+LABEL_W = 48
+OPENS = {"count": "you choose", "price": "name your price"}
 
 
 @dataclass
-class Choose(Row):
-    """One choice: its faces side by side, or a dial if they are sums of money. A face is words, a colour or a company."""
-    name: str
-    options: Sequence[tuple[Any, Any]]             # (value, its face)
-    value: Any
-    change: Callable[[Any], object]
-    dial: bool = False
-    closed: Sequence[Any] = ()                     # values that cannot be chosen now
-    stops = 1
-
-    def _w(self, face) -> int:
-        return 14 if isinstance(face, (Color, Who)) else lettering.width(face) + 7
-
-    def width(self) -> int:
-        return 2 * DIAL + 21 if self.dial else min(WIDTH, sum(self._w(face) + 1 for _, face in self.options) - 1)
-
-    def places(self, width: int) -> list[tuple[int, int, int, tuple]]:
-        """(x, line, width, option) for every face, on as many lines as it takes."""
-        found, x, line = [], 0, 0
-        for option in self.options:
-            w = self._w(option[1])
-            if x and x + w > width:
-                x, line = 0, line + 1
-            found.append((x, line, w, option))
-            x += w + 1
-        return found
-
-    def height(self, width: int) -> int:
-        return (1 if self.dial else self.places(width)[-1][1] + 1) * (H + 1) + 1
-
-    def paint(self, sheet: Sheet, x, y, width, focus, first, colour_of=str) -> None:
-        lit = focus is not None
-        if self.dial:
-            self._paint_dial(sheet, x, y, lit, first)
-            return
-        for at, line, w, (value, face) in self.places(width):
-            left, top, chosen = x + at, y + line * (H + 1), value == self.value
-            sheet.box(left, top, left + w, top + H, "yellow" if chosen and lit else "white" if chosen else "ink")
-            sheet.box(left + 1, top + 1, left + w - 1, top + H - 1, "wood_dk" if chosen else "asphalt")
-            ink = "yellow" if chosen and lit else "steel" if value in self.closed else "white"
-            sheet.part(Goods((face.value,)) if isinstance(face, Color) else face, left + (2 if isinstance(face, (Color, Who)) else 4),
-                       top + 2, colour_of, ink=ink)
-            if value not in self.closed:
-                sheet.spot(left, top, left + w + 1, top + H + 1, self.name, command=lambda v=value: self.change(v), value=first)
-
-    def _paint_dial(self, sheet: Sheet, x: int, y: int, lit: bool, first: int) -> None:
-        values = [value for value, _ in self.options]
-        for at, sign, end in ((x, -1, values[0]), (x + self.width() - DIAL, 1, values[-1])):
-            sheet.box(at, y, at + DIAL, y + H, "yellow" if lit else "ink")
-            sheet.box(at + 1, y + 1, at + DIAL - 1, y + H - 1, "asphalt")
-            sheet.words("-" if sign < 0 else "+", at + 3, y + 2, "steel" if self.value == end else "white")
-            sheet.spot(at - 1, y, at + DIAL + 1, y + H + 1, self.name, command=lambda s=sign: self.turn(s), value=first)
-        words = f"${self.value}"
-        sheet.words(words, x + (self.width() - lettering.width(words)) // 2, y + 2, "yellow" if lit else "white")
-
-    def turn(self, delta: int) -> bool:
-        values = [value for value, _ in self.options if value not in self.closed]
-        k = values.index(self.value) + delta
-        self.change(values[max(0, min(len(values) - 1, k)) if self.dial else k % len(values)])
-        return True
-
-    def type(self, name: str) -> bool:
-        """A digit is the number itself. A second one after it makes a larger sum."""
-        digit, values = name.removeprefix("KP_"), [value for value, _ in self.options]
-        if not digit.isdigit() or type(self.value) is not int or self.name in ("time", "seat"):
-            return False
-        found = next((n for n in (int(f"{self.value}{digit}"), int(digit)) if n in values), None)
-        if found is not None:
-            self.change(found)
-        return True
+class View:
+    """What the panel remembers between two paintings: the half that is open, and where the keyboard is among the boxes."""
+    open: str = "ask"
+    cursor: dict = field(default_factory=dict)
 
 
-@dataclass
-class InLine(Row):
-    """Some choices in one line, each with its own place for the keyboard."""
-    choices: list[Choose]
-    colour_of: Callable[[int], str] = str
-    label: str = ""
-
-    @property
-    def stops(self) -> int:
-        return len(self.choices)
-
-    def stop(self, k: int) -> Row:
-        return self.choices[k]
-
-    def width(self) -> int:
-        return self._start() + sum(choice.width() + 2 * GAP for choice in self.choices)
-
-    def _start(self) -> int:
-        return lettering.width(self.label) + 2 * GAP if self.label else 0
-
-    def height(self, width: int) -> int:
-        return H + 4
-
-    def paint(self, sheet, x, y, width, focus, first) -> None:
-        sheet.words(self.label, x, y + 3, "grey2")
-        x += self._start()
-        for k, choice in enumerate(self.choices):
-            choice.paint(sheet, x, y + 1, choice.width(), 0 if focus == k else None, first + k, self.colour_of)
-            x += choice.width() + 2 * GAP
+def _when(who: str, term: Term, whose: str) -> str:
+    """Whose turns count and from when, or "" where a half has no time of its own."""
+    time = wording.timing(term, whose, usual=True) if term.deed is not Deed.OPEN else ""
+    return f"{who}: {time}." if time else ""
 
 
-def offer_panel(offer: OwnOffer, session, send: Callable[[], object], back: Callable[[], object], place) -> Panel:
-    """The panel that puts an offer together. It is painted anew from `offer` after every choice."""
-    def deeds(half: Half, name: str, nothing: bool) -> Choose:
-        faces = [(choice.deed, getattr(choice, name)) for choice in CHOICES]
-        return Choose(name, [(None, "nothing")] * nothing + faces, half.deed, lambda deed: offer.choose(half, deed))
+def offer_panel(app, offer: OwnOffer, send: Callable[[], object], back: Callable[[], object], place) -> Panel:
+    """The panel for one offer. It is painted anew from `offer` after every choice."""
+    session, companies, view = app.session, app.session.companies, View()
+    halves = {"ask": offer.ask, "give": offer.give}
+    top = int(offer.about is None)                 # the keyboard's places above the two halves
+
+    def colour_of(seat: int) -> str:
+        return session.committed.players[seat].color.value
+
+    def refuse(why: str) -> None:
+        app.message(why)
+
+    def unfold(name: str) -> None:
+        view.open, panel.focus = name, top + (name == "give")
+
+    def label(name: str) -> str:
+        return "In return I" if name == "give" else f"I want {'them' if len(offer.to) > 1 else companies[offer.to[0]]} to"
+
+    def face(part: str, value) -> Any:
+        if value is OPEN:
+            return OPENS[part]
+        return SIDES[value] if part == "side" else (Who(value), companies[value]) if part == "seat" else value if part == "color" else str(value)
+
+    def choice(half: Half, part: str) -> list[Choose]:
+        """The faces of one part. What is several has an extra one for all, a price one for leaving it open."""
+        options, value, key = offer.options(half, part), half.values[part], f"{view.open} {part}"
+        if offer.several(half, part):
+            whole = tuple(options)
+            faces = [(v, face(part, v)) for v in options] + ([(whole, (ANY, "any"))] if part == "color" else [])
+            chosen = value if isinstance(value, tuple) else (value,)
+            every = part == "color" and len(chosen) == len(whole)
+            return [Choose(key, faces, chosen, lambda v: offer.set(half, part, v) if isinstance(v, tuple) else offer.toggle(half, part, v),
+                           several=True, cursor=view.cursor, lit=lambda v: every if isinstance(v, tuple) else v in chosen and not every)]
+        if part == "price":
+            sums = [v for v in options if v is not OPEN]
+            found = [Choose(key, [(v, str(v)) for v in sums], value, lambda v: offer.set(half, part, v), dial=True)]
+            return found + ([Choose(f"{key} open", [(OPEN, OPENS[part])], value,
+                                    lambda _: offer.set(half, part, sums[len(sums) // 2] if value is OPEN else OPEN))] if OPEN in options else [])
+        if part == "time":                         # a dial for more than one turn, between the others
+            change = lambda v: offer.set(half, part, v)  # noqa: E731
+            more = [(v, "") for v in options if v[0] is Span.TURNS and v[1] > 1]
+            soon, late = ([(v, wording.time_name(*v)) for v in options if v[1] == 1 and (v[0] in (Span.THIS, Span.TURNS)) == first] for first in (True, False))
+            return [Choose(f"{key} soon", soon, value, change)] * bool(soon) + [
+                Choose(f"{key} turns", more, value, change, dial=True, say=lambda v: wording.time_name(*v))] + [
+                Choose(f"{key} late", late, value, change)] * bool(late)
+        return [Choose(key, [(v, face(part, v)) for v in options], value, lambda v: offer.set(half, part, v))]
 
     def details(half: Half) -> list[Row]:
-        def face(part: str, value) -> Any:
-            return (SIDES[value] if part == "side" else Who(value) if part == "seat" else value if part == "color" else
-                    wording.time_name(*value) if part == "time" else str(value))
+        found, parts = [], [part for part in half.parts if part != "side" or "price" not in half.parts]
+        for part in parts:
+            row = choice(half, part)
+            if part == "price" and "side" in half.parts:
+                row += choice(half, "side")
+            found.append(InLine(row, colour_of, LABELS[part], LABEL_W))
+        return found
 
-        def choose(part: str) -> Choose:
-            now, dial = half.values[part], part == "price"
-            return Choose(part, [(value, face(part, value)) for value in offer.options(half, part) if value is not OPEN],
-                          now[0] if offer.several(half, part) else now, lambda value: offer.set(half, part, value), dial=dial)
-        lines = [[part for part in half.parts if (part == "time") == late] for late in (False, True)]
-        return [InLine([choose(part) for part in line], lambda seat: session.committed.players[seat].color.value) for line in lines if line]
+    def opened(name: str) -> list[Row]:
+        half = halves[name]
+        faces = [(c.deed, getattr(c, name)) for c in CHOICES] + ([(None, "give nothing")] if name == "give" else [])
+        deeds = Choose(name, faces, half.deed, lambda deed: offer.choose(half, deed), closed=offer.closed(half), refuse=refuse)
+        same = name == "give" and offer.one_sale
+        return [Words(label(name), "yellow", gap=2), deeds, *([Words("The same containers at the same price.", "grey2")] if same else details(half))]
+
+    def folded(name: str) -> Row:
+        half = halves[name]
+        words = "give nothing" if half.deed is None else getattr(next(c for c in CHOICES if c.deed is half.deed), name)
+        found: list = [words]
+        for part in half.parts:
+            value = half.values[part]
+            if part == "color":
+                colors = value if isinstance(value, tuple) else (value,)
+                found += [ANY] if len(colors) == len(COLORS) else colors
+            elif part == "seat":
+                found += map(Who, value if isinstance(value, tuple) else (value,))
+            elif part == "price" or part == "count" and value != 1:
+                found.append("?" if value is OPEN else f"${value}" if part == "price" else str(value))
+        return Fold(label(name), tuple(found), lambda: unfold(name), colour_of)
+
+    def address(value) -> None:
+        if value is not None:
+            offer.address(value)
+        elif len(offer.to) == len(offer.rivals):
+            offer.only(offer.first)
+        else:
+            offer.address_all()
+
+    def head() -> list[Row]:
+        if offer.about is not None:
+            return [Words(f"{companies[offer.to[0]]} said: \"{wording.sentence(offer.about.ask, offer.about.give, companies)}\"", "grey1")]
+        faces = [(seat, (Who(seat), companies[seat])) for seat in offer.rivals] + [(None, (ALL, "everyone"))]
+        return [InLine([Choose("to", faces, offer.to, address, several=True, cursor=view.cursor,
+                               lit=lambda v: len(offer.to) == len(offer.rivals) if v is None else v in offer.to)], colour_of, "To", 16)]
 
     def rows() -> list[Row]:
-        said = wording.sentence(*offer.terms, session.companies)
-        return [Words("I want you to", "grey2"), deeds(offer.ask, "ask", False), *details(offer.ask),
-                Words("In return I", "grey2", gap=1), deeds(offer.give, "give", True), *(() if offer.one_sale else details(offer.give)),
-                Words(f"\"{said}\"", "yellow", gap=2), *([Words(offer.missing, "grey2")] if offer.missing else [])]
-    panel = Panel(f"Your offer to {session.companies[offer.first]}", rows, [
-        Button("Offer", send, "Enter", go=True), Button("Back", back, "Esc")], modal=False, popup=True, escape=back, place=place, room=WIDTH)
-    panel.focus = 0
+        said = wording.sentence(*offer.terms, companies)
+        when = " ".join(_when(who, term, whose) for who, term, whose in zip(
+            ("Each of them" if len(offer.to) > 1 else companies[offer.to[0]], "You"), offer.terms, ("its", "your")) if term is not None)
+        note = offer.problem or offer.missing or ("Each of them answers alone." if len(offer.to) > 1 else "")
+        return [*head(), *(row for name in halves for row in (opened(name) if view.open == name else [folded(name)])),
+                Words(f"\"{said}\"", "yellow", gap=3), *([Words(when, "grey1")] if when.strip() else []), *([Words(note, "grey2")] if note else [])]
+    title = f"Your answer to {companies[offer.to[0]]}" if offer.about is not None else "Your own offer"
+    panel = Panel(title, rows, [Button("Offer", send, "Enter", go=True), Button("Back", back, "Esc")],
+                  modal=False, popup=True, escape=back, place=place, room=WIDTH)
+    panel.focus = top
     return panel
