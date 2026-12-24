@@ -61,6 +61,7 @@ class Bargains:
         self.mute: set[int] = set()              # bots whose talking failed
         self._sold: dict[int, int] = {}          # by the id of a deal: who bought its goods before the one who wanted to
         self._offers: list[Message] = []         # offers to bots that have not had the word since
+        self._asked: list[Message] = []          # offers from one person at the screen to another, until something becomes of them
         self._opened: Optional[tuple] = None     # the last moment at which the deciding bot had the word
 
     def talks(self, seat: int) -> bool:
@@ -152,6 +153,8 @@ class Bargains:
         offer = self.parley.messages[said.about] if said.about is not None else None
         if said.act is Act.OFFER and said.to not in self.people and self.talks(said.to):
             self._offers.insert(0, said)
+        elif said.act is Act.OFFER and said.speaker in self.people and said.to in self.people:
+            self._asked.append(said)
         elif said.act is Act.ACCEPT:
             self.running.append(Pact(offer, said.turn))
         self.talk.utter(said, offer, state, lines, self.people)
@@ -167,6 +170,16 @@ class Bargains:
         part = self.part(self.running[-1], said.to, state) if said.act is Act.ACCEPT else ""
         self.news[said.to].append(News(ANSWER, said.speaker, f"You offered {who}: {self._said(offer)}. {who} {answer}"
                                        + (f" Your part: {part}" if part else ""), "", said))
+
+    def _unanswered(self, state: GameState) -> None:
+        """An offer between two people that got too old without a word: whoever made it is told."""
+        waiting, answered = self.parley.open(state), {message.about for message in self.parley.messages}
+        for offer in [offer for offer in self._asked if offer not in waiting]:
+            self._asked.remove(offer)
+            if offer.number not in answered:
+                who = self.talk.companies[offer.to]
+                self.news[offer.speaker].append(News(ANSWER, offer.to, f"You offered {who}: {self._said(offer)}. {who} never answered, "
+                                                     "so the offer is gone."))
 
     def _polite(self, message: Message, state: GameState) -> bool:
         if message.act is not Act.OFFER or message.about is not None or message.to not in self.people or message.ask is None:
@@ -190,6 +203,7 @@ class Bargains:
     def follow(self, turn: int, actor: int, move, events: Sequence, after: GameState, log: list[str]) -> None:
         """A move that is final. What it does to a deal goes into the log as a fact, whoever took part is told, and the
         table may hear of it."""
+        self._unanswered(after)
         for pact in list(self.running):
             offer = pact.offer
             sides = {"asked": (offer.to, offer.speaker, offer.ask), "given": (offer.speaker, offer.to, offer.give)}

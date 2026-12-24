@@ -70,6 +70,13 @@ def test_an_offer_waits_for_its_own_person():
     session.bargains.told(0)
     assert not session.bargains.waiting_for(0, session.committed)
 
+    assert session.say(offer(0, 1, 3))
+    for _ in range(3):                                                        # Purple plays on without a word
+        turn_of(1)
+        turn_of(0)
+    news, = session.bargains.waiting_for(0, session.committed)
+    assert "never answered" in news.text
+
 
 def test_an_offer_is_made_and_answered_with_one_click(window):              # noqa: F811
     window.start(GameConfig(players=4, human_seat=0, bots=["heuristic"] * 4, seed=4))
