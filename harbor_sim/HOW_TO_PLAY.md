@@ -215,7 +215,7 @@ A delivery bid takes the amount and two Enters: for example **3**, **Enter** (th
 ### Several players at one computer
 Set **People at this screen** in the New game panel. Everyone uses the same screen and takes over when it is their turn.
 - A large panel in the company's colour calls the next person, for a turn, an answer or a secret bid. Until they press **Enter** or click it, nothing of theirs is shown and nothing can be done for them. It also tells what the person before them did.
-- The control strip always names the company at the controls, and their board has a white frame.
+- The control strip always names the company at the controls, and their company panel has a frame.
 - The scoring card lies face down in its owner's colour. Click it or press V to look at it. It is covered again as soon as your turn or answer is final.
 - The win bar knows your card, so it only shows while the card is open.
 - A sealed bid is on the screen while you choose it, so the others have to look away then. Afterwards nobody sees it, not even in the log, until all the bids are opened.
