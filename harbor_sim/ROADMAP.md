@@ -31,6 +31,7 @@ Rules that keep this working:
 - Any edit in `ai/native/` compiles the library again at the next start, even an edit to a comment.
 - The tutorial is a real game: `interact/lesson.py` sets the table, plays the rivals and holds the script as a table of steps (`STEPS`). A step is found from the state alone, so undo works. `gui/tutorial.py` only shows it.
 - Hints for new players are one row each in `gui/hints.py`: the words, when they fit and what gets a frame. What a player knows is kept by `gui/settings.py`.
+- Talk has one builder for every offer (`gui/offer_panel.py` over `interact/own_offer.py`) and one history for everybody (`interact/history.py`), read by the pages behind the company names (`gui/company_panel.py`). A new kind of promise is a row in `CHOICES` and a `Deed` with its words, never a panel of its own. A choice of several values has boxes to tick, a choice of one has none (`gui/choices.py`).
 - With several people at one screen, nothing may be shown or done for somebody before they took the controls (`session.handing`).
 - An action a player can take is one row of data in `interact/flows.py`. Mouse, menus and keys all drive the same flow.
 

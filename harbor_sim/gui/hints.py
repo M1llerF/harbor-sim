@@ -66,8 +66,11 @@ def _island(app) -> Rect:
 
 HINTS = (
     Hint("next", "Press Space or click NEXT to see the next move.", lambda app: app.holding, _block("end"), 6),
-    Hint("talk", "You can make deals with your rivals. Click a rival's name, or press T.",
+    Hint("talk", "You can make deals with one rival or with all of them. Click a rival's name, or press T.",
          lambda app: _opening(app) and app.session.bargains.on, _rival, once=True),
+    Hint("deals", "You have a deal. Click your own name, or press D, to see what was agreed.",
+         lambda app: _own_turn(app) and any(app.session.human in (pact.offer.speaker, pact.offer.to) for pact in app.session.bargains.running),
+         lambda app: app.scene.rect_of(purse(app.session.human), app.drawn_state), once=True),
     Hint("action", lambda app: f"You are {_colour(app)}. You have two actions a turn: pick one here, or click your board.",
          lambda app: _own_turn(app) and app.session.turn is None, _block("toolbar"), 4),
     Hint("end", "Nothing more to do? Press E or click END TURN.",

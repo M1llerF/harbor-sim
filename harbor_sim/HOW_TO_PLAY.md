@@ -84,14 +84,20 @@ They speak in bubbles from their ships, one conversation at a time. A bubble goe
 
 **Deals.** You can bargain with your rivals, as at a real table. It is only talk: no deal is binding, nobody pays for breaking one, and a rival may lie to you as you may lie to them.
 - **Click a rival's company panel** (or press **T**) for a short list of what you could say to them now, such as "Sell me blue at $1 from your factory". One click, or its number, says it. The **-** and **+** change the price, and a click on a crate with a small arrow changes its colour. You can do this at any time, also in a rival's turn.
-- **An offer to you** is a bubble with buttons: **Yes** (Y), **No** (N) and often a third one (O) that asks for a better price or for the same in return. You need not answer. The game goes on, and the offer lapses by itself after one round.
-- **The small balloon on a rival's company panel** says that you can click it to talk. It is grey, and white while you have a deal with them. Click the panel to see what was agreed. A yellow balloon means that an offer of theirs still waits: click the panel to see it again.
+- **Your own offer** (**0** in that list) puts anything together: to whom, what they should do, and what you do for it.
+  - **To** takes one rival, some of them or everyone. An offer to several counts as one, and each of them answers alone. All the answers come together in one panel, each with its own buttons.
+  - Boxes with a tick take several values: red and blue means that either will do, the crate in all colours means any. A boycott can be about several companies.
+  - **Name your price** and **you choose** leave a price or a number to them. **Make me an offer** and **let you choose** leave a whole side open: "Do not outbid me. What do you want for it?" They then answer with an offer of their own.
+  - **Time**: this turn, the next one, up to nine turns, once it is possible, until the next cargo is sold, or until the game ends. The line below your sentence says whose turns count.
+- **Behind each company's name** are pages, and **Tab** goes from one to the next. A rival has Talk, Deals and Profile: what they offered, kept and broke, whom they traded with, and what was claimed about them, with what speaks for it and against it. **Your own name** (or **D**) shows your deals: what is still to do, what became of the others, what was turned down, and all that was said. Click a line to see how it came about.
+- **An offer to you** is a bubble with buttons: **Yes** (Y), **No** (N) and **Counter** (O), which opens their offer the other way round for you to change. An offer that leaves something open has **Name it** instead of Yes. You need not answer. The game goes on, and the offer lapses by itself after one round.
+- **The small balloon on a rival's company panel** says that you can click it to talk. It is grey, and white while you have a deal with them. A yellow balloon means that an offer of theirs still waits: click the panel to answer it.
 - A deal does nothing by itself, each side has to do its part. Who agreed to buy still has to go there and buy. Who agreed to sell at a price still has to move the goods to that price (with **PRICE**, for example) and leave them there until the end of their turn.
-- If somebody else buys the goods first, the deal lapses and nobody broke it.
-- Each side has until the end of its next whole turn. Then the balloon is grey again, whether the deal was kept or not. The LOG tells what became of it, and the rivals remember who kept their word to them.
+- A promise is broken only if it could be kept and was not. If the time ran out, if it was never possible, or if somebody else bought the goods first, nobody broke it.
+- Unless you agreed on another time, each side has until the end of its next whole turn. Then the balloon is grey again, whether the deal was kept or not. The LOG tells what became of it, and the rivals remember who kept their word to them.
 - What is said stands in the LOG in light blue and in quotation marks. Moves are not in quotation marks: a rival's are grey, yours are orange.
 - **Before you break your word** the game tells you. An action that goes against a promise says so while you can still undo it, the panel at the end of your turn names every promise that you break, and Confirm asks once more. Enter goes back, **B** breaks it. A sealed bid asks before it counts.
-- Kept and broken promises are counted for everybody. The rival's panel shows how you two have kept your word, **Who's who** shows it for the whole table, and so do the final scores. What you say about your colours is not checked.
+- Kept and broken promises are counted for everybody. A company's Profile shows them, **Who's who** shows the whole table, and so do the final scores. What you say about your colours is not checked.
 - Everybody at the table hears every offer and every deal. If you ask Black to buy nothing from Purple, Purple knows.
 - **Offers and deals**, in the menu, turns all of it off.
 
@@ -203,7 +209,10 @@ You can play a whole game without the mouse. The keys follow the action that is 
 | **Enter** | Choose the highlighted option, set the amount, take the selection in a picking step, or **Done** |
 | **V** | Look at your scoring card, or cover it (with several players) |
 | **T** | Talk to a rival, first to one whose offer waits, again for the next one. **1** to **9** or **Enter** says a line, **Left** and **Right** change its price, **C** its colour |
-| **Y**, **N**, **O** | Answer an offer: yes, no, or the third button |
+| **D** | Your own deals, and all that was said |
+| **Tab** in a company's panel | The next page |
+| In your own offer | **Up** and **Down** go from line to line, **Left** and **Right** change one. **Space** ticks a box, a letter goes to the choice that begins with it, a digit sets a number. **Enter** makes the offer |
+| **Y**, **N**, **O** | Answer an offer: yes, no, or other terms |
 | **Backspace** | Take back the last choice or placement (a group move counts as one). With no action running, **Undo** |
 | **Esc** | One step back and never more: close a panel or the log, else clear the selection, else take back the last step of the action. The **right mouse button** does the same |
 | **G** | The game log |
@@ -229,7 +238,7 @@ Set **People at this screen** in the New game panel. Everyone uses the same scre
 - The scoring card lies face down in its owner's colour. Click it or press V to look at it. It is covered again as soon as your turn or answer is final.
 - The win bar knows your card, so it only shows while the card is open.
 - A sealed bid is on the screen while you choose it, so the others have to look away then. Afterwards nobody sees it, not even in the log, until all the bids are opened.
-- An offer to somebody else waits quietly until they are at the controls.
+- An offer to somebody else waits quietly until they are at the controls. Whoever takes over reads first what was said to them. What the others said among themselves is behind their own company's name (**D**), with a line where their last turn ended.
 - The table stays the way it is, with the first player's board at the bottom left.
 
 ### Your turn is undoable until you confirm it

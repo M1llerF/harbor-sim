@@ -139,6 +139,7 @@ class Bargaining:
         if self.bargain_panel is not None and self.bargain_panel.open and self.partner == session.human:
             self.bargain_panel.close()
             return
+        self.hints.did("deals")
         if self.unread == session.human:           # they were told that there is something to read
             page, self.unread = "said", None
         self.partner = session.human

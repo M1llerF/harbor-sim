@@ -106,6 +106,16 @@ PAGES = (
                      "one of your containers for each payment you miss, from the island first. The player on your right "
                      "chooses which."),
         ("At the end", f"Each loan you still have costs you ${C.LOAN_END_PENALTY}."))),
+    Page("Deals", "Deals with your rivals", ("panel",), (
+        ("Talk", "Click a rival's name, or press T. Pick a line, or make your own offer: to one rival, to some or to all."),
+        ("Leave open", "You can name several colours, let the others name a price, or ask what they want for it. Then they "
+                       "answer with an offer, and you say yes or no."),
+        ("Time", "Turns are those of whoever does it, and the first one that counts is their next. A deal can also last until the "
+                 "next cargo is sold, or until the game ends."),
+        ("Only talk", "Nobody has to keep a deal, and what is said may be a lie. Everybody hears all of it."),
+        ("Broken", "A promise is broken if it could be kept and was not. If the time ran out before it was possible, it is nobody's "
+                   "fault."),
+        ("Look back", "Your own name, or D, shows your deals and all that was said. A rival's name shows theirs."))),
     Page("Score", "The end and the score", ("card", "pad"), (
         ("The end", "When two colours of containers have run out, the game ends after that turn. The highest bids at "
                     "the Bank win."),
