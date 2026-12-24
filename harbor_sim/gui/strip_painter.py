@@ -276,7 +276,7 @@ class StripPainter(Sheet):
         if hot is None:
             return
         x0, y0, x1, y1 = (round(v) for v in (hot.rect.x0, hot.rect.y0 - TOP, hot.rect.x1, hot.rect.y1 - TOP))
-        for box in ((x0, y0, x1, y0 + 2), (x0, y1 - 2, x1, y1), (x0, y0, x0 + 2, y1), (x1 - 2, y0, x1, y1)):
+        for box in ((x0, y0, x1, y0 + 1), (x0, y1 - 1, x1, y1), (x0, y0, x0 + 1, y1), (x1 - 1, y0, x1, y1)):
             self.box(*box, "white")
 
     def end(self, can_undo=True, can_end=True, why=""):

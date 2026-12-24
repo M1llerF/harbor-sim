@@ -213,7 +213,7 @@ def _bank_lot(state: GameState, me: int, zone: ZoneId) -> str:
     if turn.called_bank or turn.won_bank_auction or state.end_triggered:
         return action(state, me, "Call Bank")
     if auction is not None:
-        other = "" if auction.lot == zone.key else f"{lot_name(kind, auction.lot).capitalize()} is being auctioned now. "
+        other = "" if auction.lot == zone.key else sentence(f"{lot_name(kind, auction.lot)} is being auctioned now") + " "
         return other + _outbid(state, me, auction)
     if (total(bank.container_lots[zone.key]) if kind is LotKind.CONTAINER else bank.cash_lots[zone.key]) == 0:
         return "This lot is empty, so there is nothing to bid for."
@@ -248,7 +248,13 @@ def place(state: GameState, me: int, zone: ZoneId) -> str:
     if kind in (K.BANK_LOT, K.BANK_CASH):
         return _bank_lot(state, me, zone)
     if kind is K.BANK_BID:
-        return action(state, me, "Call Bank")
+        turn, stores = state.turn_state, [state.players[me].board.district(side) for side in Side]
+        if (state.bank.auctions or turn.called_bank or turn.won_bank_auction or state.end_triggered
+                or turn.actions_used >= C.ACTIONS_PER_TURN):
+            return action(state, me, "Call Bank")
+        if not any(total(store.contents()) for store in stores):
+            return "You bid containers from your stores for the Bank's cash, and your stores are empty."
+        return "Here you bid containers for the Bank's cash. Drag some from your own stores onto this counter."
     if kind is K.BANK_HOLDING:
         return action(state, me, "Load") if mine else f"What {owner} wins at the Bank waits here for {owner}'s ship."
     if kind is K.DOCK:
