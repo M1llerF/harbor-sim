@@ -11,14 +11,15 @@ from typing import Optional
 from ..decisions import ChooseAction
 from ..interact.catalog import Entry
 from ..interact.draft import Verdict
-from ..interact import reasons
+from ..interact import reasons, wording
+from ..interact.bargains import RISKED
 from ..interact.flow_run import CardAction, Choose, Place
 from ..interact.reasons import sentence
 from ..moves import EndTurn, Sail
 from ..state import Location
 from ..zones import SUPPLY, Piece, ZoneId, ZoneKind
 from .animate import HUMAN_ANIMATION_MS, HUMAN_SHIP_MS
-from .dialogs import confirm_turn
+from .dialogs import confirm_turn, question
 from .drag import Selected
 from .geometry import Rect
 from .keys import Mode
@@ -232,9 +233,31 @@ class HumanPlay:
         """Confirms the turn at a commit point. The bots then carry on."""
         if self.session is None:
             return Verdict(False, "no game")
+        broken = self.session.breaking() if self.session.pending_commit else []
+        if broken:
+            self._ask_twice(broken, self._confirm)
+            return Verdict(False, "this breaks a promise")
+        return self._confirm()
+
+    def _confirm(self) -> Verdict:
         verdict = self.session.confirm_commit()
         self._after_human(verdict, self.session.moves_played)
         return verdict
+
+    def _ask_twice(self, fates: list, then) -> None:
+        """Whether the person means to break their word. Enter goes back."""
+        session = self.session
+        companies = session.companies
+        lines = [f"You promised {companies[fate.other]} that you would {wording.will(fate.term, companies)}. "
+                 + (f"If your bid is higher than {companies[fate.term.seat]}'s, you break your word." if fate.kind == RISKED
+                    else "This breaks your word.") for fate in fates]
+        let_down = list(dict.fromkeys(companies[fate.other] for fate in fates if fate.other not in session.humans))
+        after = f" {' and '.join(let_down)} will trust you less." if let_down else ""
+        self.panels.open(question(" ".join(lines) + f" Everyone will see it.{after}", "Break it", then, "Go back"))
+
+    def _break_word(self, move) -> None:
+        played = self.session.moves_played
+        self._after_human(self.session.break_word(move), played)
 
     def back(self) -> Verdict:
         """The confirm panel's Back: on with the turn, or into the latest action again at its last step."""
@@ -275,6 +298,9 @@ class HumanPlay:
         if not verdict:
             self.message(sentence(verdict.reason))
             self.refresh()
+            held, self.session.tempted = self.session.tempted, None
+            if held is not None:
+                self._ask_twice(held[0], lambda: self._break_word(held[1]))
             return
         self.message(self._outcome() if self.session.moves_played > played and self.session.turn is not None else "")
         self.selection.clear()  # what was selected has moved
@@ -288,6 +314,11 @@ class HumanPlay:
         """What the move just made has changed, where the table alone does not say it."""
         session = self.session
         moves = session.turn_moves()
+        before = session.breaking(but=1) if session.pending_commit is None else []
+        broken = [fate for fate in session.breaking() if fate not in before] if session.pending_commit is None else []
+        if broken:
+            said = " and ".join(f"{session.companies[fate.other]}: {wording.will(fate.term, session.companies)}" for fate in broken)
+            return f"That breaks your promise to {said}. UNDO takes it back."
         if moves and moves[-1] == Sail(Location.OCEAN) and session.pending_commit is None:
             return "Your ship is at sea now. To go on to a harbor, the Bank or the island, sail again. That is another action."
         if (moves and isinstance(moves[-1], Sail) and moves[-1].to is Location.HARBOR and moves[-1].anchor is None

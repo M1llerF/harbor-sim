@@ -42,7 +42,7 @@ from ..state import GameState, setup_game
 from ..view import observe
 from ..zones import ZoneId
 from . import describe
-from .bargains import Bargains
+from .bargains import Bargains, Fate
 from .bots import PERSON, make_bot
 from .catalog import ActionCatalog, Entry
 from .draft import Gesture, Verdict
@@ -104,7 +104,8 @@ class GameSession:
         self.flow: Optional[FlowRun] = None
         self.humans = self.config.humans
         self.human = self.humans[0] if self.humans else None
-        self.asks = False                              # whether the next person has to take the controls
+        self.asks = False                              # whether the next person has to take the controls, and a broken promise a second word
+        self.tempted: Optional[tuple[list[Fate], Move]] = None      # a sealed bid held back, and the promises it breaks
         self.taken: Optional[int] = None               # who took them last
         self.card_open = False                         # whether a shared screen shows the scoring card
         colors = [player.color for player in self.committed.players]
@@ -468,6 +469,18 @@ class GameSession:
         """The moves of the human's open turn."""
         return self.turn.moves() if self.turn is not None else []
 
+    def breaking(self, but: int = 0) -> list[Fate]:
+        """The promises that the person's open turn breaks as it stands, without its last `but` moves."""
+        applied = self.turn.applied[:len(self.turn.applied) - but] if self.turn is not None else []
+        moves = [(a.before.turn, a.move, a.events, a.after) for a in applied]
+        if applied and applied[-1].before.delivery is None and applied[-1].after.delivery is not None:
+            moves.append((applied[-1].before.turn, EndTurn(), (), applied[-1].after))      # (nothing can be done after a delivery)
+        return self.bargains.breaking(self.human, moves)
+
+    def break_word(self, move: Move) -> Verdict:
+        """The sealed bid that was held back is meant so."""
+        return self._play_human(move, meant=True)
+
     def turn_recap(self) -> Recap:
         """The human's open turn told step by step, for the confirmation."""
         recaps = Recaps(self.turn.checkpoint)
@@ -493,20 +506,24 @@ class GameSession:
         """Plays a whole move for the human and confirms any commit point it reaches (for scripts
         and tests). Raises IllegalMove, with the engine's reason, and changes nothing if it is not legal."""
         self.take()
-        verdict = self._play_human(move)
+        verdict = self._play_human(move, meant=True)
         if not verdict:
             raise IllegalMove(verdict.reason)
         if self.pending_commit:
             self.confirm_commit()
 
-    def _play_human(self, move: Move, flow: Optional[FlowRun] = None) -> Verdict:
+    def _play_human(self, move: Move, flow: Optional[FlowRun] = None, meant: bool = False) -> Verdict:
         """Applies a human move: actions and free moves go into the open turn, answers are committed at once.
-        `flow` is the finished flow that made the move, kept so that `back()` can reopen it."""
+        `flow` is the finished flow that made the move, kept so that `back()` can reopen it. A sealed bid that goes against
+        a promise is held back (`tempted`) unless it is `meant` so, as it cannot be undone."""
         if not self.human_to_move or self.pending_commit:
             return Verdict(False, "Confirm or undo your turn first." if self.pending_commit else "It is not your turn to decide.")
         if self.lesson is not None and (held := self.lesson.objects(self, move)):
             return Verdict(False, held)
         before = self.state
+        if self.asks and not meant and isinstance(move, Bid) and (staked := self.bargains.staked(self.human, move, before)):
+            self.tempted = staked, move
+            return Verdict(False, "")
         note = (len(self.log), self.moves_played, flow)
         try:
             if isinstance(before.pending, ChooseAction) or self.turn is not None:

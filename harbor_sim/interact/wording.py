@@ -172,6 +172,11 @@ def fate(doer: str, other: str, term: Term, kind: str, why: str, companies: Sequ
     return f"{doer} did not keep a promise to {other}: {what}." if kind == BROKEN else f"A deal of {doer} and {other} lapsed: {what}, but {why}."
 
 
+def record(kept: int, broken: int) -> str:
+    """How somebody has kept their word so far, or "" before the first promise is due."""
+    return ", ".join(f"{n} {what}" for n, what in ((kept, "kept"), (broken, "broken")) if n)
+
+
 def plain(message: Message, offer: Optional[Message], companies: Sequence[str]) -> str:
     """What a person says at the click of a button. `offer`: the one that an answer is about."""
     if message.act in (Act.ACCEPT, Act.DECLINE):

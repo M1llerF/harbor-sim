@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+from ..interact import wording
 from .panels import Button, Panel, Row, Words
 
 
 def whos_who(app) -> Panel:
     """Each rival's character and what they seem to be up to. It follows the game while it is open."""
     def rows() -> list[Row]:
-        found: list[Row] = []
+        session, found = app.session, []
+        for seat in session.humans:
+            record = wording.record(*session.bargains.word(seat))
+            if record:
+                found += [Words(session.companies[seat] if session.shared else "You", "yellow", gap=4 if found else 0),
+                          Words(f"Promises: {record}.", "white", 6)]
         for name, manner, now, habits, likes in readings(app.session):
             found += [Words(name, "yellow", gap=4 if found else 0), Words(manner, "grey2", 6), Words(now, "white", 6),
                       Words(habits, "grey1", 6), *([Words(likes, "white", 6)] if likes else [])]
@@ -24,7 +30,9 @@ def readings(session) -> list[tuple[str, str, str, str, str]]:
     found = []
     for seat in sorted(session.talk.speakers):
         reading, (friends, foes) = session.reading(seat), session.likes(seat)
-        likes = " ".join(f"{does} {' and '.join(them)}." for does, them in (("Likes", friends), ("Does not trust", foes)) if them)
+        record = wording.record(*session.bargains.word(seat))
+        likes = " ".join([f"Promises: {record}."] * bool(record) + [
+            f"{does} {' and '.join(them)}." for does, them in (("Likes", friends), ("Does not trust", foes)) if them])
         found.append((session.talk.names[seat], session.talk.personas[seat].manner,
                       f"{reading.now}: {reading.why}", reading.habits, likes))
     return found

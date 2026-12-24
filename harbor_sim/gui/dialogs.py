@@ -7,14 +7,16 @@ import random
 from typing import Callable, Mapping, Optional
 
 from .. import components as C
-from ..interact import describe
+from ..interact import describe, wording
 from ..interact.bots import BOT_KINDS, HOUSE_BOT, PERSON
 from ..interact.recap import Goods, Recap
 from ..interact.session import GameConfig, GameSession
 from ..interact.table_talk import PERSONAS
 from ..moves import EndTurn
+from ..parley import BROKEN
 from ..zones import ZoneKind
 from .art_layout import SEATS
+from .bargaining import Ended
 from .panels import Button, Entry, Item, Panel, Pick, Row, Table, Told, Two, Words
 
 STORE = {ZoneKind.FACTORY_LOT: "factory store", ZoneKind.HARBOR_LOT: "harbor store"}
@@ -228,6 +230,8 @@ def confirm_turn(session: GameSession, confirm: Callable, undo_last: Callable, b
     said = f"{'+' if change > 0 else '-'}${abs(change)}" if change else "no change"
     rows += [Words("", gap=-5), Table([[("Cash", "grey1"), (f"${then} before", "white"), (f"${now} now", "white"),
                                         (said, "green" if change > 0 else "orange" if change else "grey2")]])]
+    rows += [Ended(f"You break your promise to {session.companies[fate.other]}: {wording.will(fate.term, session.companies)}.",
+                   "orange", gap=3, kind=BROKEN) for fate in session.breaking()]
     rows.append(Words(session.pending_commit[:1].upper() + session.pending_commit[1:] + ".", "grey2", gap=3))
     buttons = [Button("Confirm", confirm, "Enter", go=True), Button("Undo last", undo_last, "Backspace")]
     if back is not None:
@@ -251,10 +255,13 @@ def final_scores(session: GameSession, new_game: Callable[[], object], learn: Ca
     def leave_for(command: Callable[[], object]) -> Callable:
         return lambda: (panel.close(), command())
     taught = session.lesson is not None
+    words = [f"{name} {kept} of {kept + broken}" for name, (kept, broken) in
+             ((name, session.bargains.word(seat)) for seat, name in enumerate(session.companies)) if kept + broken]
     panel = Panel("That was the lesson" if taught else "Final scores", [
         Words(headline, "yellow"), Words("", gap=-6), Table(rows, ("Player", "Cash", "Island", "Left", "Loans", "Total", "Stock", "Card")),
         Words("Total = cash + island + what is left on ship, Bank and harbor - $11 a loan. Ties go to the most factory "
-              "stock. A card's colours are worth $10, $10 or 5, $6, $4 and $2.", "grey2", gap=4)],
+              "stock. A card's colours are worth $10, $10 or 5, $6, $4 and $2.", "grey2", gap=4),
+        *([Words(f"Promises kept: {', '.join(words)}.", "grey1", gap=4)] if words else [])],
         lambda: [Button("Play a real game" if taught else "New game", leave_for(new_game), "N", go=True),
                  *([Button("Do it again", leave_for(learn), "D")] if taught else []), Button("Close", panel.close, "Esc")], room=330)
     return panel

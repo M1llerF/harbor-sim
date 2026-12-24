@@ -90,6 +90,9 @@ They speak in bubbles from their ships, one conversation at a time. A bubble goe
 - If somebody else buys the goods first, the deal lapses and nobody broke it.
 - Each side has until the end of its next whole turn. Then the balloon is grey again, whether the deal was kept or not. The LOG tells what became of it, and the rivals remember who kept their word to them.
 - What is said stands in the LOG in light blue and in quotation marks. Moves are not in quotation marks: a rival's are grey, yours are orange.
+- **Before you break your word** the game tells you. An action that goes against a promise says so while you can still undo it, the panel at the end of your turn names every promise that you break, and Confirm asks once more. Enter goes back, **B** breaks it. A sealed bid asks before it counts.
+- Kept and broken promises are counted for everybody. The rival's panel shows how you two have kept your word, **Who's who** shows it for the whole table, and so do the final scores. What you say about your colours is not checked.
+- Everybody at the table hears every offer and every deal. If you ask Black to buy nothing from Purple, Purple knows.
 - **Offers and deals**, in the menu, turns all of it off.
 
 **The win bar** stands beside your board, as in chess programs. It shows how likely you are to win, and the white line on it is an even share.

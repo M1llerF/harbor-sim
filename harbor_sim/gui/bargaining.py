@@ -208,6 +208,10 @@ class Bargaining:
             what = {KEPT: "kept", BROKEN: "broke"}.get(fate.kind)
             text = f"{who} {what} a promise" if what else "It came to nothing"
             rows.append(Ended(f"{text}: {wording.will(fate.term, companies)}", "grey2", kind=fate.kind))
+        records = [f"{who}: {found}" for who, found in (("You", wording.record(*session.bargains.word(me, seat))),
+                                                        (companies[seat], wording.record(*session.bargains.word(seat, me)))) if found]
+        if records:
+            rows.append(Words(f"Promises so far. {'. '.join(records)}.", "grey1", gap=2))
         number = 1
         said: set = set()
         found = [self.dialled[idea.kind] if idea.kind in self.dialled else idea for idea in session.ideas(seat)]

@@ -13,11 +13,14 @@ one not again for a while, and none at all to somebody who never answers, until 
 
 from __future__ import annotations
 
+from copy import copy
 from dataclasses import dataclass
 from typing import Callable, Iterable, Optional, Sequence
 
+from ..components import LOAN_AMOUNT
 from ..decisions import ChooseAction, ChooseBid
-from ..parley import KEPT, LAPSED, REFRAINS, Act, Deed, Message, Pact, Parley, Term, bought_from, for_sale, on_offer
+from ..moves import Bid
+from ..parley import BROKEN, KEPT, LAPSED, REFRAINS, Act, Deed, Message, Pact, Parley, Term, bought_from, breaks, for_sale, on_offer
 from ..state import GameState, Side
 from . import wording
 from .table_talk import TableTalk
@@ -26,11 +29,12 @@ MOST_SAID = 3        # messages that are taken from one answer of a bot
 IGNORED = 3          # offers in a row without an answer, after which bots leave a person alone
 AGAIN = 3            # rounds before a bot asks a person for the same thing again
 OFFER, ANSWER = "offer", "answer"    # kinds of news, beside what can become of a promise
+RISKED = "risked"    # a promise that a sealed bid breaks if it is the higher one
 
 
 @dataclass(frozen=True)
 class Fate:
-    """What became of a promise that `doer` gave to `other`: KEPT, BROKEN or LAPSED."""
+    """What became of a promise that `doer` gave to `other`: KEPT, BROKEN or LAPSED. RISKED only before a move is made."""
     doer: int
     other: int
     term: Term
@@ -94,6 +98,39 @@ class Bargains:
         """How the promises between two seats ended, the newest last."""
         return [fate for fate in self.fates if {fate.doer, fate.other} == {a, b}]
 
+    def word(self, seat: int, to: Optional[int] = None) -> tuple[int, int]:
+        """How many promises a seat has kept and broken so far, to one other seat or to all."""
+        kinds = [fate.kind for fate in self.fates if fate.doer == seat and to in (None, fate.other)]
+        return kinds.count(KEPT), kinds.count(BROKEN)
+
+    # --- before a move is final ----------------------------------------------------------------------
+    def breaking(self, seat: int, moves: Sequence[tuple]) -> list[Fate]:
+        """The promises of a seat that its moves would break, each (turn, move, events, state after it). Nothing is settled yet."""
+        found = []
+        for pact in self.running if self.on else ():
+            trial, offer = copy(pact), pact.offer
+            for turn, move, events, after in moves:
+                for side, kind in trial.follow(turn, seat, move, events, after):
+                    doer, other, term = ((offer.to, offer.speaker, offer.ask) if side == "asked" else
+                                         (offer.speaker, offer.to, offer.give))
+                    if kind == BROKEN and doer == seat:
+                        found.append(Fate(doer, other, term, kind, pact))
+        return found
+
+    def staked(self, seat: int, bid: Bid, before: GameState) -> list[Fate]:
+        """The promises that a sealed bid would break, or may break: nobody knows the other bids yet."""
+        found, delivery, funds = [], before.delivery, before.players[seat].cash + LOAN_AMOUNT * bid.loans
+        for pact in self.running if self.on else ():
+            term, who, left = pact.open[0]
+            if who != seat or left is None:
+                continue
+            low = term.deed is Deed.BID and term.seat == delivery.deliverer and not delivery.runoff and bid.amount < term.price <= funds
+            if low or breaks(term, seat, bid, before):
+                other = pact.offer.speaker if seat == pact.offer.to else pact.offer.to
+                found.append(Fate(seat, other, term, BROKEN if low else RISKED, pact))
+        return found
+
+    # --- what a person has not heard yet -------------------------------------------------------------
     def waiting_for(self, seat: int, state: GameState) -> list[News]:
         """What this person has not heard yet, in order, then the offers that wait for their answer."""
         return self.news.get(seat, []) + [
