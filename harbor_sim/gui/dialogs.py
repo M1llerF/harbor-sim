@@ -4,7 +4,7 @@ final scores, the keyboard shortcuts, and a plain question or message."""
 from __future__ import annotations
 
 import random
-from typing import Callable, Iterable, Mapping, Optional
+from typing import Callable, Mapping, Optional
 
 from .. import components as C
 from ..interact import describe
@@ -15,7 +15,7 @@ from ..interact.table_talk import PERSONAS
 from ..moves import EndTurn
 from ..zones import ZoneKind
 from .art_layout import SEATS
-from .panels import Button, Entry, Panel, Pick, Row, Table, Told, Two, Words
+from .panels import Button, Entry, Item, Panel, Pick, Row, Table, Told, Two, Words
 
 STORE = {ZoneKind.FACTORY_LOT: "factory store", ZoneKind.HARBOR_LOT: "harbor store"}
 LENGTHS = tuple(C.CONTAINERS_PER_COLOR)
@@ -24,12 +24,13 @@ BRAINS = {3: ("house", "heuristic", "heuristic"), 4: ("house", "evolved", "heuri
 SHORTCUTS = (
     ("Space", "Next: on to the rivals' next move"),
     ("Shift+Space", "On to the end of this rival's turn"),
-    ("B P F H", "Build, Produce, Factory buy, Harbor buy"),
-    ("S R C L", "Sail, Reprice, Call the Bank, Load"),
+    ("B M F H", "Build, Make (or P), Buy from a factory, harbor"),
+    ("S R C L", "Sail, Price, Call the Bank, Load"),
     ("+  -", "Take a loan, repay one"),
     ("E", "End the turn"),
     ("Backspace", "Undo: the last step, or the last move"),
     ("Esc, right mouse button", "One step back, or close a panel"),
+    ("Esc or F10", "The menu, when nothing is open"),
     ("Arrows and Enter", "Go along the buttons, press one"),
     ("1 to 9, arrows, Enter", "Choose an option, or type an amount"),
     ("Up Down, Left Right", "An amount: 1 or 5 more or less"),
@@ -42,7 +43,7 @@ SHORTCUTS = (
     ("Ctrl+A", "Select all of them here"),
     ("Enter", "Take what is selected, or finish"),
     ("Delete", "Take a container back out of your bid"),
-    ("G, M", "The game log, the menu"),
+    ("G", "The game log"),
     ("V", "Look at your card, or cover it (with several players)"),
     ("T", "Talk to a rival, again for the next one"),
     ("Y, N, O", "Answer an offer: yes, no, the third button"),
@@ -62,7 +63,8 @@ def deal_companies(rng: random.Random, kept: Mapping[int, C.PlayerColor] = {}) -
 
 class Setup:
     """A new game's settings: each choice, and the `GameConfig` they make. `before`: the settings of the
-    game before. The bots and companies chosen by hand there stay. The other companies are dealt again."""
+    game before. The bots and companies chosen by hand there stay. The other companies are dealt again, and with them
+    who plays how well. After that a seat keeps its bot, whatever is changed at another one."""
 
     def __init__(self, evolved_available: bool, evolved_note: str, previous: Optional[GameConfig] = None,
                  before: Optional["Setup"] = None):
@@ -78,12 +80,20 @@ class Setup:
         self.seed = ""
         self.bots: dict[int, str] = dict(before.bots) if before is not None else {      # those chosen by hand
             seat: kind for seat, kind in enumerate(previous.bots) if kind in (*self.kinds, PERSON)}
+        self.more = False                         # whether the settings for later are open
+        self._cast()
 
     @property
     def kinds(self) -> list[str]:
         """The bots that can play now. The house bot joins them once it is ready."""
         missing = {"house": not HOUSE_BOT.ready, "evolved": self.evolved_problem}
         return [kind for kind in BOT_KINDS if not missing.get(kind)]
+
+    def _cast(self) -> None:
+        """Gives each seat its usual brain: the most cunning character at the table gets the strongest."""
+        rivals = [self.companies.index(colour) for colour in PERSONAS if colour in self.companies[:self.players]]
+        rivals = [seat for seat in rivals if seat != self.human]
+        self.usual = dict(zip(rivals, BRAINS[self.players]))
 
     def set_company(self, seat: int, colour: C.PlayerColor) -> None:
         """A company chosen by hand. The seat that had it gets this one's."""
@@ -97,20 +107,39 @@ class Setup:
         """You take your company along to another seat."""
         if None not in (seat, self.human):
             self.set_company(seat, self.companies[self.human])
-            if self.bots.get(seat) == PERSON:             # the two of you change places
-                self.bots[self.human] = self.bots.pop(seat)
+            for held in (self.bots, self.usual):          # the two of you change places
+                if seat in held:
+                    held[self.human] = held.pop(seat)
         self.human = seat
+        self.usual.setdefault(0 if seat is None else seat, "heuristic")
 
     def set_players(self, count: int) -> None:
         self.players = count
         if self.human is not None:
             self.set_human(min(self.human, count - 1))
+        self._cast()
+
+    @property
+    def people(self) -> int:
+        """How many people play at this screen."""
+        return 0 if self.human is None else 1 + sum(self.bots.get(seat) == PERSON for seat in self.others)
+
+    @property
+    def others(self) -> list[int]:
+        return [seat for seat in range(self.players) if seat != self.human]
+
+    def set_people(self, count: int) -> None:
+        if count == 0 or self.human is None:
+            self.set_human(0 if count else None)
+        while count and self.people != count:
+            here = [seat for seat in self.others if self.bots.get(seat) == PERSON]
+            if self.people > count:
+                del self.bots[here[-1]]
+            else:
+                self.bots[next(seat for seat in self.others if seat not in here)] = PERSON
 
     def bot(self, seat: int) -> str:
-        people = {other for other in range(self.players) if other == self.human or self.bots.get(other) == PERSON}
-        rivals = [colour for colour in PERSONAS if colour in self.companies[:self.players]
-                  and self.companies.index(colour) not in people - {seat}]
-        usual = BRAINS[self.players][rivals.index(self.companies[seat])]
+        usual = self.usual.get(seat, "heuristic")
         usual = usual if usual in self.kinds else "heuristic"
         kind = self.bots.get(seat, usual)
         return usual if kind == PERSON and self.human is None else kind
@@ -123,42 +152,45 @@ class Setup:
     def rows(self) -> list[Row]:
         def put(name: str) -> Callable:
             return lambda value: setattr(self, name, value)
-        def companies(seat: int, label: str, among: Iterable) -> Pick:
-            return Pick(label, [(c, c.value.title()) for c in among], self.companies[seat],
-                        lambda colour: self.set_company(seat, colour), w)
-        w = 78
-        others = [(kind, BOT_KINDS[kind]) for kind in self.kinds]
+        w = 106
+        kinds = [(kind, BOT_KINDS[kind]) for kind in self.kinds]
         if self.human is not None:
-            others.append((PERSON, "Another player"))
-        mine = None if self.human is None else self.companies[self.human]
+            kinds.append((PERSON, "A person, here"))
         rows: list[Row] = [
             Pick("Players", [(n, str(n)) for n in SEATS], self.players, self.set_players, w),
-            Pick("Game length", [(length, length.title()) for length in LENGTHS], self.length, put("length"), w),
-            Pick("Your seat", [*((k, f"Seat {k + 1}") for k in range(self.players)), (None, "None: watch the bots")],
-                 self.human, self.set_human, w),
-            *([] if mine is None else [companies(self.human, "Your colour", C.PLAYER_COLORS)]),
-            Entry("Seed", self.seed, put("seed"), "random", w),
-            Words("Who plays. The first player is drawn at random.", "yellow", gap=4), Words("", gap=-6)]
-        for seat in range(self.players):
-            label = f"Seat {seat + 1}"
-            if seat == self.human:
-                rows.append(Two(Pick(label, [(mine, mine.value.title())], mine, lambda _: None, w),
-                                Pick("", [(None, "You")], None, lambda _: None)))
-            else:
-                rows.append(Two(companies(seat, label, [c for c in C.PLAYER_COLORS if c is not mine]),
-                                Pick("", others, self.bot(seat),
-                                     lambda kind, seat=seat: self.bots.__setitem__(seat, kind))))
+            Pick("People at this screen", [(1, "1, just me"), *((n, str(n)) for n in range(2, self.players + 1)), (0, "0, watch the bots")],
+                 self.people, self.set_people, w)]
+        if self.human is not None:
+            rows.append(Pick("Your company", [(c, c.value.title()) for c in C.PLAYER_COLORS], self.companies[self.human],
+                             lambda colour: self.set_company(self.human, colour), w))
+        rows.append(Words("", gap=-6))
+        person, rival = 1, 0
+        for seat in self.others:
+            here = self.human is not None and self.bots.get(seat) == PERSON
+            person, rival = person + here, rival + (not here)
+            free = [c for c in C.PLAYER_COLORS if self.human is None or c is not self.companies[self.human]]
+            rows.append(Two(Pick(f"Person {person}" if here else f"Rival {rival}",
+                                 [(c, c.value.title() if here else f"{PERSONAS[c].name}, {c.value}") for c in free],
+                                 self.companies[seat], lambda colour, seat=seat: self.set_company(seat, colour), w),
+                            Pick("", kinds, self.bot(seat), lambda kind, seat=seat: self.bots.__setitem__(seat, kind))))
         if HOUSE_BOT.preparing:
-            rows.append(Words("House bot: getting ready, about 20 seconds the first time.", "grey2", gap=3))
-        for bot, problem in (("House", HOUSE_BOT.problem), ("Evolved", self.evolved_problem)):
+            rows.append(Words("The strongest rival is getting ready, about 20 seconds the first time.", "grey2", gap=3))
+        for bot, problem in (("strongest", HOUSE_BOT.problem), ("strong", self.evolved_problem)):
             if problem:
-                rows.append(Words(f"{bot} bot: not available ({problem})", "grey2", gap=3))
+                rows.append(Words(f"The {bot} rival cannot play here ({problem}).", "grey2", gap=3))
+        rows.append(Item("Fewer settings" if self.more else "More settings", lambda: put("more")(not self.more)))
+        if self.more:
+            rows += [Words("", gap=-7), Pick("Game length", [(length, length.title()) for length in LENGTHS], self.length, put("length"), w)]
+            if self.human is not None:
+                rows.append(Pick("Your seat", [(k, f"Seat {k + 1}") for k in range(self.players)], self.human, self.set_human, w))
+            rows += [Entry("Seed", self.seed, put("seed"), "random", w),
+                     Words("The first player is drawn at random. The same seed gives the same game.", "grey2", gap=1)]
         return rows
 
     def panel(self, start: Callable[[GameConfig], object], cancel: Callable[[], object], leaving: bool = False,
-              rules: Callable[[], object] = lambda: None) -> Panel:
+              rules: Callable[[], object] = lambda: None, learn: Optional[Callable[[], object]] = None, new: bool = False) -> Panel:
         """The settings' panel. It closes when a game starts. `leaving`: there is no game to go back to.
-        `rules` opens the rules over it."""
+        `rules` opens the rules over it, `learn` starts the tutorial, and `new` offers it in a line."""
         def begin() -> None:
             panel.close()
             start(self.config())
@@ -166,8 +198,10 @@ class Setup:
         def stop() -> None:
             panel.close()
             cancel()
-        panel = Panel("HARBOR SIM  New game", self.rows,
-                      [Button("Start", begin, "Enter", go=True), Button("Rules", rules, "F1"),
+        offer = [Words("New here? Press L: a short game teaches you how to play.", "yellow"), Words("", gap=-6)] if new and learn else []
+        panel = Panel("HARBOR SIM  New game", lambda: offer + self.rows(),
+                      [Button("Start", begin, "Enter", go=True), *([Button("Learn to play", learn, "L")] if learn else []),
+                       Button("Rules", rules, "F1"),
                        Button("Quit" if leaving else "Cancel", stop, "Esc")],
                       escape=(lambda: None) if leaving else stop)
         return panel
@@ -188,7 +222,7 @@ def confirm_turn(session: GameSession, confirm: Callable, undo_last: Callable, b
     if filled:
         later = session.turn.applied[-2 if isinstance(session.turn.applied[-1].move, EndTurn) else -1].note[2]
         taken_back = "" if later is not None and later.filled else " Set prices takes back what you did after it."
-        rows += [Words(f"You set no price here, so the game did.{taken_back}", "orange", gap=4),
+        rows += [Words(f"The game chose these prices, because you gave none.{taken_back}", "orange", gap=4),
                  Table([[Goods((g.token.color.value,) * g.count), (f"${g.dst.key} in your {STORE[g.dst.kind]}", "white")]
                         for g in filled])]
     said = f"{'+' if change > 0 else '-'}${abs(change)}" if change else "no change"

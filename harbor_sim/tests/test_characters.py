@@ -13,17 +13,26 @@ from .builders import needs_house_bot
 BLACK, PURPLE, TEAL, ORANGE = PlayerColor.BLACK, PlayerColor.PURPLE, PlayerColor.TEAL, PlayerColor.ORANGE
 
 
-def test_the_most_cunning_character_gets_the_strongest_brain(monkeypatch):
+def test_the_most_cunning_character_gets_the_strongest_brain_and_seats_do_not_disturb_each_other(monkeypatch):
     monkeypatch.setattr(Setup, "kinds", ["house", "heuristic", "evolved", "random"])
-    setup = Setup(True, "", GameConfig(players=4, human_seat=0, colors=(ORANGE, TEAL, BLACK, PURPLE)))
-    for seat, color in enumerate((ORANGE, TEAL, BLACK, PURPLE)):
-        setup.set_company(seat, color)
-    assert setup.config().bots[1:] == ["heuristic", "house", "evolved"]
+    for _ in range(20):
+        setup = Setup(True, "", GameConfig(players=4, human_seat=0, colors=(ORANGE, TEAL, BLACK, PURPLE)))
+        rivals = sorted((1, 2, 3), key=lambda seat: list(PERSONAS).index(setup.companies[seat]))
+        assert [setup.bot(seat) for seat in rivals] == ["house", "evolved", "heuristic"]
+    before = setup.config()
+    for color in PERSONAS:                                   # other companies and other people, but the same brains
+        setup.set_company(1, color)
+        assert setup.config().bots[1:] == before.bots[1:]
+    setup.set_people(2)
+    assert setup.people == 2 and setup.config().humans == (0, 1) and setup.config().bots[2:] == before.bots[2:]
+    setup.set_people(4)
+    assert setup.config().humans == (0, 1, 2, 3)
+    setup.set_people(0)
+    assert setup.config().human_seat is None and setup.config().bots[1:] == before.bots[1:]
+    setup.set_people(1)
+    assert setup.config().humans == (0,) and setup.config().bots[1:] == before.bots[1:]
     setup.set_players(3)
-    assert setup.config().bots[1:] == ["heuristic", "house"]
-    setup.set_players(4)
-    setup.set_company(0, BLACK)                    # the person is Mr. Crane now
-    assert setup.config().bots[1:] == ["evolved", "heuristic", "house"]
+    assert sorted(setup.config().bots[1:]) == ["heuristic", "house"]
 
 
 @needs_house_bot
