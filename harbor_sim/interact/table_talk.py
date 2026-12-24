@@ -27,7 +27,7 @@ from ..events import AuctionOutbid, AuctionWon, BidsRevealed, LoanChanged
 from ..feelings import Feelings
 from ..moves import (AcceptBid, BuildFactory, BuildWarehouse, BuyOut, CashBid, EndTurn, FactoryPurchase, HarborPurchase,
                      Move, RaiseBankBid, Sail, StartBankAuction)
-from ..parley import BROKEN, KEPT, REFRAINS, Act, Deed, Message, Term
+from ..parley import BROKEN, KEPT, OPEN, REFRAINS, Act, Deed, Message, Term, held
 from ..state import GameState, Location, LotKind, total
 from . import voice_lines, wording
 
@@ -392,12 +392,21 @@ class TableTalk:
         """The line that puts a message into words."""
         return next((s for _, s in reversed(self.speeches) if number in s.numbers), None)
 
+    @staticmethod
+    def _lacks(seat: int, asked: Term, state: GameState) -> str:
+        """Why a sale is turned down, if everybody can see that the goods are not there."""
+        if asked.deed is not Deed.SELL:
+            return ""
+        wanted, there = 1 if asked.count is OPEN else asked.count, held(asked, state.players[seat].board.district(asked.side))
+        return "" if there >= wanted else f"I have only {there}." if there else "I have none."
+
     def _voiced(self, message: Message, offer: Optional[Message], state: GameState) -> str:
         seat, ask, give = message.speaker, message.ask, message.give
         if message.act in (Act.ACCEPT, Act.DECLINE):
             special = f"{message.act.value}_{offer.ask.deed.value}"            # (what has no short name has lines of its own)
-            return self._line(seat, special if special in voice_lines.KINDS else message.act.value, {"deal": wording.deal(offer.ask, self.companies),
+            said = self._line(seat, special if special in voice_lines.KINDS else message.act.value, {"deal": wording.deal(offer.ask, self.companies),
                                                         "do": wording.will(offer.ask, self.companies)})
+            return f"{said} {self._lacks(seat, offer.ask, state)}".rstrip() if message.act is Act.DECLINE else said
         if message.act is Act.CLAIM:
             if give.deed is Deed.PURSE and _bids_now(state, seat):
                 seller = state.delivery.deliverer

@@ -2,14 +2,18 @@
 
 from dataclasses import replace
 
+import pytest
+
 from harbor_sim import components as C
+from harbor_sim.components import Color
 from harbor_sim.engine import apply_events
 from harbor_sim.interact import voice_lines
 from harbor_sim.interact.bots import load_evolved_params
 from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.interact.table_talk import PERSONAS, TableTalk
-from harbor_sim.state import setup_game
-from harbor_sim.tests.builders import needs_house_bot
+from harbor_sim.parley import Act, Deed, Message, Term
+from harbor_sim.state import Side, setup_game
+from harbor_sim.tests.builders import needs_house_bot, stock
 
 
 def played(players=4, seed=3, human=None, bargaining=False):
@@ -78,3 +82,16 @@ def test_the_house_bot_says_what_it_really_suspects():
         color, sure = house.suspicion(about)
         assert color in C.COLORS and 0.2 < sure <= 1 and session.talk._hunch(0, about) == (color, sure)
     assert session.talk.suspicion(1, 0) is None
+
+
+@pytest.mark.parametrize("there, reason", ((0, "I have none."), (1, "I have only 1."), (2, "")))
+def test_a_refused_sale_says_that_the_goods_are_not_there(there, reason):
+    session = GameSession(GameConfig(players=3, human_seat=0, bots=["heuristic"] * 3, seed=2))
+    state, board = session.committed, session.committed.players[1].board
+    for lot in board.factory_district.lots.values():
+        lot.clear()
+    stock(state, board.factory_district.lots[2], Color.RED, there)
+    session.bargains.say(Message(0, Act.OFFER, 1, Term(Deed.SELL, Color.RED, Side.FACTORY, 2, count=2)), state, 0)
+    said = session.bargains.say(Message(1, Act.DECLINE, 0, about=0), state, 0)
+    text = session.talk.speech_of(said.number).text
+    assert text.endswith(reason) if reason else "I have" not in text
