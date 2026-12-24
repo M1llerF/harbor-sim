@@ -34,6 +34,8 @@ class Rival:
         self.ignored = 0                                  # offers of ours without any answer
         self.taken = self.refused = self.kept = self.broken = 0
         self.truth = [0.4, 2.0]                           # claims that looked true, and false
+        self.claimed = {}                                 # what they said of whom: saying it again proves nothing
+        self.streak = 0                                   # refusals in a row
         self.rest_until = 0                               # after a refusal we leave them alone for a while
 
     @property

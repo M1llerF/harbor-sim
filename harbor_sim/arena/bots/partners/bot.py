@@ -9,7 +9,8 @@ The brain plays the game. The character decides what is said and whether a promi
 - dishonest takes everything, makes generous offers, keeps only what it wanted to do anyway, lies about its card
 - opportunist takes what it can do, and keeps its word when that is about as good as its own plan
 - refuser hears everything and declines
-- silent has no `talk` at all, so it is the plain brain"""
+- silent has no `talk` at all, so it is the plain brain
+An offer that leaves something open gets the usual answer of interact/suggest.py, from all but the refuser."""
 
 import random
 from collections import Counter
@@ -24,6 +25,7 @@ from harbor_sim.arena.sdk import AgentBot, Follower, legal, sample_world
 from harbor_sim.containers import Lots
 from harbor_sim.decisions import ChooseAction, ChooseBid
 from harbor_sim.engine import IllegalMove, step
+from harbor_sim.interact.suggest import counter
 from harbor_sim.moves import Bid, FactoryPurchase, HarborPurchase, Produce, Reprice, Sail
 from harbor_sim.parley import COUNTERS, Act, Deed, Message, Term, did
 from harbor_sim.state import Location, Side, total
@@ -49,7 +51,7 @@ class Partner:
         move = self.brain.choose(obs)
         if self.character in ("cooperative", "opportunist"):
             for term in self._duties(obs.seat):
-                move = self._keep(term, obs, move)
+                move = self._keep(self._one(term, obs), obs, move)
         if self.character == "cooperative" and isinstance(move, FactoryPurchase) and self._saves_room(obs.seat):
             room = obs.view.me.board.harbor_space
             if len(move.bought) >= room:
@@ -61,6 +63,11 @@ class Partner:
         """Whether it promised to buy from a factory once the other has the goods out."""
         return any(p.offer.speaker == me and p.asked is None and p.offer.give and p.offer.give.deed is Deed.BUY
                    and p.offer.ask.side is Side.FACTORY for p in self.follower.pacts)
+
+    def _one(self, term, obs):
+        """Of several colours the first that it can do now."""
+        ways = [replace(term, color=color) for color in term.colors] if len(term.colors) > 1 else [term]
+        return next((way for way in ways if self._able(way, obs)), ways[0])
 
     def _duties(self, me):
         """The promises that are due now. In a sale both sides may go ahead."""
@@ -159,9 +166,12 @@ class Partner:
     def _answer(self, offer, obs):
         def reply(act, **terms):
             return Message(obs.seat, act, offer.speaker, about=offer.number, **terms)
+        if offer.is_open and self.character != "refuser":
+            named = counter(offer, obs.view.state)
+            return reply(Act.DECLINE) if named is None else named
         if self.character == "dishonest":
             return reply(Act.ACCEPT)
-        if self.character == "refuser" or not self._able(offer.ask, obs):
+        if self.character == "refuser" or not self._able(self._one(offer.ask, obs), obs):
             return reply(Act.DECLINE)
         if self.character == "opportunist":
             return reply(Act.ACCEPT)
@@ -193,7 +203,7 @@ class Partner:
         if term.deed is Deed.SHIP:
             return me.ship.cargo[term.color] > 0
         if term.deed is Deed.SHUN:
-            return term.seat != obs.seat
+            return obs.seat not in term.seats
         return term.price is None or me.cash >= term.price * term.count and term.seat != obs.seat
 
     def _fair(self, offer, obs):
@@ -206,7 +216,7 @@ class Partner:
         if term.deed is Deed.BID:
             most = int(0.7 * self._worth(obs))
             return replace(term, price=min(term.price, most)) if most > 1 else None
-        if term.deed is Deed.SHUN and self._leader(obs) != term.seat:
+        if term.deed is Deed.SHUN and self._leader(obs) not in term.seats:
             return None
         return term if term.deed in (Deed.MAKE, Deed.SHIP) or offer.give is not None else None
 

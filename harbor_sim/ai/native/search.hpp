@@ -256,7 +256,9 @@ inline double judge(const State& s, const Rivals& rivals, const Table& base, con
 // standard error, then how often each half was kept, and how often it would have been without a deal.
 constexpr int DEAL_ROW = 2 * MAXP + 4;
 inline int weighDeals(const State& s, const Rivals& rivals, const Table& base, const Population& pop, int me, const Duty* standing, int ns,
-                      const Duty* deals, int count, int until, int sims, double seconds, uint64_t seed, double* out) {
+                      const Duty* given, int count, int until, int sims, double seconds, uint64_t seed, double* out) {
+  std::vector<Duty> deals(given, given + 2 * count);
+  for (int i = 0; i < count; i++) { if (deals[2 * i + 1].t.deed < 0) deals[2 * i].mate = 0; for (int h = 0; h < 2; h++) if (deals[2 * i + h].after < 0) look(deals[2 * i + h], s); }
   Table t = base; rivals.cards.marginals(t.bel[me]); const double start = now();
   for (int i = 0; i < s.n; i++) if (i != me) t.mem[i] = rivals.mem[i];
   Rng rng(seed); std::vector<double> sum((count + 1) * DEAL_ROW, 0.0); int k = 0;
@@ -270,8 +272,8 @@ inline int weighDeals(const State& s, const Rivals& rivals, const Table& base, c
       State g = world; Table gt = wt; Rng pr(own ^ 0xABCDEF); Pacts p; Rng pw(own ^ 0x5EED);
       for (int i = 0; i < ns; i++) { p.d[p.n] = standing[i]; p.live[p.n++] = pw.uni() < standing[i].chance; }
       const int first = p.n;
-      if (j) for (int h = 0; h < 2; h++) { Duty d = deals[2 * (j - 1) + h]; if (d.t.deed < 0) break; if (h) d.after = first; p.d[p.n] = d; p.live[p.n++] = pw.uni() < d.chance; }
-      std::vector<Duty> all; if (!j) all.assign(deals, deals + 2 * count);     // without a deal: who does it all the same
+      if (j) for (int h = 0; h < 2; h++) { Duty d = deals[2 * (j - 1) + h]; if (d.t.deed < 0) break; if (h && d.after >= 0) d.after = first; p.d[p.n] = d; p.live[p.n++] = pw.uni() < d.chance; }
+      std::vector<Duty> all; if (!j) all = deals;     // without a deal: who does it all the same
       while (!g.over && g.turn < s.turn + 300 && !(g.turn >= until && g.pend == P_ACTION && g.used == 0)) {
         if (j || !count) { playMove(g, gt, pr, &p); continue; }
         Move m = honestMove(g, gt, pr, p.d, p.n, p.live); const int turn = g.turn, before = moment(g), actor = g.actor;

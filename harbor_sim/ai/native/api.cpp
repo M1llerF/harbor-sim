@@ -211,6 +211,9 @@ API void house_deal_net(int h1, int h2, const float* w) {
 }
 // Talk (talk.hpp).
 API int house_duty_size() { return sizeof(Duty); }
+API int house_possible(const State* s, const Term* t) { return possible(*t, *s); }
+// Notes what can be done right away of each duty that is due, when a deal is made.
+API void house_begin(Duty* d, int nd, const State* s) { for (int k = 0; k < nd; k++) if (d[k].after < 0) look(d[k], *s); }
 API int house_moment(const State* s) { return moment(*s); }
 API void house_follow(Duty* d, int nd, int turn, int before, int actor, const Move* m, const State* after) { follow(d, nd, turn, before, actor, *m, *after); }
 API int house_keeps(const State* s, const Move* m, const Term* t) { return keeps(*s, *m, *t); }

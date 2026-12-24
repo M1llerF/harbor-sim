@@ -30,11 +30,25 @@ class Replay(PublicReplay):
     def __init__(self, brain: Brain):
         super().__init__(brain.seat, brain.population)
         self.brain, self.rivals = brain, brain.rivals
+        self.words: list[Message] = []                    # not heard yet
+        self.error: Optional[Exception] = None
 
     def _play(self, actor: int, move: Move) -> None:
+        self.listen(self.state.turn, self.state)
         turn, before = self.state.turn, self.brain.moment(self.state)
         super()._play(actor, move)
         self.brain.follow(turn, before, actor, bridge.move_to_native(move), self.state)
+
+    def listen(self, turn: int, state) -> None:
+        """Words belong to the turn they were said in, so that a deal of others is followed from its first move on."""
+        heard = [m for m in self.words if m.turn <= turn]
+        if heard:
+            self.words = self.words[len(heard):]
+            try:
+                self.brain.hear(heard, state)
+            except Exception as error:   # talk must never cost a move
+                self.error = error
+                self.brain.deals.clear()
 
 
 class TalkingBot(HouseBot):
@@ -49,14 +63,14 @@ class TalkingBot(HouseBot):
         return self.brain.feelings
 
     def _listen(self, obs: Observation):
-        """Moves first, then words: an offer or a deal belongs to the position it was made in."""
-        self.replay.update(obs)
+        """Moves and words in the order in which they came."""
         state = bridge.to_native(obs.view.state)
-        try:
-            self.brain.hear(obs.talk, state)
-        except Exception as error:   # talk must never cost a move
-            self._failed(error)
-            self.brain.deals.clear()
+        self.replay.words += obs.talk
+        self.replay.update(obs)
+        self.replay.listen(obs.view.state.turn, state)
+        if self.replay.error is not None:
+            self._failed(self.replay.error)
+            self.replay.error = None
         return state
 
     def _failed(self, error: Exception) -> None:

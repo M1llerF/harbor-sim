@@ -6,7 +6,8 @@ from harbor_sim.gui.dialogs import Setup
 from harbor_sim.interact import bots
 from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.interact.table_talk import LIKES, PERSONAS
-from harbor_sim.parley import Act
+from harbor_sim.parley import OPEN, Act, Deed, Message, Term
+from harbor_sim.state import Side
 
 from .builders import needs_house_bot
 
@@ -52,3 +53,34 @@ def test_characters_like_each_other_and_the_strong_one_bargains(monkeypatch):
         session.bot_step()
     assert not (duchess.talk_errors or crane.talk_errors or duchess.fallbacks or crane.fallbacks or session.bargains.mute)
     assert any(m.act is Act.OFFER and m.speaker in (0, 1) for m in session.bargains.parley.messages)
+
+
+@needs_house_bot
+def test_every_bot_answers_what_is_left_open_and_nobody_nags(monkeypatch):
+    monkeypatch.setattr(bots, "HOUSE_SECONDS", 0.01)
+    colors, kinds = (PURPLE, BLACK, TEAL, ORANGE), ["house", "heuristic", "heuristic", "heuristic"]
+    session = GameSession(GameConfig(players=4, human_seat=None, bots=kinds, seed=8, colors=colors))
+    talks, answers = session.bargains, {}
+    while not session.over and session.moves_played < 260:
+        while session.talker is not None:
+            session.words_play(session.talker, session.words_choice()())
+        state = session.committed
+        if session.moves_played % 9 == 0 and state.turn > 8:
+            me, to = state.current, (state.current + 1 + session.moves_played // 9 % 3) % 4
+            goods = tuple(state.players[to].board.factories)
+            for offer in (Message(me, Act.OFFER, to, Term(Deed.YIELD, seat=me), Term(Deed.OPEN)),
+                          Message(me, Act.OFFER, to, Term(Deed.SELL, goods, Side.FACTORY, OPEN), Term(Deed.BUY, goods, None, OPEN, to))):
+                if not talks.refusal(offer, state):
+                    said = talks.say(offer, state, 0)
+                    while session.talker is not None:
+                        session.words_play(session.talker, session.words_choice()())
+                    answer = next(m for m in talks.parley.messages if m.about == said.number)
+                    assert answer.act is Act.DECLINE or answer.act is Act.OFFER and not answer.is_open
+                    answers.setdefault(kinds[to], set()).add(answer.act)
+        session.bot_step()
+    assert not (session.agents[0].talk_errors or session.agents[0].fallbacks or talks.mute)
+    assert Act.OFFER in answers["heuristic"] and "house" in answers
+    asked = [m for m in talks.parley.messages if m.act is Act.OFFER and m.about is None and m.speaker == 0 and not m.is_open]
+    again = [(a, b) for a in asked for b in asked if a.number < b.number and (a.to, a.ask.deed, a.ask.color) == (b.to, b.ask.deed, b.ask.color)
+             and b.turn - a.turn < 8 and any(m.about == a.number and m.act is Act.DECLINE for m in talks.parley.messages)]
+    assert not again

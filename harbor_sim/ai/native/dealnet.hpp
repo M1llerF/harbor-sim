@@ -7,7 +7,8 @@ constexpr int TERM_F = 40, SIDE_F = 15, DEAL_F = 2 * TERM_F + 2 * SIDE_F + 12, D
 
 inline void termFeatures(const State& s, const Mind& mind, const float* win, const Term& t, int partner, float* f) {
   if (t.deed < 0 || t.deed > D_RUSH) return;          // it has not learnt the newer ones: they are played out (ai/brain.py)
-  const int d = t.who, c = t.color; const PlayerS &q = s.p[d], &o = s.p[partner];
+  const int d = t.who, c = std::min(firstOf(t.colors), NC - 1);     // (of several colours the caller asks for one at a time)
+  const PlayerS &q = s.p[d], &o = s.p[partner];
   f[t.deed] = 1; f += 8;
   f[0] = t.price / 10.f; f[1] = t.count / 3.f; f[2] = t.side; f += 3;
   auto stored = [&](const void* g, int rows) { int k = 0; for (int i = 0; i < rows; i++) k += flat(g)[i * NC + c]; return (float)k; };
@@ -34,7 +35,7 @@ inline void termFeatures(const State& s, const Mind& mind, const float* win, con
     f[0] = sum5(x.cargo) / 5.f; f[1] = gain / 20; f[2] = best / 20; f[3] = std::min(2.f, t.price / std::max(1.f, gain)); f[4] = (t.price - gain) / 10;
     f[5] = x.loc == OCEAN; f[6] = t.price <= mind.funds(s, d); f[7] = mind.gain(s, t.seat, x.cargo) / 20;
   }
-  if (t.deed == D_SHUN) f[8] = win[t.seat];
+  if (t.deed == D_SHUN) f[8] = win[std::min(firstOf(t.seat), MAXP - 1)];
 }
 
 inline void dealFeatures(const State& s, const Mind& mind, const float* win, const Duty* d, int other, float* f) {
