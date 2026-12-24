@@ -381,6 +381,9 @@ class HumanPlay:
         if rival is not None:
             self.bargain(rival)
             return
+        if self.own_at(x, y):
+            self.own_deals()
+            return
         if self.holding:                             # a click anywhere on the table goes on, like Space
             self.next()
             return

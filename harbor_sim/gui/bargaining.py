@@ -19,6 +19,7 @@ from ..interact.recap import Goods
 from ..interact.suggest import Idea
 from ..parley import BROKEN, COUNTERS, EXPIRED, KEPT, LAPSED, Act, Message, Pact
 from ..zones import purse
+from . import company_panel
 from .answers import answers_panel
 from .deal_rows import Marked, Reply
 from .offer_panel import offer_panel
@@ -31,7 +32,7 @@ from . import lettering
 
 DIAL = 9                                      # the width of a - or a + beside a price
 FATES = {KEPT: marks.KEPT, BROKEN: marks.BROKEN, EXPIRED: marks.EXPIRED, LAPSED: marks.LAPSED}     # what became of a deal
-SETTLED = 2                                   # how many ended deals the menu still lists
+OTHERS_SHOWN = 6                              # lines of the others' talk that somebody sees who takes the controls
 MARK = (11, 12)                               # where the mark stands on a company panel: at the logo, as the numbers need the rest
 
 
@@ -123,11 +124,36 @@ class Bargaining:
             self.message(_sentence(session.not_your_word))
             return
         self.hints.did("talk")
+        again = self.bargain_panel is not None and self.bargain_panel.open and self.partner in session_rivals(session)
+        page = self.bargain_panel.tab if again and self.bargain_panel.tab else "talk"        # (T looks at the same of the next one)
         self.partner, self.dialled = seat, {}
         name = session.companies[seat] if seat in session.humans else session.talk.names[seat]
-        self.bargain_panel = self.panels.open(Panel(f"Talk to {name}", self._bargain_rows, modal=False, popup=True,
-                                                    place=self._beside(seat)))
+        self._open_company(name, seat, page)
         self.chrome.refresh()
+
+    def own_deals(self, page: str = "now") -> None:
+        """Your own company panel was clicked: your agreements, by what became of them. Again closes it."""
+        session = self.session
+        if session is None or session.spectating or session.handing is not None or self.drawn_state is None:
+            return
+        if self.bargain_panel is not None and self.bargain_panel.open and self.partner == session.human:
+            self.bargain_panel.close()
+            return
+        if self.unread == session.human:           # they were told that there is something to read
+            page, self.unread = "said", None
+        self.partner = session.human
+        self._open_company("Your deals", session.human, page)
+
+    def _open_company(self, name: str, seat: int, page: str) -> None:
+        """The panel of a company with its pages, beside its board."""
+        def rows() -> list[Row]:
+            if panel.tab != shown[0]:              # what was said is read from its end
+                shown[0], panel.end = panel.tab, panel.tab == "said"
+            return self._bargain_rows() if panel.tab == "talk" else company_panel.rows(self, seat, panel.tab, self.session.past)
+        shown = [None]
+        panel = Panel(name, rows, modal=False, popup=True, place=self._beside(seat), tab=page, tall=company_panel.TALL,
+                      tabs=lambda: company_panel.pages(self, seat, self.session.past))
+        self.bargain_panel = self.panels.open(panel)
 
     def _beside(self, seat: int) -> Callable:
         """The place of a panel about a rival."""
@@ -160,6 +186,12 @@ class Bargaining:
         panel = offer_panel(self, offer, send, back, self._beside(seat))
         self.bargain_panel = self.panels.open(panel)
 
+    def own_at(self, x: float, y: float) -> bool:
+        """Whether your own company panel is here."""
+        session = self.session
+        return (session is not None and self.drawn_state is not None and not session.spectating
+                and self.scene.rect_of(purse(session.human), self.drawn_state).contains(x, y))
+
     def partner_at(self, x: float, y: float) -> Optional[int]:
         """The rival whose company panel is here, if you can talk to them."""
         session = self.session
@@ -174,7 +206,7 @@ class Bargaining:
         session = self.session
         if session is None or session.spectating or session.over or not session.bargains.on:
             return
-        rivals = [(session.human + k) % session.config.players for k in range(1, session.config.players)]
+        rivals = sorted(session_rivals(session), key=lambda seat: (seat - session.human) % session.config.players)
         if self.bargain_panel is not None and self.bargain_panel.open:
             self.bargain(rivals[(rivals.index(self.partner) + 1) % len(rivals)] if self.partner in rivals else rivals[0])
         elif len(session.offers()) > 1 and not self.answers_open:
@@ -205,15 +237,6 @@ class Bargaining:
                     whose = "Your" if doer == me else f"{companies[doer]}'s"
                     rows.append(Words(f"{whose} part: {part}",
                                       "yellow" if doer == me and not done else "grey2", gap=1))
-        for fate in [fate for fate in session.bargains.settled(me, seat) if fate.pact not in running][-SETTLED:]:
-            who = "You" if fate.doer == me else companies[fate.doer]
-            what = {KEPT: "kept", BROKEN: "broke"}.get(fate.kind)
-            text = f"{who} {what} a promise" if what else "It came to nothing"
-            rows.append(ended(f"{text}: {wording.will(fate.term, companies)}", "grey2", fate.kind))
-        records = [f"{who}: {found}" for who, found in (("You", wording.record(*session.bargains.word(me, seat))),
-                                                        (companies[seat], wording.record(*session.bargains.word(seat, me)))) if found]
-        if records:
-            rows.append(Words(f"Promises so far. {'. '.join(records)}.", "grey1", gap=2))
         number = 1
         said: set = set()
         found = [self.dialled[idea.kind] if idea.kind in self.dialled else idea for idea in session.ideas(seat)]
@@ -341,16 +364,29 @@ class Bargaining:
         if not session.shared or session.not_your_word or session.spectating or self.panels.modal:
             return
         news = [item for item in session.bargains.waiting_for(session.human, session.committed) if item.kind != OFFER]
-        if not news:
-            return
+        first = self.caught_up.get(session.human) != session.committed.turn
+        others = company_panel.among_others(self, session.past) if first else []
+        self.caught_up[session.human] = session.committed.turn
         session.bargains.told(session.human)
+        if not news:                               # what the others had among themselves stops nobody
+            if others:
+                self.message("The others have talked since your last turn. Click your company's name (D) to read it.")
+                self.unread = session.human
+            return
+        def go_on() -> None:
+            panel.close()
+            self.refresh()
+            if len(session.offers()) > 1:
+                self.show_answers()
         rows: list[Row] = []
         for item in news:
             rows.append(Words(item.text, "white", gap=3) if item.kind == ANSWER else ended(item.text, "white", item.kind, gap=3))
             if item.said:
                 rows.append(Words(f"{session.companies[item.seat]}: \"{item.said}\"", "grey2", indent=13))
+        if others:
+            rows += [Words("Among the others", "yellow", gap=5), *others[-OTHERS_SHOWN:], Words("All that was said is behind your company's name (D).", "grey2", gap=2)]
         panel = Panel(f"Since your last turn, {session.companies[session.human]}", rows, [
-            Button("Go on", lambda: (panel.close(), self.refresh()), "Enter", go=True)])
+            Button("Go on", go_on, "Enter", go=True)])
         self.panels.open(panel)
 
     # --- what the rivals say -------------------------------------------------------------------------
@@ -421,6 +457,10 @@ class Bargaining:
             rect = self.scene.rect_of(purse(seat), self.drawn_state)
             picture = pixels(marks.WAITING[0], {"k": "ink", "w": "yellow" if seat in asking else "white" if deal else "grey2"})
             self.renderer.stamp(picture, *self.renderer.to_canvas(rect.x0 + MARK[0], rect.y0 + MARK[1]), "deals")
+
+
+def session_rivals(session) -> list[int]:
+    return [seat for seat in range(session.config.players) if seat != session.human]
 
 
 def _sentence(reason: str) -> str:

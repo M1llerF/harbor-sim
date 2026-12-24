@@ -329,6 +329,8 @@ class Panel:
     footer: dict[str, Button] = field(default_factory=dict, init=False)
     first: Optional[int] = field(default=None, init=False)   # the row to have on top at the next painting
     span: int = field(default=0, init=False)      # rows of pixels that are out of view
+    typed: bool = field(default=False, init=False)           # whether the keyboard was used last
+    held: int = field(default=0, init=False)      # the most rows of pixels that a page has taken so far
     follow: bool = field(default=False, init=False)          # the next painting scrolls to where the keyboard is
 
     # --- contents ------------------------------------------------------------------------------------
@@ -376,6 +378,8 @@ class Panel:
         foot = BUTTON_H + 11 if buttons else 5
         view = min(sum(heights), room_h - top - foot, *([self.tall] if self.tall else []))
         self.span = max(0, sum(heights) - view)
+        if pages:                                  # it never gets smaller, so that its pages stay where they are
+            view = self.held = max(view, min(self.held, room_h - top - foot))
         if self.first is not None:
             self.scroll, self.first, self.end = sum(heights[:self.first]), None, False
         if self.follow:
@@ -460,6 +464,7 @@ class Panel:
     # --- keys and pointer ----------------------------------------------------------------------------
     def key(self, name: str, shift: bool = False) -> bool:
         """Handles a key. False if the panel has no use for it."""
+        self.typed = True
         standing = self.standing()
         if isinstance(standing, Row) and standing.type(name):
             self.refresh()
@@ -527,6 +532,7 @@ class Panel:
             self.refresh()
 
     def click(self, x: float, y: float) -> None:
+        self.typed = False
         hot = self.at(x, y)
         if hot is not None:
             self.focus = hot.value if hot.value is not None else self.focus

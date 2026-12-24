@@ -107,6 +107,7 @@ KEYS: tuple[Key, ...] = (
     Key(("v",), frozenset(M), "card"),
     Key(("F10",), frozenset(M), "menu"),
     Key(("t",), frozenset(M), "bargain"),
+    Key(("d",), frozenset(M), "deals"),
     Key(("y",), frozenset(M), "answer", "Y"), Key(("n",), frozenset(M), "answer", "N"), Key(("o",), frozenset(M), "answer", "O"),
 )
 KEY_OF = {row.arg: {"plus": "+", "minus": "-"}.get(row.keys[0], row.keys[0].upper())      # (the first key named for it)
@@ -208,6 +209,9 @@ class KeyboardController:
 
     def _bargain(self, arg, name) -> None:
         self.app.next_partner()
+
+    def _deals(self, arg, name) -> None:
+        self.app.own_deals()
 
     def _answer(self, key: str, name) -> None:
         self.app.answer(key)

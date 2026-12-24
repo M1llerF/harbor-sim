@@ -15,6 +15,7 @@ from .sheet import BUTTON_H, Sheet
 
 SIGN_W = 14
 BADGE_W = 12
+SAID = 54                                         # where the words start after a turn and a company
 
 
 def sign(sheet: Sheet, art: tuple, x: int, y: int) -> None:
@@ -40,8 +41,30 @@ class Marked(Words):
 
 
 @dataclass
+class Line(Row):
+    """Something that was said: the turn, the company and the words."""
+    number: int
+    seat: int
+    words: str
+    colour: str = "white"
+    colour_of: Callable[[int], str] = str
+
+    def width(self) -> int:
+        return SAID + min(206, lettering.width(self.words))
+
+    def height(self, width: int) -> int:
+        return (LINE + 1) * len(lettering.fill(self.words, width - SAID)) + 1
+
+    def paint(self, sheet: Sheet, x, y, width, focus, first) -> None:
+        sheet.words(f"Turn {self.number}", x, y + 1, "grey2")
+        sheet.part(Who(self.seat), x + 40, y + 1, self.colour_of)
+        for k, words in enumerate(lettering.fill(self.words, width - SAID)):
+            sheet.words(words, x + SAID, y + 1 + (LINE + 1) * k, self.colour)
+
+
+@dataclass
 class Entry(Row):
-    """One negotiation: its sign, who took part, what it is about and when. A click or Space opens it: then `lines` are
+    """One negotiation: its sign, who said the latest offer to whom, what it says and when. A click or Space opens it: then `lines` are
     below, each (when, the seat that said it or None, words, colour)."""
     art: tuple
     seats: Sequence[int]
@@ -52,25 +75,30 @@ class Entry(Row):
     lines: Sequence[tuple[str, Optional[int], str, str]] = ()
     colour_of: Callable[[int], str] = str
     ink: str = "white"
+    notes: Sequence[tuple[str, str]] = ()          # (words, colour) below its first line, open or not
     stops = 1
-    ROOM = 230
+    ROOM = 250
 
     def _start(self) -> int:
-        return SIGN_W + BADGE_W * len(self.seats) + 2
+        return SIGN_W + (BADGE_W + 6) * len(self.seats) - 3
 
     def _head(self, width: int) -> list[str]:
         return lettering.fill(self.text, width - self._start() - lettering.width(self.when) - 16)
 
     def _below(self, width: int) -> list[tuple]:
-        """The lines that show when it is open: (when, seat, words, colour), of which only the first of a wrapped one has the first two."""
+        """The lines below the first: (when, seat, words, colour). Only the first line of a longer text has the first two."""
+        found = [("", None, part, colour) for words, colour in self.notes for part in lettering.fill(words, width - SIGN_W - 6)]
+        return found + self._said(width)
+
+    def _said(self, width: int) -> list[tuple]:
         found = []
         for when, seat, words, colour in self.lines if self.opened else ():
-            for k, part in enumerate(lettering.fill(words, width - SIGN_W - 44)):
+            for k, part in enumerate(lettering.fill(words, width - SAID)):
                 found.append((when, seat, part, colour) if k == 0 else ("", None, part, colour))
         return found
 
     def width(self) -> int:
-        return min(self.ROOM, self._start() + lettering.width(self.text) + lettering.width(self.when) + 18)
+        return self.ROOM
 
     def height(self, width: int) -> int:
         below = self._below(width)
@@ -83,7 +111,10 @@ class Entry(Row):
         sheet.box(x - 3, y + 1, x + width + 3, y + h - 1, "asphalt")
         sign(sheet, self.art, x, y + 2)
         for k, seat in enumerate(self.seats):
-            sheet.part(Who(seat), x + SIGN_W + BADGE_W * k, y + 2, self.colour_of)
+            at = x + SIGN_W + (BADGE_W + 6) * k
+            sheet.part(Who(seat), at, y + 2, self.colour_of)
+            if k:
+                sheet.words(">", at - 6, y + 2, "grey2")
         for k, words in enumerate(head):
             sheet.words(words, x + self._start(), y + 2 + LINE * k, self.ink)
         sheet.words(self.when, x + width - 11 - lettering.width(self.when), y + 2, "grey2")
@@ -91,12 +122,14 @@ class Entry(Row):
             row = y + 4 + (3 - k if self.opened else k)
             sheet.box(x + width - 7 + k, row, x + width - k, row + 1, "white")
         sheet.spot(x - 4, y, x + width + 4, y + h, "entry", command=self.toggle, value=first)
-        for k, (when, seat, words, colour) in enumerate(self._below(width)):
+        below = self._below(width)
+        notes = len(below) - sum(1 for _ in self._said(width))
+        for k, (when, seat, words, colour) in enumerate(below):
             at = y + h + 2 + (LINE + 1) * k
             sheet.words(when, x + 2, at, "grey2")
             if seat is not None:
-                sheet.part(Who(seat), x + 34, at, self.colour_of)
-            sheet.words(words, x + SIGN_W + 34, at, colour)
+                sheet.part(Who(seat), x + 40, at, self.colour_of)
+            sheet.words(words, x + (SIGN_W if k < notes else SAID), at, colour)
 
     def press(self):
         return self.toggle

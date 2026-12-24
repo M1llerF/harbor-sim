@@ -139,9 +139,10 @@ def offer_panel(app, offer: OwnOffer, send: Callable[[], object], back: Callable
             ("Each of them" if len(offer.to) > 1 else companies[offer.to[0]], "You"), offer.terms, ("its", "your")) if term is not None)
         note = offer.problem or offer.missing or ("Each of them answers alone." if len(offer.to) > 1 else "")
         return [*head(), *(row for name in halves for row in (opened(name) if view.open == name else [folded(name)])),
-                Words(f"\"{said}\"", "yellow", gap=3), *([Words(when, "grey1")] if when.strip() else []), *([Words(note, "grey2")] if note else [])]
+                Words(f"\"{said}\"", "yellow", gap=3), *([Words(when, "grey1")] if when.strip() else []), *([Words(note, "grey2")] if note else []),
+                *([Words("Up, Down: next line. Left, Right: change it. Space: tick a box.", "grey3", gap=2)] if panel.typed else [])]
     title = f"Your answer to {companies[offer.to[0]]}" if offer.about is not None else "Your own offer"
     panel = Panel(title, rows, [Button("Offer", send, "Enter", go=True), Button("Back", back, "Esc")],
                   modal=False, popup=True, escape=back, place=place, room=WIDTH)
-    panel.focus = top
+    panel.focus, panel.typed = top, not app.keys.mouse
     return panel

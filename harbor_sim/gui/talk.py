@@ -270,7 +270,9 @@ class TalkBubbles:
         if any(rect.contains(x, y) for rect in self.plates.values()):
             return AWAY
         seat = app.partner_at(x, y)
-        return f"Click to talk to {app.session.companies[seat]} (T)." if seat is not None else ""
+        if seat is None:
+            return "Click to see your deals (D)." if app.own_at(x, y) else ""
+        return f"Click to talk to {app.session.companies[seat]}, or to see what is known about them (T)."
 
     # --- the running conversation --------------------------------------------------------------------
 
