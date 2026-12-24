@@ -121,6 +121,10 @@ class DragController:
         if index is None or session is None or not session.human_to_move:
             return  # a click on a place, or out of turn: handled on release
         sprite = self.renderer.sprites[index]
+        ship = next((k for k, other in enumerate(self.renderer.sprites) if other.token is not None and other.token == sprite.carrier
+                     and other.token.owner == session.human), None)
+        if ship is not None and not session.drag_targets(sprite.token, sprite.zone):
+            index, sprite = ship, self.renderer.sprites[ship]      # cargo that cannot move stands for its ship
         selection = self.host.selection
         item = selection.item_at(index)
         group = item is not None and item in selection.chosen and len(selection.chosen) > 1

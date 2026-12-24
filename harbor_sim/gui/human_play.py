@@ -33,6 +33,8 @@ TAKES = {CardAction.FACTORY_PURCHASE: "Buy", CardAction.HARBOR_PURCHASE: "Buy", 
 
 
 class HumanPlay:
+    warned = None                                          # the action that was told that nothing is chosen in it
+
     def turn_card(self) -> None:
         """Shows the scoring card of the one at the controls, or covers it (only on a shared screen)."""
         session = self.session
@@ -128,12 +130,21 @@ class HumanPlay:
     def done_words(self) -> str:
         """What Done does with the selection."""
         chosen, flow = len(self.selection.chosen), self.session.flow
+        if self.takes_nothing:
+            return "Buy nothing" if any(item.zone.kind is ZoneKind.HARBOR_LOT for item in self.selection.pickable) else "Load nothing"
         if not chosen or self.keys.mode() is not Mode.PICK:
             return "Done"
         if self.bidding_containers and flow.taken:         # what is selected joins what lies there already
             enough = flow.taken + chosen >= flow.step.minimum(flow)
             return f"Bid {flow.taken + chosen}" if enough else f"Add {chosen}"
         return f"{TAKES.get(flow.flow.action, 'Take')} {chosen}"
+
+    @property
+    def takes_nothing(self) -> bool:
+        """Whether Done would leave without any of what lies there for the ship, in the action that brought it."""
+        flow = self.session.flow
+        return (flow is not None and isinstance(flow.step, Place) and flow.step.goes_on and flow.step.minimum == 0 and not flow.taken
+                and not self.selection.chosen and bool(self.selection.pickable))
 
     def drop_group(self, dst) -> Verdict:
         """The selection was dragged there, so it does not fly there again."""
@@ -153,6 +164,10 @@ class HumanPlay:
             verdict = self.flow_op("group", selection.moves(items))
             if not verdict or self.session.flow is not flow or any(z.kind is ZoneKind.IN_HAND for z in flow.staged):
                 return verdict                       # (what stands in the tray now waits for its prices)
+        elif self.takes_nothing and self.warned is not flow:
+            self.warned = flow
+            self.message("You have not chosen a container. Space chooses the one in the frame. Enter again goes on without any.")
+            return Verdict(False, "")
         return self.flow_op("done")
 
     def band(self, x0: float, y0: float, x1: float, y1: float, state: int = 0) -> None:
@@ -191,6 +206,8 @@ class HumanPlay:
         if verdict and flow.complete and flow.filled and not self.session.pending_commit:
             self.message("You left it to the game: " + ", ".join(
                 f"{g.token.color.value} at ${g.dst.key}" for g in flow.filled) + ".")
+        elif verdict and flow.complete and flow.followed is not None and not self.session.pending_commit:
+            self.message(f"The rest went to ${flow.followed} too.")
         return verdict
 
     def end_turn(self) -> Verdict:
@@ -268,6 +285,9 @@ class HumanPlay:
         moves = session.turn_moves()
         if moves and moves[-1] == Sail(Location.OCEAN) and session.pending_commit is None:
             return "Your ship is at sea now. To go on to a harbor, the Bank or the island, sail again. That is another action."
+        if (moves and isinstance(moves[-1], Sail) and moves[-1].to is Location.HARBOR and moves[-1].anchor is None
+                and session.state.players[moves[-1].owner].board.harbor_district.used()):
+            return "Your ship is in the harbor. You have bought nothing here yet. BUY-H is another action."
         return news(session.last_events, session.state, session.human)
 
     def after_drop(self, played: int, token, src, dst) -> None:
@@ -364,6 +384,8 @@ class HumanPlay:
             self.tick(item)
             self.message(self.next_click())
             return
+        if (sprite is None or sprite.token is None) and self._click_lit(x, y):
+            return
         if selected is not None:
             self.drag.select(None)
             self.selection.clear()
@@ -405,6 +427,22 @@ class HumanPlay:
         missed_a_piece = sprite is None and entries[0].action is CardAction.REPRICE
         self.offer([(menu_label(entry), lambda e=entry: self._start_with(e, sprite)) for entry in entries], (x, y),
                    force_menu=replaces_an_action or missed_a_piece)
+
+    def _click_lit(self, x: float, y: float) -> bool:
+        """A click on a lit lot, beside its containers: it means the nearest one. New goods get the price of the lot."""
+        flow = self.session.flow
+        if flow is None or not isinstance(flow.step, Place):
+            return False
+        zone, cursor = self.scene.zone_at(x, y, self.drawn_state, list(flow.staged)), self.selection.cursor
+        if (cursor is not None and cursor.zone.kind is ZoneKind.IN_HAND and not self.selection.chosen
+                and self.keys.mode() is Mode.PRICE and zone in self.selection.targets(cursor)):
+            self.move_selection(zone)
+            return True
+        item = self.selection.nearest(zone, x, y) if zone is not None else None
+        if item is not None:
+            self.tick(item)
+            self.message(self.next_click())
+        return item is not None
 
     def next_click(self) -> str:
         """What to do with what is selected now, for somebody who plays with the mouse."""

@@ -152,6 +152,7 @@ ACTIONS: dict[str, tuple[tuple[Test, Words], ...]] = {
                           (lambda s, me: total(s.bank.holding[me]) == 0,
                            "Nothing of yours waits at the Bank. You get containers there by winning a container lot."),
                           A_SHIP),
+    "Sail": ((lambda s, me: True, "Your ship cannot sail anywhere now."),),
     "Reprice": ((lambda s, me: True, "You have no containers in your stores to price."),),
     "Call Bank": ((lambda s, me: s.turn_state.called_bank, "You have already called the Bank this turn."),
                   (lambda s, me: s.turn_state.won_bank_auction,

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..interact.flow_run import CardAction, Place
+from ..interact.flow_run import CardAction, Choose, Place
 from ..state import LotKind, Side
 from ..zones import ZoneId, ZoneKind, bank_bid
 from . import lettering
@@ -44,6 +44,14 @@ class Highlights:
             return ""
         if self.bidding_containers:
             return self._bid_help(flow)
+        if flow is not None and flow.flow.action is CardAction.BID and isinstance(flow.step, Choose) and flow.step.field == "sealed":
+            return (f"{flow.prompt[:-1]} for {self.session.names[flow.view.state.delivery.deliverer]}'s cargo? "
+                    "You cannot change it after that. Back changes it now.")
+        cursor = self.selection.cursor
+        if cursor is not None and cursor.zone.kind is ZoneKind.IN_HAND and self.tutorial is None and self.keys.mode() is Mode.PRICE:
+            return self._price_help(flow, cursor)
+        if self.takes_nothing and self.tutorial is None:
+            return "Nothing is chosen here yet. " + ("Click what you want." if self.keys.mouse else "Space chooses the one in the frame.")
         if not self.buying_on:
             return ""
         flow = self.session.flow
@@ -51,6 +59,17 @@ class Highlights:
         cost = f" for ${flow.draft.cost}" if flow.draft.cost else ""
         more = "Take more, or go on with anything else." if self.selection.pickable else "Go on with anything else."
         return f"{verb} {flow.taken}{cost}. {more}"
+
+    def _price_help(self, flow, item: Item) -> str:
+        """How the new goods get their prices, and what happens to those that get none."""
+        left, last = len(self.selection.items_in(item.zone)), flow.last_price(item.zone)
+        mouse, colour = self.keys.mouse, item.token.color.value
+        how = f"Click a price for the {colour} one" if mouse else f"A number prices the {colour} one"
+        if left == 1:
+            return f"{how}." if last is None else f"{how}. {'Done' if mouse else 'Enter'} gives it ${last} too."
+        rest = f"gives them ${last} too" if last is not None else "leaves the prices to the game"
+        return (f"{left} without a price. {how}, then the next. " + ("" if mouse else "Ctrl+A and a number prices them all. ")
+                + f"{'Done' if mouse else 'Enter'} {rest}.")
 
     @property
     def bidding_containers(self) -> bool:
@@ -78,6 +97,8 @@ class Highlights:
         """What can be bid, beside a bid of money."""
         flow = self.session.flow
         cash, options = flow.view.me.cash, flow.options()
+        if not isinstance(options, range):
+            return []
         return [f"have ${cash}"] + ([f"max ${options[-1]}"] if options and options[-1] > cash else [])
 
     def _tally(self) -> None:
@@ -96,7 +117,7 @@ class Highlights:
         self.renderer.stamp(picture, *self.renderer.to_canvas(*at), "tally")
 
     def picked_text(self) -> str:
-        """The selection, for the controls: how many containers, and what buying them costs."""
+        """The selection, for the controls: which containers (or how many), and what buying them costs."""
         chosen = self.selection.chosen
         if not chosen:
             return ""
@@ -105,7 +126,9 @@ class Highlights:
         if flow is not None and not self.selection.pricing():
             cost = sum(item.zone.key for item in chosen if isinstance(item.zone.key, int)
                        and item.zone.owner != self.session.human)
-        return f"{len(chosen)} selected" + (f" (${cost})" if cost else "")
+        colours = [item.token.color.value for item in chosen]
+        what = (str(len(chosen)) if len(chosen) > 2 else " and ".join(colours) if len(set(colours)) == len(colours) else f"2 {colours[0]}")
+        return f"{what} selected" + (f" (${cost})" if cost else "")
 
     def show_keys(self, panel: bool = True) -> None:
         """Draws the keyboard's and the selection's marks: the highlighted container, the selected ones,
@@ -125,7 +148,7 @@ class Highlights:
                 targets = [zone for zone, _ in selection.groups if zone.kind is not ZoneKind.IN_HAND]
             renderer.highlight(self._shapes(targets), "keys", now=False)
             renderer.highlight([self._round(item, 2) for item in selection.chosen], "keys-chosen", "chosen", now=False)
-            if selection.cursor is not None:
+            if selection.cursor is not None and not (mode is Mode.PICK and self.keys.mouse):    # (the mouse needs no frame)
                 renderer.highlight([self._round(selection.cursor)], "keys-cursor", "cursor", now=False)
             if self.bidding_containers:
                 laid = [self._round(item) for item in selection.items if selection.returnable(item)]

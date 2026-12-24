@@ -148,6 +148,8 @@ def _flow_bar(p: StripPainter, app, flow) -> None:
         buttons.append(("Cancel", "off", "cancel", None, "This needs your answer first."))
     else:
         buttons.append(("Cancel", "on", "cancel", None, "Drop the whole action. Esc goes back a step"))
+    if isinstance(step, Choose) and step.field == "sealed":       # last, and not where the amount was set: a second click seals nothing
+        buttons = [button for button in buttons if button[2] == "back"] + [button for button in buttons if button[2] == "choose"]
     prompt = flow.describe_step()
     if flow.bid_on:                               # the cargo in pictures
         prompt = flow.prompt

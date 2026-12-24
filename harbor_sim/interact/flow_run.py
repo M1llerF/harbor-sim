@@ -100,7 +100,7 @@ class Place:
     asks: Optional[Callable[[FlowRun], str]] = None            # the label, where it depends on the position
     also: Callable[[FlowRun], Iterable[ZoneId]] = lambda run: ()    # places that mean the same as the step's own
     onto: Optional[Callable[[FlowRun, ZoneId, ZoneId], ZoneId]] = None   # (from, dropped on) to the place it goes to
-    lacks: Callable[[FlowRun, int], str] = lambda run, need: "Take at least one container first."  # "Done" came too early
+    lacks: Callable[[FlowRun, int], str] = lambda run, need: "You have not chosen a container. Choose one first, or press Cancel."  # "Done" came too early
     idle: Callable[[FlowRun], str] = lambda run: ""            # why "Done" would be an action for nothing
 
 
@@ -144,6 +144,7 @@ class FlowRun:
         self.moved = 0  # pieces moved in the current Place step
         self.taken = 0  # of these, the ones that did not come out of a tray: what the step's limits count
         self.filled: list[Gesture] = []  # what "Done" put on price lots by itself
+        self.followed: Optional[int] = None  # or the player's last price, if "Done" gave it to the others too
         self.error: Optional[str] = None
         self._advance()
 
@@ -362,6 +363,11 @@ class FlowRun:
                     return Verdict(False, full(before, self.me, to, trays, whole) or verdict.reason)
         return OK
 
+    def last_price(self, tray: ZoneId) -> Optional[int]:
+        """The price that the player gave last to a container out of this tray."""
+        return next((g.dst.key for g in reversed(self.draft.gestures) if g.src == tray and tray.kind is K.IN_HAND
+                     and g.dst.kind in (K.FACTORY_LOT, K.HARBOR_LOT)), None)
+
     def _enough(self) -> str:
         limit = self.step.limit(self) if isinstance(self.step, Place) and self.step.limit is not None else 0
         return f"You take {crates(limit)} here, not more." if limit else "There is no room for more."
@@ -416,9 +422,11 @@ class FlowRun:
             return self._choose(step.default(self))
         patterns = self.patterns(step)
         if step.fill is not None:
-            placed = len(self.draft.gestures)
+            placed, priced = len(self.draft.gestures), {g.src for g in self.draft.gestures if self.last_price(g.src) is not None}
             step.fill(self, patterns)
-            self.filled += [g for g in self.draft.gestures[placed:] if g.dst.kind in (K.FACTORY_LOT, K.HARBOR_LOT)]
+            new = [g for g in self.draft.gestures[placed:] if g.dst.kind in (K.FACTORY_LOT, K.HARBOR_LOT)]
+            self.filled += [g for g in new if g.src not in priced]
+            self.followed = next((g.dst.key for g in new if g.src in priced), None)
         sources = {p.src.keys for p in patterns if p.src.kind is K.IN_HAND}
         if any(self.draft.is_tray(zone) and zone.kind is K.IN_HAND and +pieces
                and any(keys is None or zone.key in keys for keys in sources)

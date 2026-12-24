@@ -86,13 +86,18 @@ def _take_in_hand(run: FlowRun) -> None:
 
 
 def _fill_prices(*sides: Side) -> Callable[[FlowRun, tuple], None]:
-    """Puts what is left in a side's tray at the price SimplePricing would give its colour,
-    choosing the suggestion that moves the fewest stored containers."""
+    """Puts what is left in a side's tray at the price the player gave last out of it. Without one, at the price
+    SimplePricing would give its colour, choosing the suggestion that moves the fewest stored containers."""
     def fill(run: FlowRun, patterns: tuple) -> None:
         for side in sides:
             source = tray(run.me, side)
             left = +run.draft.trays.get(source, Counter())
             if not left:
+                continue
+            last = run.last_price(source)
+            if last is not None:
+                for color, n in left.items():
+                    run.draft.try_gesture(container(color), source, lot(side, run.me, last), n, patterns)
                 continue
             district = _me(run).board.district(side)
             current = district.lots
@@ -300,8 +305,15 @@ def _bid_text(run: FlowRun, amount: int) -> str:
     return f"${amount}" + (f" with {loans} loan{'s' if loans > 1 else ''}" if loans > 0 else "")
 
 
-def _bid_loans(run: FlowRun) -> list[int]:
-    return [k for k in range(_loans_open(run) + 1) if run.choices["amount"] <= run.view.me.cash + C.LOAN_AMOUNT * k]
+def _bid_loans(run: FlowRun) -> int:
+    """The loans that a bid needs, and never more."""
+    return max(0, -(-(run.choices["amount"] - run.view.me.cash) // C.LOAN_AMOUNT))
+
+
+def _seal_asks(run: FlowRun) -> str:
+    amount, loans = run.choices["amount"], _bid_loans(run)
+    return (f"Seal ${amount}" + (" more" if run.tied_at is not None else "")
+            + (f" with {loans} loan{'s' if loans > 1 else ''}" if loans else "") + "?")
 
 
 def _outcome_text(run: FlowRun, move: Move) -> str:
@@ -398,10 +410,9 @@ FLOWS: tuple[ActionFlow, ...] = (
     ActionFlow("Delivery bid", CardAction.BID, _is(Bid), (
         Choose("amount", "Sealed bid for", lambda m, run: m.amount, options=_bid_amounts, text=_bid_text, cargo=True,
                asks=lambda run: "Sealed bid for" if run.tied_at is None else f"Tied at ${run.tied_at}. Add for"),
-        Choose("loans", "Loans to take for the bid", lambda m, run: m.loans, options=_bid_loans,
-               default=lambda run: _bid_loans(run)[0], asked=True,
-               text=lambda run, k: f"{k or 'no'} loan{'s' if k > 1 else ''}"),
-    ), lambda run: Bid(run.choices["amount"], run.choices["loans"])),
+        Choose("sealed", "Seal the bid", lambda m, run: True, options=lambda run: [True], text=lambda run, _: "Seal it",
+               cargo=True, asks=_seal_asks, asked=True, default=lambda run: True),
+    ), lambda run: Bid(run.choices["amount"], _bid_loans(run))),
     ActionFlow("Accept or buy out", CardAction.OUTCOME, _is(AcceptBid, BuyOut), (
         Choose("outcome", "Accept a bid, or keep the cargo", lambda m, run: m, text=_outcome_text, short=_outcome_word,
                asks=_outcome_asks, asked=True),

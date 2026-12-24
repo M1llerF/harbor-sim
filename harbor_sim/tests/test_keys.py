@@ -162,7 +162,7 @@ def test_a_digit_prices_the_container_that_just_came(window, way):
 def test_a_sealed_bid_is_never_final_on_one_enter(window):
     app = window
     app.paused.set(True)
-    for loans in (0, C.MAX_LOANS):                    # with every loan taken there is no choice left to make
+    for loans in (0, C.MAX_LOANS):
         state = delivering_game()
         state.players[1].loans = loans
         seat_session(app, state, human=1)
@@ -191,14 +191,74 @@ def test_end_turn_by_keys_asks_for_confirmation(window):
 def test_the_confirm_panel_names_what_the_game_priced_and_leads_back_to_it(window):
     app = window
     seat(app, stocked())
-    press(app, "f", "1", "2", "3", "Return", "6", "e")           # blue goes to $6, yellow stays in the tray
+    press(app, "f", "1", "3", "Return", "e")                     # yellow stays in the tray
     assert [(g.token.color, g.dst.key) for g in app.session.filled()] == [(Y, 4)]
     assert any(isinstance(row, Table) and "$4 in your harbor store" in str(row.rows) for row in app.confirm_panel.rows)
     press(app, "p")
     assert app.confirm_panel is None and +app.session.flow.staged[tray(0, Side.HARBOR)] == Counter({Y: 1})
     press(app, "5", "e")
     assert not app.session.filled() and "Set prices" not in app.confirm_panel.footer
-    assert app.session.turn_moves()[0] == FactoryPurchase(1, lots((2, B), (3, Y)), lots((3, B), (4, Y), (5, Y), (6, B)))
+    assert app.session.turn_moves()[0] == FactoryPurchase(1, lots((3, Y)), lots((3, B), (4, Y), (5, Y)))
+
+
+def test_the_last_price_holds_for_the_others(window):
+    app = window
+    seat(app, stocked())
+    press(app, "p", "3")
+    assert "Enter gives them $3 too" in app.going_on_text()
+    press(app, "Return")
+    assert app.session.turn_moves() == [Produce(lots((3, W), (3, G), (3, R)))] and not app.session.filled()
+
+
+def test_what_the_arrows_lead_to_is_bought(window):
+    app = window
+    state = stocked()
+    stock(state, state.players[1].board.factory_district.lots[3], R)
+    seat(app, state)
+    press(app, "f", "Return", "3")
+    assert app.picked_text() == "red selected ($3)"
+    press(app, "Right")
+    assert app.picked_text() == "yellow selected ($3)"       # chosen by its price alone: the choice goes along
+    press(app, "space", "space", "Left")
+    assert app.picked_text() == "yellow selected ($3)"       # chosen on purpose: only the frame moves
+    press(app, "Return")
+    assert +app.session.flow.staged[tray(0, Side.HARBOR)] == Counter({Y: 1})
+
+
+def test_a_click_anywhere_in_a_lit_lot_works(window):
+    app, pointer = window, Pointer(window)
+    seat(app, stocked())
+    press(app, "f", "Return")
+    shelf = app.scene.rect_of(lot(Side.FACTORY, 1, 2), app.drawn_state)
+    pointer.click((shelf.x0 + 4, shelf.y1 - 4))
+    assert app.picked_text() == "blue selected ($2)"
+    press(app, "Return")
+    pointer.click(pointer.region(lot(Side.HARBOR, 0, 5)))    # and the lit lots price what waits
+    assert app.session.flow.preview.players[0].board.harbor_district.lots[5] == Counter({B: 1})
+
+
+def test_a_trip_without_buying_is_asked_twice(window):
+    app = window
+    seat(app, stocked())
+    press(app, "s", "3", "Return")
+    assert app.session.flow is not None and "not chosen a container" in app.message_text and app.done_words == "Buy nothing"
+    press(app, "Return")
+    assert app.session.turn_moves() == [Sail(Location.HARBOR, 2)]
+
+
+def test_the_seal_is_not_under_the_pointer_that_set_the_amount(window):
+    app, pointer = window, Pointer(window)
+    state = delivering_game()
+    state.players[1].cash = 3
+    app.paused.set(True)
+    seat_session(app, state, human=1)
+    press(app, "8")
+    at = strip_point(app, command="choose")
+    pointer.click(at)
+    pointer.click(at)                                        # a second click at the same place seals nothing
+    assert app.session.flow.prompt == "Seal $8 with 1 loan?" and not app.session.committed.delivery.sealed
+    pointer.click(strip_point(app, command="choose"))
+    assert app.session.committed.delivery.sealed == {1: Bid(8, 1)}
 
 
 PRODUCED = [Produce(lots((2, W), (2, G), (2, R)))]

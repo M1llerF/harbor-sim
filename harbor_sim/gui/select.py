@@ -6,7 +6,7 @@ holding area...). It keeps:
 - `cursor`: the highlighted container (arrow keys, or the last one clicked),
 - `chosen`: the containers selected to move together, as in a spreadsheet: a click, Space or Ctrl+Space toggles one,
   Shift+arrow or Shift+click makes a range from the `anchor`, with Ctrl as well to the end of the row, and Ctrl+A or a
-  drawn box takes several.
+  drawn box takes several. One that a digit chose by its price is `loose`: plain arrows take the choice along.
 A row is a whole store from left to right, lot after lot. Left and Right walk along it, Up and Down to what stands above
 or below, and Tab from place to place.
 What already lies in a Bank bid or came aboard in this action is `returnable`: the keyboard can stand on it, but it is
@@ -43,6 +43,7 @@ class Selection:
         self.cursor: Optional[Item] = None
         self.chosen: list[Item] = []
         self.at: dict[Item, tuple[float, float]] = {}      # where each piece is on the table
+        self.loose = False                                 # one was chosen by its price alone: the arrows take the choice along
         self.anchor: Optional[Item] = None                 # where the range that Shift makes begins
         self._kept: list[Item] = []                        # what was selected before that range
         self._targets: dict[tuple[Token, ZoneId], list[ZoneId]] = {}
@@ -228,6 +229,7 @@ class Selection:
 
     # --- selecting -----------------------------------------------------------------------------------
     def toggle(self, item: Optional[Item]) -> None:
+        self.loose = False
         if item is None or self.returnable(item):
             return
         if item in self.chosen:
@@ -236,7 +238,19 @@ class Selection:
             self.chosen.append(item)
         self.anchor = None
 
+    def nearest(self, zone: ZoneId, x: float, y: float) -> Optional[Item]:
+        """The piece that a click beside the pieces of a place means: the nearest one that is not selected yet."""
+        found = [item for item in self.items_in(zone) if not self.returnable(item)]
+        found = [item for item in found if item not in self.chosen] or found
+        return min(found, key=lambda item: (self.at[item][0] - x) ** 2 + (self.at[item][1] - y) ** 2, default=None)
+
+    def carry(self) -> None:
+        """After an arrow: a loose choice goes along with the frame."""
+        if self.loose and len(self.chosen) == 1 and self.cursor is not None and not self.returnable(self.cursor):
+            self.chosen = [self.cursor]
+
     def add(self, items: Sequence[Item]) -> None:
+        self.loose = False
         self.chosen += [item for item in items if item not in self.chosen and not self.returnable(item)]
 
     def extend(self, dx: int, dy: int = 0, far: bool = False) -> None:
@@ -260,7 +274,7 @@ class Selection:
         if item not in line:
             return
         a, b = sorted((line.index(self.anchor), line.index(item)))
-        self.chosen = list(self._kept)
+        self.chosen, self.loose = list(self._kept), False
         self.add(line[a:b + 1])
         self.cursor = item
         self._remember()

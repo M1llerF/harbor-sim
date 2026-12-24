@@ -76,7 +76,7 @@ KEYS: tuple[Key, ...] = (
     Key(DIGITS, frozenset({M.PRICE}), "digit"),
     Key(DIGITS, frozenset({M.PICK}), "digit"),
     *(Key((name,), PLACING, "walk", way) for name, way in ARROWS),
-    *(Key((name,), PLACING, "walk", way, ctrl=True) for name, way in ARROWS),
+    *(Key((name,), PLACING, "look", way, ctrl=True) for name, way in ARROWS),
     *(Key((name,), PLACING, "extend", way, shift=True) for name, way in ARROWS),
     *(Key((name,), PLACING, "extend", (*way, True), shift=True, ctrl=True) for name, way in ARROWS),
     Key(("Tab",), PLACING, "jump", 1),
@@ -247,11 +247,21 @@ class KeyboardController:
         else:
             self.app.chrome.click(hot, ((hot.rect.x0 + hot.rect.x1) / 2, hot.rect.y0))
 
+    def _look(self, way: tuple, name) -> None:
+        self.app.selection.step(*way)
+
     def _walk(self, way: tuple, name) -> None:
         self.app.selection.step(*way)
+        self._carry()
 
     def _jump(self, delta: int, name) -> None:
         self.app.selection.jump(delta)
+        self._carry()
+
+    def _carry(self) -> None:
+        if self.app.selection.loose:
+            self.app.selection.carry()
+            self.app.sync_held()
 
     def _extend(self, way: tuple, name) -> None:
         self.app.selection.extend(*way)
@@ -280,7 +290,10 @@ class KeyboardController:
         digit = int(name[-1])
         mode = self.mode()
         if mode is M.CHOOSE:
-            options = self._options()
+            options, missing = self._options(), self.app.session.flow.missing()
+            if len(options) < digit <= len(options) + len(missing):
+                self.app.message(missing[digit - len(options) - 1][1])
+                return
             if not 1 <= digit <= len(options):
                 self.app.message(f"Choose 1 to {len(options)}.")
                 return
@@ -307,6 +320,7 @@ class KeyboardController:
         for changed in [item] if item is not None else items:
             selection.toggle(changed)
         selection.set_cursor(item or items[0])
+        selection.loose = item is not None and selection.chosen == [item]
         self.app.sync_held()
 
     def _enter(self, arg, name) -> None:
