@@ -16,7 +16,7 @@ from enum import Enum
 from typing import Iterable, Optional
 
 from .components import Color
-from .moves import (Bid, BuildFactory, EndTurn, FactoryPurchase, HarborPurchase, Produce, RaiseBankBid, Reprice, Sail,
+from .moves import (Bid, BuildFactory, EndTurn, FactoryPurchase, HarborPurchase, Produce, RaiseBankBid, Sail,
                     StartBankAuction)
 from .events import BidsRevealed
 from .state import GameState, Location, Side
@@ -158,34 +158,49 @@ class Parley:
 
 class Pact:
     """An offer that was taken. `asked` and `given` say whether each side did it: None as long as it is open, or for
-    good if it never came to that. The one asked has until the end of their next whole turn, the other one until the end
-    of their next whole turn after that. Whoever listens calls `follow` after every move."""
+    good if it never came to that. The one asked goes first, except that goods have to be for sale before anybody can buy
+    them. The first has until the end of their next whole turn, the second until the end of their next whole turn after
+    that. Whoever listens calls `follow` after every move."""
 
     def __init__(self, offer: Message, turn: int):
         self.offer, self.turn = offer, turn
         self.asked: Optional[bool] = None
         self.given: Optional[bool] = None
-        self._settled = turn                     # when the first side was done
+        self._since = turn                       # what is due now is due since then
+        ask, give = offer.ask, offer.give
+        self._due = [("asked", ask, offer.to)] + ([("given", give, offer.speaker)] if give is not None else [])
+        self._trade = give is not None and any(goods.deed in (Deed.SELL, Deed.MAKE) and sale.deed is Deed.BUY
+                                               and goods.color is sale.color for goods, sale in ((ask, give), (give, ask)))
+        if self._trade and ask.deed is Deed.BUY:
+            self._due.reverse()
 
     @property
     def over(self) -> bool:
-        return self.asked is False or self.asked is not None and (self.offer.give is None or self.given is not None)
+        return not self._due
 
     def follow(self, turn: int, actor: int, move, events: Iterable, after: GameState) -> None:
         """A move that `actor` made in `turn` of the game, as anyone at the table may see it."""
-        offer = self.offer
+        if self.over:
+            return
         events = tuple(events)
-        if self.asked is None:
-            self.asked = self._judge(offer.ask, offer.to, self.turn, turn, actor, move, events, after)
-            if self.asked is not None:
-                self._settled = turn
-        elif self.asked and offer.give is not None and self.given is None:
-            self.given = self._judge(offer.give, offer.speaker, self._settled, turn, actor, move, events, after)
+        if self._trade and did(*self._due[-1][1:], actor, move, events, after):       # sold, so both did their part
+            for side, *_ in self._due:
+                setattr(self, side, True)
+            self._due = []
+            return
+        side, term, who = self._due[0]
+        kept = self._judge(term, who, self._since, turn, actor, move, events, after)
+        if kept is not None:
+            setattr(self, side, kept)
+            self._due, self._since = self._due[1:] if kept else [], turn
 
     @staticmethod
     def _judge(term: Term, who: int, since: int, turn: int, actor: int, move, events, after: GameState) -> Optional[bool]:
-        last = actor == who and turn > since and (isinstance(move, EndTurn) or after.turn > turn or after.game_over)
+        ends = actor == who and (isinstance(move, EndTurn) or after.turn > turn or after.game_over)
+        last = ends and turn > since
         done = did(term, who, actor, move, events, after)
+        if term.deed is Deed.SELL:                       # what is on show once the seller is done
+            done = done and ends
         if term.deed in (Deed.PASS, Deed.SHUN):          # kept by not doing it
             return False if done else True if last else None
         if term.deed is Deed.BID:                        # settled by the auction, not by a turn
@@ -205,8 +220,6 @@ def did(term: Term, who: int, actor: int, move, events: Iterable, after: GameSta
     if actor != who:
         return False
     if deed is Deed.SELL:
-        if not isinstance(move, (Produce, Reprice, FactoryPurchase)):
-            return False
         lots = after.players[who].board.district(term.side).lots
         return sum(lot[term.color] for price, lot in lots.items() if price <= term.price) >= term.count
     if deed in (Deed.MAKE, Deed.RUSH):
@@ -221,7 +234,7 @@ def did(term: Term, who: int, actor: int, move, events: Iterable, after: GameSta
         return False
     if deed is Deed.SHUN:
         return bought is not None and len(bought) > 0
-    return sum(n for _, color, n in bought.items if color is term.color) >= term.count
+    return sum(n for price, color, n in bought.items if color is term.color and price <= term.price) >= term.count
 
 
 def _bought(move, after: GameState, who: int):

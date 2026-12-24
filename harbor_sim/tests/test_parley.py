@@ -52,3 +52,26 @@ def test_a_pact_is_judged_by_the_moves_alone(kept):
         state.players[0].board.warehouses = max(1, state.players[0].board.warehouses)
         play(FactoryPurchase(1, Lots(((2, Color.RED, 1),)), Lots(((3, Color.RED, 1),))))
         assert pact.given and pact.over
+
+
+@pytest.mark.parametrize("at_once", [True, False])
+def test_goods_are_for_sale_before_anybody_has_to_buy_them(at_once):
+    """Seat 1 asks seat 2 to buy the red that already lies there for $2, who does so before or after seat 1's turn."""
+    state = game(3, first=2)
+    lots = state.players[1].board.factory_district.lots
+    for lot in lots.values():
+        lot.clear()
+    stock(state, lots[2], Color.RED)
+    pact = Pact(Message(1, Act.OFFER, 2, ask=Term(Deed.BUY, Color.RED, price=2, seat=1),
+                        give=Term(Deed.SELL, Color.RED, Side.FACTORY, 2)), 0)
+    state.players[2].board.warehouses = max(1, state.players[2].board.warehouses)
+
+    def play(move):
+        turn, actor = state.turn, state.pending.actor
+        pact.follow(turn, actor, move, apply_events(state, move), state)
+    for _ in range(0 if at_once else 3):
+        assert pact.asked is pact.given is None
+        play(EndTurn())
+    assert pact.given is (None if at_once else True) and not pact.over
+    play(FactoryPurchase(1, Lots(((2, Color.RED, 1),)), Lots(((3, Color.RED, 1),))))
+    assert pact.asked and pact.given and pact.over
