@@ -13,14 +13,14 @@ from __future__ import annotations
 from collections import Counter
 from typing import Iterable, Mapping, NamedTuple, Optional
 
-from .. import components as C
 from ..containers import Lots
 from ..engine import IllegalMove, ledger
 from ..state import GameState, Side
 from ..view import PlayerView
 from ..zones import ZONE_KINDS, Piece, ZoneId, ZoneKind, bank_bid, in_hand, purse, zones_of
 from .pieces import PIECE_KINDS, Token, count_in
-from .specs import Pattern, owner_fits, tray
+from .reasons import dear, full
+from .specs import Pattern, owner_fits
 
 __all__ = ["Draft", "Gesture", "Verdict", "full"]
 
@@ -37,27 +37,6 @@ class Verdict(NamedTuple):
 
 
 OK = Verdict(True)
-
-
-def full(state: GameState, me: int, dst: ZoneId, trays: Mapping[ZoneId, Counter] = {}, count: int = 1) -> Optional[str]:
-    """Why `count` more containers have no room in the viewer's store or ship, with how full it is, or None."""
-    if dst.owner != me:
-        return None
-    if dst.kind is ZoneKind.SHIP:
-        name, limit = "ship", C.SHIP_CAPACITY
-        used = limit - state.players[me].ship.space
-    else:
-        side = LOT_SIDES.get(dst.kind, dst.key if dst.kind is ZoneKind.IN_HAND else None)
-        if side not in tuple(Side):
-            return None
-        board = state.players[me].board
-        name, limit = f"{side.value} store", board.limit(side)
-        used = board.district(side).used() + sum((+trays.get(tray(me, side), Counter())).values())
-    if used + count <= limit:
-        return None
-    if used >= limit:
-        return f"your {name} is full ({limit} of {limit})"
-    return f"your {name} has room for {limit - used} more, not {count} ({used} of {limit})"
 
 
 class Gesture(NamedTuple):
@@ -89,9 +68,9 @@ class Draft:
 
     def turn_reason(self) -> Optional[str]:
         if self.view.state.game_over or self.decision is None:
-            return "the game is over"
+            return "The game is over."
         if self.decision.actor != self.me:
-            return "it is not your decision"
+            return "It is not your turn to decide."
         return None
 
     def is_tray(self, zone: ZoneId) -> bool:
@@ -140,6 +119,24 @@ class Draft:
         self.preview, self.trays, self._zones = trial, trays, None
         self.gestures.append(Gesture(token, src, dst, count))
         return OK
+
+    def origins(self, token: Token, zone: ZoneId) -> list[ZoneId]:
+        """Where the pieces like `token` came from that this flow put into a Bank bid or onto my ship, the latest first."""
+        if zone.owner != self.me or zone.kind not in (ZoneKind.BANK_BID, ZoneKind.SHIP):
+            return []
+        return list(dict.fromkeys(g.src for g in reversed(self.gestures) if g.token == token and g.dst == zone))
+
+    def take_back(self, token: Token, zone: ZoneId, origin: ZoneId, patterns: Iterable[Pattern]) -> None:
+        """Puts one such piece back where it came from, and its price with it."""
+        k = max(k for k, g in enumerate(self.gestures) if (g.token, g.src, g.dst) == (token, origin, zone))
+        price = next((p.price for p in patterns if p.src.kind is origin.kind and p.dst.kind is zone.kind), None)
+        if price is not None:
+            payee, amount = price(self.preview, self.me, origin, 1)
+            ledger.pay(self.preview, payee, purse(self.me), amount)
+        self._move(self.preview, self.trays, token, zone, origin, 1)
+        self._zones = None
+        self.gestures[k] = self.gestures[k]._replace(count=self.gestures[k].count - 1)
+        self.gestures = [g for g in self.gestures if g.count]
 
     def targets(self, token: Token, src: ZoneId, patterns: Iterable[Pattern], count: int = 1) -> list[ZoneId]:
         """Every zone that would accept this piece from src now, for highlighting."""
@@ -195,7 +192,7 @@ class Draft:
         if found[0].price is not None:
             payment = found[0].price(self.preview, self.me, src, count)
             if not ledger.can_afford(self.preview, purse(self.me), payment[1]):
-                return Verdict(False, "not enough cash"), None
+                return Verdict(False, dear(payment[1], self.preview.players[self.me].cash)), None
         return OK, payment
 
     def _exists(self, zone: ZoneId) -> bool:

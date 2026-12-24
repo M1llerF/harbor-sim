@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Callable, Optional
 from ..containers import Bag, Lots
 from ..engine.ledger import is_opponent
 from ..state import GameState, Location, LotKind, Side
-from ..zones import Piece, ZoneId, ZoneKind, purse
+from ..zones import Piece, ZoneId, ZoneKind, bank_bid, purse
 
 if TYPE_CHECKING:
     from .draft import Draft
@@ -117,6 +117,9 @@ LOAD = Pattern(CONTAINER, End(K.BANK_HOLDING), End(K.SHIP), when=_ship_at(Locati
                unmet="your ship is not at the Off-Shore Bank")
 BID_FROM_FACTORY = Pattern(CONTAINER, End(K.FACTORY_LOT), End(K.BANK_BID, keys=_keys(Side.FACTORY)))
 BID_FROM_HARBOR = Pattern(CONTAINER, End(K.HARBOR_LOT), End(K.BANK_BID, keys=_keys(Side.HARBOR)))
+# A container from your own stores bids on a cash lot: dropped on the lot, or anywhere on the Bank's counter.
+BID_TO_LOT = tuple(Pattern(CONTAINER, End(src), End(dst, role))
+                   for src in (K.FACTORY_LOT, K.HARBOR_LOT) for dst, role in ((K.BANK_CASH, Owner.NONE), (K.BANK_BID, Owner.ME)))
 HAND_TO_BANK = Pattern(CONTAINER, End(K.IN_HAND, keys=_keys(None)), End(K.BANK_LOT, Owner.NONE))
 # The rules seize from the island first, then the ship, the holding area, the harbor and the factory.
 SEIZE = tuple(Pattern(CONTAINER, End(kind, Owner.VICTIM), End(K.BANK_LOT, Owner.NONE))
@@ -176,6 +179,11 @@ def dealt(draft: Draft, item: Callable) -> tuple:
     if any(len(per_lot[lot]) != len(range(i, n, len(lots))) for i, lot in enumerate(lots)):
         raise FlowError("deal the containers evenly over the open Bank lots, the lowest lots first")
     return tuple(per_lot[lots[k % len(lots)]][k // len(lots)] for k in range(n))
+
+
+def bid_half(me: int, src: ZoneId) -> ZoneId:
+    """The half of the Bank's counter for containers from a store."""
+    return bank_bid(me, Side.FACTORY if src.kind is K.FACTORY_LOT else Side.HARBOR)
 
 
 def seized(g) -> tuple:

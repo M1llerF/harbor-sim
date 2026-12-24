@@ -38,20 +38,21 @@ from ..events import Event
 from ..movegen import SimplePricing, legal_moves
 from ..moves import Bid, EndTurn, Move, TakeLoan
 from ..parley import Message
-from ..state import GameState, Side, setup_game
+from ..state import GameState, setup_game
 from ..view import observe
-from ..zones import Piece, ZoneId, ZoneKind
+from ..zones import ZoneId
 from . import describe
 from .bargains import Bargains
 from .bots import PERSON, make_bot
 from .catalog import ActionCatalog, Entry
-from .draft import Gesture, Verdict, full
+from .draft import Gesture, Verdict
 from .flow_run import CardAction, FlowRun
 from .game_record import GameRecord
 from .pieces import Token
 from .recap import Recap, Recaps
 from .rival_reading import Reading, read_rival
 from .specs import FlowError
+from . import reasons
 from .suggest import Idea, ideas
 from .table_talk import PERSONAS, TableTalk, feelings
 from .turn import TurnTransaction
@@ -60,10 +61,6 @@ DEFAULT_MAX_TURNS = 400
 CLEAR = 0.3     # how strong a feeling must be to show
 OWN_TURN = "you can talk in your own turn"     # why somebody who shares the screen cannot speak now
 EVERYONE = -1   # a viewer without a seat: sees only what is open to all
-# Where the containers of each store come from.
-COMES_FROM = {ZoneKind.HARBOR_LOT: (ZoneKind.FACTORY_LOT,), Side.HARBOR: (ZoneKind.FACTORY_LOT,),
-              ZoneKind.FACTORY_LOT: (ZoneKind.SUPPLY,), Side.FACTORY: (ZoneKind.SUPPLY,),
-              ZoneKind.SHIP: (ZoneKind.HARBOR_LOT, ZoneKind.BANK_HOLDING)}
 
 
 @dataclass
@@ -272,16 +269,16 @@ class GameSession:
         if self.ahead() is not None:
             return self.flow_step("done")
         if self.flow is not None and self.flow.staged:
-            return Verdict(False, "price your new containers first, or cancel with Esc")
+            return Verdict(False, "Price your new containers first, or go back with Esc.")
         if self.flow is not None and self.flow._history:
-            return Verdict(False, "finish or cancel the current action first")
+            return Verdict(False, "Finish what you have begun first, or press Cancel.")
         self.flow = None
         return Verdict(True)
 
     def start_flow(self, entry: Entry) -> Verdict:
         """Starts the entry's action (finishing it at once if nothing is left to choose), or plays its free move."""
         if not self.human_to_move or self.pending_commit:
-            return Verdict(False, "confirm or undo first" if self.pending_commit else "it is not your decision")
+            return Verdict(False, "Confirm or undo your turn first." if self.pending_commit else "It is not your turn to decide.")
         if entry.current and self.flow is not None:
             return Verdict(True)
         if isinstance(entry.move, EndTurn):
@@ -329,7 +326,8 @@ class GameSession:
 
     def flow_step(self, op: str, *args) -> Verdict:
         """Advances the current flow: ("choose", value), ("place", token, src, dst[, count]) for a drag,
-        ("group", moves) for several pieces moved together, ("done",), ("back",) or ("cancel",).
+        ("group", moves) for several pieces moved together, ("switch", place) for another Bank lot, ("done",), ("back",)
+        or ("cancel",).
         The move is applied when the flow is complete."""
         flow = self.flow
         if flow is None:
@@ -339,7 +337,8 @@ class GameSession:
             return Verdict(True)
         if op == "back" and flow.dragged:
             return self.undo()
-        ops = {"choose": flow.choose, "place": flow.place, "group": flow.group, "done": flow.done, "back": flow.back}
+        ops = {"choose": flow.choose, "place": flow.place, "group": flow.group, "done": flow.done, "back": flow.back,
+               "switch": flow.switch}
         if op not in ops:
             return Verdict(False, f"unknown step {op!r}")
         verdict = ops[op](*args)
@@ -358,7 +357,7 @@ class GameSession:
     def drop(self, token: Token, src: ZoneId, dst: ZoneId, count: int = 1) -> Verdict:
         """A drag-and-drop: advances the current flow, or starts the flow the drag fits and advances it."""
         if not self.human_to_move or self.pending_commit:
-            return Verdict(False, "confirm or undo first" if self.pending_commit else "it is not your decision")
+            return Verdict(False, "Confirm or undo your turn first." if self.pending_commit else "It is not your turn to decide.")
         if self.flow is not None and dst in self.flow.targets(token, src):
             return self.flow_step("place", token, src, dst, count)
         catalog = self.catalog_ahead()
@@ -372,16 +371,7 @@ class GameSession:
             self.flow.dragged = True
             self._rejoin()
             return self.flow_step("place", token, src, dst, count)
-        if self.flow is not None:
-            return self.flow.place(token, src, dst, count)  # for its reason
-        return Verdict(False, self._no_room(token, src, dst) or "that piece cannot go there now")
-
-    def _no_room(self, token: Token, src: ZoneId, dst: ZoneId) -> Optional[str]:
-        """A container on its way to where it could go, were there room."""
-        if token.piece is not Piece.CONTAINER or src.kind not in COMES_FROM.get(dst.key if dst.kind is ZoneKind.IN_HAND
-                                                                                else dst.kind, ()):
-            return None
-        return full(self.state, self.human, dst)
+        return Verdict(False, reasons.drop(self.state if self.flow is None else self.flow.preview, self.human, token, src, dst))
 
     def _finish_flow(self) -> Verdict:
         flow = self.flow
@@ -398,7 +388,7 @@ class GameSession:
 
     def request_end_turn(self) -> Verdict:
         settled = self.settle() if self.flow is None or self.flow.staged or self.ahead() is not None else Verdict(
-            False, "finish or cancel the current action first")
+            False, "Finish what you have begun first, or press Cancel.")
         return self._play_human(EndTurn()) if settled and not self.pending_commit else settled
 
     def undo(self) -> Verdict:
@@ -409,7 +399,7 @@ class GameSession:
                 self.flow = None
             return Verdict(True)
         if self.turn is None or not self.turn.open:
-            return Verdict(False, "nothing to undo")
+            return Verdict(False, "There is nothing to undo.")
         applied = self.turn.undo()
         self.log[applied.note[0]:] = []
         self.talk.taken_back(len(self.log))

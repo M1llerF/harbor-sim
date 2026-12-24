@@ -29,6 +29,7 @@ from ..zones import Piece, ZoneId, ZoneKind
 from .describe import count_text
 from .draft import Draft, Gesture, Verdict, full
 from .pieces import Token, count_in
+from .reasons import dear
 from .specs import FlowError, Pattern
 
 K = ZoneKind
@@ -78,6 +79,8 @@ class Choose:
     default: Optional[Callable[[FlowRun], Any]] = None         # what "Done" picks
     cargo: bool = False                                        # its label ends in the cargo that is bid on
     asks: Optional[Callable[[FlowRun], str]] = None            # the label, where it depends on the position
+    also: Callable[[FlowRun], Iterable[ZoneId]] = lambda run: ()    # places of no single option that a drop may land on
+    carries: Optional[Callable[[FlowRun, ZoneId], ZoneId]] = None   # where a dropped container goes in the next step
     asked: bool = False                                        # asked even with one option: a last word before it counts
     when: Optional[Callable[[FlowRun], bool]] = None
 
@@ -93,6 +96,10 @@ class Place:
     when: Optional[Callable[[FlowRun], bool]] = None
     from_supply: bool = False        # new goods: the supply's containers stand for those in the tray
     goes_on: bool = False                                      # open until something else is started (a purchase)
+    asks: Optional[Callable[[FlowRun], str]] = None            # the label, where it depends on the position
+    also: Callable[[FlowRun], Iterable[ZoneId]] = lambda run: ()    # places that mean the same as the step's own
+    onto: Optional[Callable[[FlowRun, ZoneId, ZoneId], ZoneId]] = None   # (from, dropped on) to the place it goes to
+    lacks: Callable[[FlowRun, int], str] = lambda run, need: "Take at least one container first."  # "Done" came too early
 
 
 Step = Union[Auto, Choose, Place]
@@ -237,9 +244,29 @@ class FlowRun:
     def done(self) -> Verdict:
         return self._do(("done",))
 
+    def switch(self, zone: ZoneId) -> Verdict:
+        """Chooses another place in the first choice, and keeps what was done since: another cash lot for the same bid."""
+        first = self.flow.steps[0]
+        if not self.can_switch(zone):
+            return Verdict(False, "That cannot be changed now.")
+        if first.field in self.prefill:
+            self.prefill[first.field] = zone
+            self._replay(self._history)
+        else:
+            kind, *rest = self._history[0]
+            self._replay([(kind, zone) if kind == "choose" else (kind, *rest[:2], zone, *rest[3:]), *self._history[1:]])
+        assert self.choices[first.field] == zone
+        return OK
+
+    def can_switch(self, zone: ZoneId) -> bool:
+        first = self.flow.steps[0]
+        return (isinstance(self.step, Place) and isinstance(first, Choose) and first.carries is not None
+                and first.field in self.choices and first.field not in self.auto and self.choices[first.field] != zone
+                and self.choices[first.field].kind is zone.kind and zone in {first.value(move, self) for move in self.offered})
+
     def back(self) -> Verdict:
         if not self._history:
-            return Verdict(False, "nothing to take back")
+            return Verdict(False, "There is nothing to take back.")
         self._replay(self._history[:-1])
         return OK
 
@@ -248,13 +275,13 @@ class FlowRun:
         if reason:
             return Verdict(False, reason)
         if self.complete and op[0] != "place":
-            return Verdict(False, "this action is complete")
-        history = list(self._history)
+            return Verdict(False, "This action is complete.")
+        history, index = list(self._history), self.index
         verdict = getattr(self, "_" + op[0])(*op[1:])
         if verdict:
             self._history = history + [op]
             self._advance()
-        elif op[0] in ("done", "group"):
+        elif op[0] in ("done", "group") or self.index != index:
             self._replay(history)  # a refused "done" may have filled part of a tray, or a group moved some
         return verdict
 
@@ -267,9 +294,9 @@ class FlowRun:
     def _choose(self, value: Any) -> Verdict:
         step = self.step
         if not isinstance(step, Choose):
-            return Verdict(False, "there is nothing to choose now")
+            return Verdict(False, "There is nothing to choose now.")
         if value not in self.options():
-            return Verdict(False, "choose one of the options")
+            return Verdict(False, "That cannot be chosen now.")
         self._set(step, value)
         return OK
 
@@ -278,13 +305,24 @@ class FlowRun:
             return OK  # the drag confirms a choice that had only one option
         step = self.step
         if self.complete:
-            return Verdict(False, "this action is complete")
+            return Verdict(False, "This action is complete.")
         if isinstance(step, Choose):
             value = self._picked(step, token, src, dst)
-            return self._choose(value) if not isinstance(value, Verdict) else value
+            if isinstance(value, Verdict):
+                return value
+            verdict = self._choose(value)
+            if verdict and step.carries is not None and token.piece is Piece.CONTAINER:
+                self._advance()                       # the choice is made: now the container itself
+                return self._place(token, src, step.carries(self, src), count)
+            return verdict
         if not isinstance(step, Place):
-            return Verdict(False, "there is nothing to place now")
+            return Verdict(False, "There is nothing to place now.")
+        if dst in self.draft.origins(token, src):
+            self.draft.take_back(token, src, dst, self.patterns(step))
+            self.taken, self.moved = self.taken - 1, self.moved - 1
+            return OK
         src = self._source(step, token, src)
+        dst = self._onto(step, src, dst)
         counted = 0 if self.draft.is_tray(src) or self._within_store(src, dst) else count
         if step.limit is not None and counted and self.taken + counted > step.limit(self):
             return Verdict(False, self._full(dst, count))
@@ -296,7 +334,7 @@ class FlowRun:
 
     def _group(self, moves: tuple) -> Verdict:
         if not isinstance(self.step, Place):
-            return Verdict(False, "there is nothing to place now")
+            return Verdict(False, "There is nothing to place now.")
         to, before = None, self.draft.preview
         trays = self.draft.trays
         for token, src, dst, count in moves:
@@ -304,19 +342,26 @@ class FlowRun:
                 if dst is not None:
                     to = dst
                 else:
-                    found = self.targets(token, src)
+                    found = list(dict.fromkeys(self._onto(self.step, src, zone) for zone in self.targets(token, src)))
                     found = [zone for zone in found if zone.kind is K.IN_HAND] or found
                     if len(found) > 1 or not found and to is None:
-                        return Verdict(False, "choose where they go" if found else "no room for more")
+                        return Verdict(False, "Choose where they go." if found else "There is no room for more.")
                     to = found[0] if found else to  # nowhere left: the last place gives the reason
                 verdict = self._place(token, src, to, 1 if dst is None else count)
                 if not verdict:
                     whole = sum(n for t, s, d, n in moves if not self._within_store(s, to))
+                    cost = sum(s.key * n for t, s, d, n in moves if s.kind in (K.FACTORY_LOT, K.HARBOR_LOT) and s.owner != self.me)
+                    if whole > 1 and cost > before.players[self.me].cash:
+                        return Verdict(False, dear(cost, before.players[self.me].cash, f"all {whole}"))
                     return Verdict(False, full(before, self.me, to, trays, whole) or verdict.reason)
         return OK
 
     def _full(self, dst: ZoneId, count: int = 1) -> str:
-        return full(self.draft.preview, self.me, dst, self.draft.trays, count) or "no room for more"
+        return full(self.draft.preview, self.me, dst, self.draft.trays, count) or "There is no room for more."
+
+    def _onto(self, step: Place, src: ZoneId, dst: ZoneId) -> ZoneId:
+        """The place of the step that a drop there means."""
+        return step.onto(self, src, dst) if step.onto is not None and dst in step.also(self) else dst
 
     def _source(self, step: Place, token: Token, src: ZoneId) -> ZoneId:
         """The tray that holds the piece, where the supply's pieces stand for the new ones there."""
@@ -330,15 +375,15 @@ class FlowRun:
 
     def _picked(self, step: Choose, token: Token, src: ZoneId, dst: ZoneId) -> Any:
         if not step.drag:
-            return Verdict(False, f"{step.label.lower()}: pick one of the options")
+            return Verdict(False, f"{step.label}: choose one of the options first.")
         found = self.draft.fit(step.drag, token, src, dst)
         if isinstance(found, str):
             return Verdict(False, found)
         if token.piece in COUNTED and count_in(self.view.state, src, token) < 1:
-            return Verdict(False, f"there is no {token.piece.value} there")
+            return Verdict(False, f"There is no {token.piece.value} there.")
         value = step.picks(self, token, dst)
         if value not in self.options(step):
-            return Verdict(False, "you cannot do that now")
+            return Verdict(False, "You cannot do that now.")
         return value
 
     def _confirming(self, token: Token, src: ZoneId) -> list[ZoneId]:
@@ -347,7 +392,8 @@ class FlowRun:
             return []
         zones = []
         for step in self.flow.steps[:self.index]:
-            if isinstance(step, Choose) and step.drag and step.field in self.auto:
+            if (isinstance(step, Choose) and step.drag and step.field in self.auto
+                    and not (step.carries is not None and token.piece is Piece.CONTAINER)):
                 value = self.choices[step.field]
                 zones += [z for z in step.zones(self, value) if self._picked(step, token, src, z) == value]
         return zones
@@ -356,7 +402,7 @@ class FlowRun:
         step = self.step
         if isinstance(step, Choose):
             if step.default is None:
-                return Verdict(False, f"{step.label.lower()}: pick one of the options")
+                return Verdict(False, f"{step.label}: choose one of the options.")
             return self._choose(step.default(self))
         patterns = self.patterns(step)
         if step.fill is not None:
@@ -367,10 +413,10 @@ class FlowRun:
         if any(self.draft.is_tray(zone) and zone.kind is K.IN_HAND and +pieces
                and any(keys is None or zone.key in keys for keys in sources)
                for zone, pieces in self.draft.trays.items()):
-            return Verdict(False, "place the remaining containers first")
+            return Verdict(False, "Place the remaining containers first.")
         minimum = step.minimum(self) if callable(step.minimum) else step.minimum
         if self.taken < minimum:
-            return Verdict(False, f"{step.label.lower()}: move at least {minimum}")
+            return Verdict(False, step.lacks(self, minimum))
         self._next()
         return OK
 
@@ -381,11 +427,15 @@ class FlowRun:
         if confirming:
             return confirming
         if isinstance(step, Choose) and step.drag:
-            zones = dict.fromkeys(z for v in self.options() for z in step.zones(self, v))
+            zones = dict.fromkeys([*(z for v in self.options() for z in step.zones(self, v)), *step.also(self)])
             return [z for z in zones if not isinstance(self._picked(step, token, src, z), Verdict)]
         if isinstance(step, Place):
+            back = self.draft.origins(token, src)
+            if back:
+                return back
             src = self._source(step, token, src)
             found = self.draft.targets(token, src, self.patterns(step))
+            found += [zone for zone in step.also(self) if zone not in found and self._onto(step, src, zone) in found]
             if step.limit is not None and self.taken >= step.limit(self) and not self.draft.is_tray(src):
                 return [zone for zone in found if self._within_store(src, zone)]
             return found
@@ -437,6 +487,8 @@ class FlowRun:
 
     @property
     def bid_on(self) -> Counter:
-        """The cargo that the current step bids on, if it is one."""
+        """The containers that the current step bids on, if it is a bid: a cargo, or a lot of the Bank."""
         named = self.step is not None and getattr(self.step, "cargo", False)
+        if named and self.flow.action is CardAction.CALL_BANK:
+            return +self.view.state.bank.container_lots[self.choices["lot"].key]
         return +self.view.state.players[self.view.state.delivery.deliverer].ship.cargo if named else Counter()

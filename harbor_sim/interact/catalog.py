@@ -14,17 +14,17 @@ An entry starts a FlowRun (`run(entry)`), or is a free move played at once."""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, NamedTuple, Optional, Union
+from typing import Any, Callable, NamedTuple, Optional
 
 from .. import components as C
 from ..decisions import ChooseAction, Decision
 from ..engine.ledger import can_repay, can_take_loans
 from ..movegen import legal_moves
 from ..moves import EndTurn, Move, RepayLoan, TakeLoan
-from ..state import GameState, Location, Side, total
+from ..state import GameState
 from ..view import PlayerView
-from ..zones import ZoneId, lot, ship
-from .draft import full
+from ..zones import ZoneId
+from . import reasons
 from .flow_run import ActionFlow, CardAction, Choose, FlowRun, Place
 from .flows import FLOWS
 from .pieces import Token
@@ -54,47 +54,7 @@ class Entry:
     current: bool = False                       # the flow already running
 
 
-def _ship(state: GameState, me: int):
-    return state.players[me].ship
-
-
-def _cheapest(district) -> Optional[int]:
-    prices = [price for price, lot in district.lots.items() if total(lot) > 0]
-    return min(prices) if prices else None
-
-
-# Why an action is not available (words, or what tells them), checked in order once no offered move belongs to it.
 Why = Callable[[GameState, int], bool]
-REASONS: dict[CardAction, tuple[tuple[Why, Union[str, Callable[[GameState, int], str]]], ...]] = {
-    A.BUILD: ((lambda s, me: s.players[me].board.next_factory_cost is None
-               and s.players[me].board.next_warehouse_cost is None, "both building tracks are full"),
-              (lambda s, me: True, "can't afford")),
-    A.PRODUCE: ((lambda s, me: s.turn_state.produced, "once per turn"),
-                (lambda s, me: s.players[me].cash < C.UNION_WAGE, "can't afford the $1 wage"),
-                (lambda s, me: True, "producing would end the game on a turn you called the Bank")),
-    A.FACTORY_PURCHASE: ((lambda s, me: s.players[me].board.harbor_space <= 0, lambda s, me: full(s, me, lot(Side.HARBOR, me))),
-                         (lambda s, me: all(_cheapest(s.players[o].board.factory_district) is None
-                                            for o in s.opponents(me)), "no factory has containers for sale"),
-                         (lambda s, me: True, "can't afford")),
-    A.HARBOR_PURCHASE: ((lambda s, me: _ship(s, me).location is not Location.HARBOR,
-                         "your ship is not docked at an opponent's harbor"),
-                        (lambda s, me: _ship(s, me).space <= 0, lambda s, me: full(s, me, ship(me))),
-                        (lambda s, me: _cheapest(s.players[_ship(s, me).harbor_owner].board.harbor_district) is None,
-                         "that harbor has nothing for sale"),
-                        (lambda s, me: True, "can't afford")),
-    A.LOAD: ((lambda s, me: _ship(s, me).location is not Location.BANK, "your ship is not at the Off-Shore Bank"),
-             (lambda s, me: total(s.bank.holding[me]) == 0, "your holding area is empty"),
-             (lambda s, me: True, lambda s, me: full(s, me, ship(me)) or "not possible now")),
-    A.REPRICE: ((lambda s, me: True, "nothing to reprice"),),
-    A.CALL_BANK: ((lambda s, me: s.turn_state.called_bank, "once per turn"),
-                  (lambda s, me: s.turn_state.won_bank_auction, "not on a turn you won a Bank auction"),
-                  (lambda s, me: s.end_triggered, "not once the game is ending"),
-                  (lambda s, me: True, "no auction token or bid available")),
-    A.TAKE_LOAN: ((lambda s, me: s.players[me].loans >= C.MAX_LOANS, f"at most {C.MAX_LOANS} loans"),
-                  (lambda s, me: True, "no loan cards left")),
-    A.REPAY_LOAN: ((lambda s, me: s.players[me].loans == 0, "no loan to repay"),
-                   (lambda s, me: True, "can't afford")),
-}
 FREE_AVAILABLE: dict[CardAction, Why] = {
     A.TAKE_LOAN: lambda s, me: can_take_loans(s, me),
     A.REPAY_LOAN: lambda s, me: can_repay(s, me),
@@ -117,11 +77,11 @@ class ActionCatalog:
         """Why the player can do nothing at all now, or None."""
         state = self.view.state
         if state.game_over or self.decision is None:
-            return "the game is over"
+            return "The game is over."
         if self.turn is not None and self.turn.pending_commit:
-            return "confirm or undo first"
+            return "Confirm or undo your turn first."
         if self.decision.actor != self.me:
-            return "not your turn"
+            return reasons.YOUR_TURN
         return None
 
     @property
@@ -143,22 +103,19 @@ class ActionCatalog:
             if blocked:
                 result[action] = Availability(False, blocked)
             elif not isinstance(self.decision, ChooseAction):
-                result[action] = Availability(False, "answer the current decision first")
+                result[action] = Availability(False, "Answer what you are asked first.")
             elif action in FREE_AVAILABLE:
                 result[action] = self._free(action)
             elif action in open_actions:
                 result[action] = Availability(True)
-            elif state.turn_state.actions_used >= C.ACTIONS_PER_TURN:
-                result[action] = Availability(False, "no actions left")
             else:
-                reason = next((why for test, why in REASONS.get(action, ()) if test(state, me)), "not possible now")
-                result[action] = Availability(False, reason(state, me) if callable(reason) else reason)
+                result[action] = Availability(False, reasons.action(state, me, action.value))
         return result
 
     def _free(self, action: CardAction) -> Availability:
         if FREE_AVAILABLE[action](self.view.state, self.me):
             return Availability(True)
-        return Availability(False, next(why for test, why in REASONS[action] if test(self.view.state, self.me)))
+        return Availability(False, reasons.action(self.view.state, self.me, action.value))
 
     def entries(self) -> list[Entry]:
         """Every flow that can start now, then the free moves."""

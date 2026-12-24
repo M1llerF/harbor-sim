@@ -18,11 +18,12 @@ from ..moves import (AcceptBid, Bid, BuildFactory, BuildWarehouse, BuyOut, CashB
                      HarborPurchase, LoadFromBank, Move, PlaceInBank, Produce, RaiseBankBid, Reprice, Reshelve, Sail,
                      Seize, StartBankAuction)
 from ..state import Location, LotKind, Side
-from ..zones import SUPPLY, Piece, ZoneId, ZoneKind, bank_cash, bank_lot, dock, lot, purse, track
+from ..zones import SUPPLY, Piece, ZoneId, ZoneKind, bank_bid, bank_cash, bank_lot, dock, lot, purse, track
 from . import specs as P
 from .flow_run import ActionFlow, Auto, CardAction, Choose, FlowRun, Place
 from .pieces import Token, container
-from .specs import Pattern, bag_from, dealt, layout, lots_from, seized, tray
+from .reasons import crates
+from .specs import Pattern, bag_from, bid_half, dealt, layout, lots_from, seized, tray
 
 K = ZoneKind
 
@@ -209,6 +210,52 @@ def _cash_bid_range(run: FlowRun) -> range:
     return range(auction.bid_size + 1 if auction else 1, run.view.me.cash + 1)
 
 
+def _counter(run: FlowRun) -> tuple[ZoneId, ...]:
+    """The Bank's counter: a container goes onto its own store's half, wherever on the counter it lands."""
+    return tuple(bank_bid(run.me, side) for side in Side)
+
+
+def _bid_places(run: FlowRun) -> tuple[ZoneId, ...]:
+    return (*_counter(run), run.choices["lot"])
+
+
+def _lot_of_drop(run: FlowRun, token: Token, dst: ZoneId) -> ZoneId:
+    """The lot a drop chooses. On the counter that is the lot with the most cash."""
+    if dst.kind is not K.BANK_BID:
+        return dst
+    return max((zone for zone in run.options() if zone.kind is K.BANK_CASH), default=dst,
+               key=lambda zone: run.view.state.bank.cash_lots[zone.key])
+
+
+def _cash_bid_asks(run: FlowRun) -> str:
+    auction = run.view.state.bank.auction_on(LotKind.CONTAINER)
+    lot = f"Bid for lot {('I', 'II', 'III')[run.choices['lot'].key]}"
+    return f"{lot}. {_name(run, auction.bidder)} bid ${auction.bid_size}" if auction else lot
+
+
+def _container_bid_asks(run: FlowRun) -> str:
+    return f"Bid for ${run.view.state.bank.cash_lots[run.choices['lot'].key]}"
+
+
+def _container_bid_lacks(run: FlowRun, need: int) -> str:
+    auction = run.view.state.bank.auction_on(LotKind.CASH)
+    if auction is None:
+        return "Put at least one container onto the Bank's counter first."
+    return (f"{_name(run, auction.bidder)} leads with {crates(auction.bid_size)}. You need {need}, and your bid has "
+            f"{run.taken}. Add {need - run.taken} more.")
+
+
+def _seizure_lacks(run: FlowRun, need: int) -> str:
+    return f"Choose {crates(need - run.taken)}{' more' if run.taken else ''}."
+
+
+def _prices_ask(run: FlowRun) -> str:
+    """Produce with a full store makes nothing: said before the wage is spent on it."""
+    if sum(run.choices["made"].counter().values()):
+        return "Set factory prices"
+    return "Nothing is made, your store is full"
+
+
 def _container_bid_size(run: FlowRun) -> int:
     auction = run.view.state.bank.auction_on(LotKind.CASH)
     return auction.bid_size + 1 if auction else 1
@@ -295,7 +342,7 @@ FLOWS: tuple[ActionFlow, ...] = (
                text=lambda run, bag: ", ".join(c.value for c in bag.colors()) or "nothing (no room)"),
         Auto("Pay $1 to the player on your right and produce one container per factory", _produce),
         Place("prices", "Set factory prices", (P.TRAY_TO_FACTORY, P.FACTORY_SHUFFLE), fill=_fill_prices(Side.FACTORY),
-              from_supply=True),
+              from_supply=True, asks=_prices_ask),
     ), lambda run: Produce(layout(run.draft, Side.FACTORY))),
     ActionFlow("Factory Purchase", CardAction.FACTORY_PURCHASE, _is(FactoryPurchase), (
         Choose("seller", "Buy from", lambda m, run: m.seller, text=_name,
@@ -325,12 +372,14 @@ FLOWS: tuple[ActionFlow, ...] = (
         Place("prices", "Move containers to their new prices", lambda run: (P.SHUFFLE[run.choices["side"]],)),
     ), lambda run: Reprice(run.choices["side"], layout(run.draft, run.choices["side"]))),
     ActionFlow("Call Bank", CardAction.CALL_BANK, _is(StartBankAuction, RaiseBankBid), (
-        Choose("lot", "Place the auction token on a Bank lot", _bank_lot_of, text=_lot_text, short=_lot_word,
-               zones=lambda run, zone: (zone,), drag=P.TOKEN_TO_LOT, picks=_dst),
-        Choose("amount", "Cash bid", lambda m, run: m.bid.amount, options=_cash_bid_range, text=_bid_text,
-               when=_bidding(K.BANK_LOT)),
-        Place("bid", "Put containers from your lots onto the bid", (P.BID_FROM_FACTORY, P.BID_FROM_HARBOR),
-              minimum=_container_bid_size, when=_bidding(K.BANK_CASH)),
+        Choose("lot", "Choose a Bank lot to bid for", _bank_lot_of, text=_lot_text, short=_lot_word,
+               zones=lambda run, zone: (zone,), drag=P.TOKEN_TO_LOT + P.BID_TO_LOT, picks=_lot_of_drop, also=_counter,
+               carries=lambda run, src: bid_half(run.me, src)),
+        Choose("amount", "Cash bid", lambda m, run: m.bid.amount, options=_cash_bid_range, text=_bid_text, cargo=True,
+               asks=_cash_bid_asks, when=_bidding(K.BANK_LOT)),
+        Place("bid", "Put containers from your stores into the bid", (P.BID_FROM_FACTORY, P.BID_FROM_HARBOR),
+              minimum=_container_bid_size, when=_bidding(K.BANK_CASH), asks=_container_bid_asks, also=_bid_places,
+              onto=lambda run, src, dst: bid_half(run.me, src), lacks=_container_bid_lacks),
     ), _bank_call),
     ActionFlow("Delivery bid", CardAction.BID, _is(Bid), (
         Choose("amount", "Sealed bid for", lambda m, run: m.amount, options=_bid_amounts, text=_bid_text, cargo=True,
@@ -341,7 +390,7 @@ FLOWS: tuple[ActionFlow, ...] = (
     ), lambda run: Bid(run.choices["amount"], run.choices["loans"])),
     ActionFlow("Accept or buy out", CardAction.OUTCOME, _is(AcceptBid, BuyOut), (
         Choose("outcome", "Accept a bid, or buy the cargo", lambda m, run: m, text=_outcome_text, short=_outcome_word,
-               asks=_outcome_asks),
+               asks=_outcome_asks, asked=True),
     ), lambda run: run.choices["outcome"]),
     ActionFlow("Reshelve", CardAction.RESHELVE, _is(Reshelve), (
         Auto("Your outbid containers come back", _take_in_hand),
@@ -356,6 +405,6 @@ FLOWS: tuple[ActionFlow, ...] = (
     ), lambda run: PlaceInBank(dealt(run.draft, lambda g: g.token.color))),
     ActionFlow("Seize", CardAction.SEIZE, _is(Seize), (
         Place("seized", "Seize containers for the Bank", _dealing(_seized_from), fill=_fill_bank,
-              minimum=lambda run: run.view.pending.count, limit=lambda run: run.view.pending.count),
+              minimum=lambda run: run.view.pending.count, limit=lambda run: run.view.pending.count, lacks=_seizure_lacks),
     ), _seize),
 )

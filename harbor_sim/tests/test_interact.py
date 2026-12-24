@@ -359,7 +359,7 @@ def test_bots_never_act_on_an_open_turn():
     assert not session.bots_may_act and session.state.pending.actor != session.human
     with pytest.raises(RuntimeError, match="not committed"):
         session.bot_step()
-    assert all(a.reason == "confirm or undo first" for a in session.catalog().by_action().values())
+    assert all(a.reason == "Confirm or undo your turn first." for a in session.catalog().by_action().values())
     assert not session.start_flow(Entry(CardAction.PRODUCE, "Produce", "Produce"))
     assert session.committed.turn == 1 and session.state.turn == 2
     assert session.confirm_commit() and session.turn is None and session.bots_may_act
@@ -404,7 +404,7 @@ def test_commit_points():
     assert session.start_flow(entry)
     assert session.flow_step("place", container(color), lot(Side.FACTORY, 1, 2), bank_bid(1, Side.FACTORY))
     verdict = session.flow_step("done")
-    assert not verdict and verdict.reason == "put containers from your lots onto the bid: move at least 2"
+    assert not verdict and verdict.reason.endswith("You need 2, and your bid has 1. Add 1 more.")
     assert session.flow is not None and isinstance(session.flow.step, Place) and session.turn is None
     assert session.flow_step("place", container(color), lot(Side.FACTORY, 1, 3), bank_bid(1, Side.FACTORY))
     assert session.flow_step("done") and session.flow is None
