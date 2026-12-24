@@ -3,7 +3,7 @@
 import pytest
 
 from harbor_sim.interact.flow_run import CardAction
-from harbor_sim.interact.lesson import COLOURS, FINN, STEPS, YOU, Lesson
+from harbor_sim.interact.lesson import COLOURS, FINN, PIP, STEPS, YOU, Lesson
 from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.movegen import legal_moves
 from harbor_sim.moves import AcceptBid, Bid, BuildFactory, BuildWarehouse, EndTurn, FactoryPurchase, Produce, Sail
@@ -17,13 +17,25 @@ def lesson_game() -> GameSession:
                                   lesson=Lesson()))
 
 
+def look_at(session, action: CardAction, rival: int) -> None:
+    """Begins an action with this rival: the box speaks of them and frames their store. Then it is dropped."""
+    assert session.start_flow(next(entry for entry in session.catalog().entries() if entry.action is action))
+    choice = next(value for value in session.flow.options() if getattr(value, "owner", value) == rival)
+    assert session.flow_step("choose", choice)
+    step = session.lesson.step(session, session.committed.turn)
+    assert ("Pip" in words(session, step)) == (rival == PIP) and {place.owner for place in step.points(session.state)} == {rival}
+    assert session.flow_step("cancel")
+
+
 def words(session, step) -> str:
     return step.words if isinstance(step.words, str) else step.words(session)
 
 
 @pytest.mark.parametrize("last", (False, True))          # the first or the last move that the lesson takes
-def test_the_lesson_can_be_played_to_its_end(last):
+@pytest.mark.parametrize("rival, name", ((PIP, "Pip"), (FINN, "Old Finn")))
+def test_the_lesson_can_be_played_to_its_end(rival, name, last):
     session, seen = lesson_game(), set()
+    looks = {FactoryPurchase: CardAction.FACTORY_PURCHASE, Sail: CardAction.SAIL}
     for _ in range(200):
         if session.over:
             break
@@ -37,14 +49,22 @@ def test_the_lesson_can_be_played_to_its_end(last):
         elif step.reading:
             session.lesson.go_on(step)
         elif "deals" in words(session, step):
-            assert session.say(session.ideas(FINN)[0].message(YOU, FINN))
+            assert session.say(session.ideas(rival)[0].message(YOU, rival))
+            while session.talker is not None:
+                session.words_play(session.talker, session.words_choice()())
+            assert words(session, session.lesson.step(session, turn)).startswith(f"{name} said yes")
         else:
             wanted = WANTED.get((turn, session.state.turn_state.actions_used))
+            if wanted in looks:
+                look_at(session, looks.pop(wanted), rival)
             kinds = (Bid, AcceptBid) if wanted is None else (Bid, AcceptBid, wanted)
             moves = [move for move in legal_moves(session.state) if isinstance(move, kinds)]
+            moves = [move for move in moves if getattr(move, "seller", rival) == rival and getattr(move, "owner", None) in (None, rival)]
             moves = [Bid(4)] if isinstance(moves[0], Bid) else moves[::-1] if last else moves
             assert any(session._play_human(move) for move in moves), words(session, step)
     assert session.over and session.committed.turn == 13 and len(seen) > 28
+    assert words(session, session.lesson.step(session, 13)).startswith("That was the lesson.")
+
 
 
 def test_the_card_is_the_one_the_lesson_reads_out():

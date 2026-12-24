@@ -1,7 +1,7 @@
 """The tutorial in the window: a small box with one instruction, and a frame that blinks round what it is about.
 
 What it says and when is interact/lesson.py's. The box lies on the water where a fourth company would be, so it covers
-nothing, and it takes no key but Space (after something to read) and X (to leave)."""
+nothing, and it takes no key but Space (after something to read) and X (to leave), and at the end N and D."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from ..interact.flow_run import CardAction
 from ..interact.lesson import COLOURS, YOU, Lesson, Step
 from ..interact.session import GameConfig
 from . import lettering
-from .dialogs import question
 from .geometry import Rect
 from .hints import BLINK_MS, frame
 from .sheet import BUTTON_H, Hot, Sheet
@@ -61,7 +60,10 @@ class Tutorial:
         if name == "space" and step is not None and step.reading and not self.app.watching:
             self.go_on()
             return True
-        if name.lower() == "x":
+        if self.app.session.over and name.lower() == "d":
+            self.app.learn()
+            return True
+        if name.lower() == ("n" if self.app.session.over else "x"):
             self.leave()
             return True
         return False
@@ -80,11 +82,7 @@ class Tutorial:
         self.app.refresh()
 
     def leave(self) -> None:
-        app = self.app
-        if app.session.over:
-            app._set_up()
-        else:
-            app.panels.open(question("Leave the lesson? You can start it again from the menu.", "Leave", app._set_up, "Go on learning"))
+        self.app.new_game()
 
     def stop(self) -> None:
         self.app.root.after_cancel(self._after)
@@ -121,7 +119,7 @@ class Tutorial:
         if step is None or app.scene is None:
             return
         sheet = self._paint(step)
-        x, y = MIDDLE[0] - sheet.w // 2, MIDDLE[1] - sheet.h // 2
+        x, y = min(MIDDLE[0] - sheet.w // 2, app.scene.size[0] - sheet.w - 2), MIDDLE[1] - sheet.h // 2
         app.renderer.stamp(sheet.rgba, *app.renderer.to_canvas(x, y), "lesson-box")
         self.body = Rect(x, y, x + sheet.w, y + sheet.h)
         self.hot = [Hot(h.name, h.rect.moved(x, y), command=h.command) for h in sheet.hot]
@@ -136,7 +134,7 @@ class Tutorial:
     def _paint(self, step: Step) -> Sheet:
         lines = lettering.wrap(self.said, ROOM)
         over = self.app.session.over
-        buttons = [("New game", "go", "", self.leave)] if over else [
+        buttons = [("Play a real game", "go", "N", self.leave), ("Do it again", "on", "D", self.app.learn)] if over else [
             *([("Go on", "go", "Space", self.go_on)] if step.reading else []), ("Leave", "on", "X", self.leave)]
         wide = sum(Sheet.button_width(label, key) + 5 for label, _, key, _ in buttons) - 5
         sheet = Sheet(max(wide, *map(lettering.width, lines)) + 2 * PAD, 2 * PAD + lettering.LINE * len(lines) + BUTTON_H + 4, "ink")

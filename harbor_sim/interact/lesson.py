@@ -153,8 +153,35 @@ def _build(what: type, no: str) -> Callable:
     return lambda move: "" if isinstance(move, what) else no
 
 
-def _deals(session) -> bool:
-    return any(message.speaker == YOU for message in session.bargains.parley.messages)
+def _partner(session) -> Optional[int]:
+    """The rival who got your first offer."""
+    return next((message.to for message in session.bargains.parley.messages if message.speaker == YOU), None)
+
+
+def _agreed(seat: int, name: str) -> Step:
+    return Step(4, f"{name} said yes. But a deal is only words. Nobody has to keep it, and some rivals lie.",
+                when=lambda session: _partner(session) == seat, points=lambda state: [purse(seat)], reading=True)
+
+
+def _buy(seat: int, what: str, key: int, prices) -> Step:
+    """The purchase from the rival who was chosen. Finn's also stands while none is."""
+    take = f"Take {what}. Mouse: drag it to a price in your harbor, up to $6. Keys: {key}, then Enter."
+    return Step(4, lambda s: take if _chose(s, "seller") else "Whose goods? Click Teal, which is Finn, or press 2.",
+                lambda s: total(_harbor(s)) > 0, when=lambda s: seat == FINN or _chose(s, "seller") and s.flow.choices["seller"] == seat,
+                points=_lots(ZoneKind.FACTORY_LOT, seat, prices), allows=frozenset({A.FACTORY_PURCHASE}))
+
+
+def _load(seat: int, take: str, prices) -> Step:
+    """The trip to the harbor that was chosen. Finn's also stands while none is."""
+    def there(s) -> bool:
+        return _doing(s, A.SAIL) and _chose(s, "to")
+    return Step(7, lambda s: "Now your ship. Press S, or click SAIL." if not _doing(s, A.SAIL) else take if there(s) else
+                "To Finn's harbor: click the water at Teal's quay, or press 3.",
+                lambda s: s.state.players[YOU].ship.location is Location.HARBOR and total(s.state.players[YOU].ship.cargo) > 0,
+                when=lambda s: seat == FINN or there(s) and s.flow.choices["to"].owner == seat,
+                points=_lots(ZoneKind.HARBOR_LOT, seat, prices), allows=frozenset({A.SAIL, A.HARBOR_PURCHASE}),
+                objects=lambda move: "" if not isinstance(move, Sail) or move.anchor is not None else
+                "Buy at least one container here." if move.to is Location.HARBOR else "Go to a harbor this time, to Finn's at Teal's quay.")
 
 
 STEPS = (
@@ -173,17 +200,13 @@ STEPS = (
     _confirm(1, "That was two actions, so your turn is over. Nothing is final until you confirm it."),
     Step(2, "Pip's turn. Press Space, or click NEXT, to see each move. Pip buys what is in your factory store, and pays you."),
     Step(3, "Old Finn makes goods too. Nobody can buy their own goods, so you all live on each other."),
-    Step(4, "You can make deals. Press T until you see Old Finn, or click the name of his company. Then pick a line.", _deals,
-         points=lambda state: [purse(FINN)]),
-    Step(4, "He said yes. But a deal is only words. Nobody has to keep it, and some rivals lie.", points=lambda state: [purse(FINN)],
-         reading=True),
+    Step(4, "You can make deals. Press T until you see Old Finn, or click the name of his company. Then pick a line.",
+         lambda s: _partner(s) is not None, points=lambda state: [purse(FINN)]),
+    _agreed(PIP, "Pip"), _agreed(FINN, "Old Finn"),
     Step(4, "Now buy goods to sell in your harbor. Press F, or click BUY-F.",
          lambda s: _doing(s, A.FACTORY_PURCHASE) or total(_harbor(s)) > 0, points=A.FACTORY_PURCHASE,
          allows=frozenset({A.FACTORY_PURCHASE})),
-    Step(4, lambda s: "Whose goods? Click Teal, which is Finn, or press 2." if not _chose(s, "seller") else
-         "Take one of his blue ones. Mouse: drag it to a price in your harbor, up to $6. Keys: 1, then Enter.",
-         lambda s: total(_harbor(s)) > 0, points=_lots(ZoneKind.FACTORY_LOT, FINN, (1, 2, 3, 4)),
-         allows=frozenset({A.FACTORY_PURCHASE})),
+    _buy(PIP, "Pip's green one", 2, (2,)), _buy(FINN, "one of Finn's blue ones", 1, (1, 2, 3, 4)),
     Step(4, lambda s: "Now the warehouse: click it, or press 3." if _doing(s, A.BUILD) else
          ("" if s.flow is None else "Keys 2 to 6 change its price. ") + "Your harbor store is full, 1 of 1. Every warehouse has room for 1 more. Press B, or click BUILD, and pick the warehouse.",
          lambda s: _me(s).board.warehouses > 1, points=A.BUILD, allows=frozenset({A.BUILD}),
@@ -191,14 +214,9 @@ STEPS = (
     _confirm(4, "Buying and building: two actions again. Confirm."),
     Step(5, "Pip sails to your harbor and buys. You bought cheap from a factory and sold for more in the harbor."),
     Step(6, "Finn's harbor has goods for sale as well. You will go there next."),
-    Step(7, lambda s: "Now your ship. Press S, or click SAIL." if not _doing(s, A.SAIL) else
-         "To Finn's harbor: click the water at Teal's quay, or press 3." if not _chose(s, "to") else
-         "Take both his containers aboard. Mouse: click both, then Take 2. Keys: 3, 4, Enter.",
-         lambda s: _me(s).ship.location is Location.HARBOR and total(_me(s).ship.cargo) > (0 if s.flow is None else 1),
-         points=lambda state: [ZoneId(ZoneKind.HARBOR_LOT, FINN, price) for price in (3, 4)],
-         allows=frozenset({A.SAIL, A.HARBOR_PURCHASE}),
-         objects=lambda move: "" if not isinstance(move, Sail) or move.anchor is not None else
-         "Go to a harbor, and buy at least one container there."),
+    _load(PIP, "This is Pip's harbor. Take what he sells aboard. Mouse: click it, then Take. Keys: the number of its price, then Enter.",
+          (2, 3, 4, 5, 6)),
+    _load(FINN, "Take both his containers aboard. Mouse: click both, then Take 2. Keys: 3, 4, Enter.", (3, 4)),
     Step(7, "From one place to another is two trips: out to sea, then in again. Sail out to sea now: S again.",
          lambda s: _me(s).ship.location is Location.OCEAN and total(_me(s).ship.cargo) > 0, points=A.SAIL,
          allows=frozenset({A.SAIL})),
@@ -206,8 +224,8 @@ STEPS = (
     Step(8, "This is your secret card: what each colour is worth to you at the end, if it is on your part of the island. "
             "Blue $10, yellow $10 or $5, white $6, green $4, red $2.",
          when=lambda s: isinstance(s.state.pending, ChooseBid) and s.human_to_move, points="score", reading=True),
-    Step(8, "Pip has brought a cargo. Everyone else makes one secret bid for all of it. Press 4 and Enter, then Enter again for "
-            "no loans. Or use + and the buttons.", when=lambda s: isinstance(s.state.pending, ChooseBid) and s.human_to_move,
+    Step(8, "Pip has brought a cargo. Everyone else makes one secret bid for all of it. Press 4 and Enter, then Enter again to "
+            "seal it. Or use + and the buttons.", when=lambda s: isinstance(s.state.pending, ChooseBid) and s.human_to_move,
          points=_dock(Location.CONTAINER_ISLAND), allows=frozenset({A.BID})),
     Step(8, "You had the highest bid. The cargo is on your part of the island now, and counts at the end.",
          when=lambda s: total(s.committed.island[YOU]) > 0, points=lambda state: [ZoneId(ZoneKind.ISLAND, YOU)]),
@@ -230,8 +248,8 @@ STEPS = (
     Step(13, "You need not use both actions. End your turn: press E, or click END TURN.",
          points=A.END_TURN, allows=frozenset({A.END_TURN})),
     _confirm(13, "Confirm, and the game is over."),
-    Step(None, "Your score: your cash, and your part of the island by your card. But the colour you have most of there is worth nothing. "
-               "Now play a real game!",
+    Step(None, "That was the lesson. Your score: your cash, and your part of the island by your card. But the colour you have most of "
+               "there is worth nothing. A real game is longer, and your rivals play to win.",
          points=lambda state: [ZoneId(ZoneKind.ISLAND, YOU)]),
 )
 
