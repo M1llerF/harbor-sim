@@ -187,7 +187,7 @@ class StripChrome:
         """The message, or how a purchase under way goes on."""
         canvas, renderer = self.app.canvas, self.app.renderer
         canvas.delete("toast")
-        words = self.message_text or self.app.going_on_text()
+        words = self.message_text or self.app.going_on_text() or self.app.hints.words
         if not words:
             return
         picture = note(words, NOTE_ROOM, *(() if self.message_text else ("asphalt_dk", "white")))

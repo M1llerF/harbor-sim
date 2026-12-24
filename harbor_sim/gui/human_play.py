@@ -31,6 +31,7 @@ class HumanPlay:
         session = self.session
         if session is not None and session.shared and not session.over and session.handing is None:
             session.card_open = not session.card_open
+            self.hints.did("card")
             self.chrome.refresh()
             self.gauge.look()
             self.gauge.place()
@@ -157,6 +158,7 @@ class HumanPlay:
         if self.must_answer:
             return self._answer_first()
         played = self.session.moves_played
+        self.hints.did("end")
         verdict = self.session.request_end_turn()
         self._after_human(verdict, played)
         return verdict

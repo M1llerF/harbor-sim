@@ -136,6 +136,7 @@ class Pacing:
         if self.paused.get():
             self.paused.set(False)
         self.skipping = whole_turn and self.recap is session.recaps.current
+        self.hints.did("next")
         if not self.holding:
             self.rushing = True
             self.animator.finish()

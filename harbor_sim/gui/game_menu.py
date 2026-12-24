@@ -24,7 +24,7 @@ def open_menu(app, at) -> None:
         commands.insert(0, ("Final scores", app.show_scores))
 
     def rows() -> list[Row]:
-        w = 104
+        w = 112
         delays = sorted({*DELAYS, app.delay.get()})
         return [Pick("Wait for Next", STEPPING, app.stepping.get(), lambda v: (app.stepping.set(v), app.stepping_changed()), w),
                 Pick("Time to read", PACES, app.pace.get(), app.pace.set, w),
@@ -36,6 +36,7 @@ def open_menu(app, at) -> None:
                 Pick("Smoke, trucks, gulls", SWITCH, app.lively.get(),
                      lambda v: (app.lively.set(v), app.ambience.switched()), w),
                 Pick("Time of day", CHOICES, app.hours.get(), lambda v: (app.hours.set(v), app.daytime.changed()), w),
+                Pick("Hints for new players", SWITCH, app.hints.on, app.hints.switch, w),
                 Words("", gap=-5),
                 *(Item(label, leave_for(command), str(k)) for k, (label, command) in enumerate(commands, start=1))]
     menu = app.menu = Panel("", rows, modal=False, popup=True, place=beside(*at))

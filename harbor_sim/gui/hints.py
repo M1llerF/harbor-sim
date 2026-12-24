@@ -1,27 +1,154 @@
-"""First time hints: what the player has learnt, and the one control that blinks when they seem to need it.
+"""First time hints: the one control that blinks, with a line about it, when a new player seems to need it.
 
-`did(name)` tells it that the player used a control, `learnt(name)` asks. A hint that has been learnt never comes
-back by itself. Without a settings file nothing is ever shown."""
+`HINTS` is the list, the most pressing first: when each one fits, what blinks and what it says. A hint waits a moment,
+for whoever knows the control has used it by then. `did(name)` tells that a control was used and `learnt(name)` asks.
+What has been learnt never comes back, unless the hints are turned on again in the menu. Without a settings file
+(tests, films, demos) nothing is ever shown."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Callable, Optional
+
+import numpy as np
+
+from ..decisions import ChooseAction
+from ..zones import purse
+from .geometry import Rect
+from .strip_painter import BLOCKS, TOP
+from .tools.pixel.art.master import MASTER
+
 ALONE, HELPED = 2, 1                       # what one use counts, without and with the hint on show
-KNOWN = 6                                  # from here on it is learnt
+WAIT_MS, BLINK_MS = 2200, 650
+
+
+@dataclass(frozen=True)
+class Hint:
+    name: str
+    words: str
+    fits: Callable                          # (app) -> bool
+    place: Callable                         # (app) -> the Rect that blinks
+    known: int = 1                          # learnt from here on
+
+
+def _block(name: str) -> Callable:
+    x0, x1 = BLOCKS[name]
+    return lambda app: Rect(x0 - 2, TOP, x1 + 2, TOP + 28)
+
+
+def _own_turn(app) -> bool:
+    session = app.session
+    return session.human_to_move and not session.pending_commit and session.flow is None and isinstance(
+        session.state.pending, ChooseAction)
+
+
+def _rival(app) -> Rect:
+    session = app.session
+    return app.scene.rect_of(purse((session.human + 1) % session.config.players), app.drawn_state)
+
+
+HINTS = (
+    Hint("next", "Press Space or click NEXT to see the next move.", lambda app: app.holding, _block("end"), 6),
+    Hint("action", "Your turn. Pick one of these, or click a place on your board.",
+         lambda app: _own_turn(app) and app.session.turn is None, _block("toolbar"), 4),
+    Hint("end", "Nothing more to do? Press E or click END TURN.",
+         lambda app: _own_turn(app) and app.session.state.turn_state.actions_used == 2, _block("end")),
+    Hint("card", "Your secret card. Press V or click it to look, when nobody else does.",
+         lambda app: _own_turn(app) and app.session.card_covered, _block("score")),
+    Hint("talk", "You can make deals. Press T or click a rival's name.",
+         lambda app: _own_turn(app) and app.session.turn is not None and app.session.bargains.on, _rival),
+)
+BY_NAME = {hint.name: hint for hint in HINTS}
 
 
 class Hints:
     def __init__(self, app):
         self.app = app
+        self.now: Optional[Hint] = None     # the one that fits now
+        self.shown = False                  # whether it is on show, after its wait
+        self.lit = False
+        self._after: Optional[str] = None
+        self._told = None                   # the turn or card already counted
 
+    # --- what is known -------------------------------------------------------------------------------
     @property
     def on(self) -> bool:
         return self.app.settings.path is not None and bool(self.app.settings.chosen.get("hints", True))
 
+    def switch(self, on: bool) -> None:
+        """The menu's switch. Turned on, they start from the beginning."""
+        self.app.settings.learnt.clear()
+        self.app.settings.choose("hints", on)
+        self.app.settings.save()
+        self.look()
+
     def learnt(self, name: str) -> bool:
-        return self.app.settings.learnt.get(name, 0) >= KNOWN
+        return self.app.settings.learnt.get(name, 0) >= (BY_NAME[name].known if name in BY_NAME else ALONE)
 
     def did(self, name: str) -> None:
-        settings = self.app.settings
+        settings, helped = self.app.settings, self.shown and self.now is not None and self.now.name == name
         if not self.learnt(name):
-            settings.learnt[name] = settings.learnt.get(name, 0) + ALONE
+            settings.learnt[name] = settings.learnt.get(name, 0) + (HELPED if helped else ALONE)
             settings.save()
+        if helped:
+            self._stop()
+
+    # --- on show -------------------------------------------------------------------------------------
+    @property
+    def words(self) -> str:
+        return self.now.words if self.shown and self.now is not None else ""
+
+    def look(self) -> None:
+        """After every change of the game: which hint fits now, if any."""
+        app, session = self.app, self.app.session
+        if session is None or session.spectating or session.over or not self.on or app.tutorial is not None:
+            self._stop()
+            return
+        self._notice(session)
+        fitting = next((hint for hint in HINTS if not self.learnt(hint.name) and hint.fits(app)), None)
+        if fitting is not self.now:
+            self._stop()
+            self.now = fitting
+            if fitting is not None:
+                self._after = app.root.after(WAIT_MS, self._blink)
+
+    def _notice(self, session) -> None:
+        """What was done that no command tells of."""
+        started = session.turn if session.turn is not None else session.flow
+        if started is not None and isinstance(session.state.pending, ChooseAction) and self._told != session.committed.turn:
+            self._told = session.committed.turn
+            self.did("action")
+
+    def _blink(self) -> None:
+        app = self.app
+        self._after = app.root.after(BLINK_MS, self._blink)
+        self.lit = not self.lit if self.shown else True
+        fresh, self.shown = not self.shown, True
+        if fresh:
+            app.chrome.place()
+        self.place()
+
+    def _stop(self) -> None:
+        if self._after is not None:
+            self.app.root.after_cancel(self._after)
+        was, self._after, self.now, self.shown, self.lit = self.shown, None, None, False, False
+        if was:
+            self.app.chrome.place()
+            self.place()
+
+    def place(self) -> None:
+        """Draws its frame, after every redraw of the table and at every blink."""
+        app = self.app
+        app.renderer.clear("hint")
+        if self.lit and self.now is not None and app.scene is not None and app.drawn_state is not None:
+            box = self.now.place(app)
+            app.renderer.stamp(frame(int(box.x1 - box.x0), int(box.y1 - box.y0)),
+                               *app.renderer.to_canvas(box.x0, box.y0), "hint")
+
+
+def frame(w: int, h: int) -> np.ndarray:
+    """An empty picture with a white frame, two pixels thick."""
+    a = np.zeros((h, w, 4), np.uint8)
+    a[:] = (*MASTER["white"], 255)
+    a[2:-2, 2:-2] = 0
+    return a

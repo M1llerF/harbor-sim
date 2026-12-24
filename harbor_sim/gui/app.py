@@ -70,6 +70,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self.root = root
         self.settings = settings or Settings()              # what is remembered from one start to the next
         self.hints = Hints(self)
+        self.tutorial = None                                # the lesson that is running (tutorial.py)
         self.auto_close = auto_close
         self.errors: list[str] = []
         self.session: Optional[GameSession] = None
@@ -307,6 +308,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self.gauge.place()
         self.bubbles.place()
         self.place_deal_marks()
+        self.hints.place()
         catalog = None if session.spectating else session.catalog()
         if catalog is not None and flow is not None:
             self.show_places(catalog.flow_zones())
@@ -339,6 +341,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         if self.who is not None:
             self.who.refresh()
         self._refresh_confirm()
+        self.hints.look()
 
     def _hover(self, event) -> None:
         if self.drag.drag is not None:
