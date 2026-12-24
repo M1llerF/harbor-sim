@@ -4,8 +4,8 @@
 what can be chosen (its sign lights up as well, shapes.py), a thin line round what is chosen, a thick line for the
 target under the mouse, brackets for what has the keyboard. `paint` draws all marks together. A line runs on
 the outermost pixels of its shape, with a dark edge just outside. It never covers what it is told to keep in
-sight, nor the line of a stronger mark. What to keep is a number for each pixel: CLEAR of all marks, or FAINT,
-where a line may cross but without its dark edge."""
+sight, nor the line of a stronger mark. What to keep is a number for each pixel: CLEAR of all marks, FAINT, where a
+line may cross but without its dark edge, or DECK, where only the marks of single pieces go."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from .tools.pixel.art.container_island import dilate, erode
 from .tools.pixel.art.master import MASTER
 
 DASH, SPACE, FOOT = 3, 2, 4
-FAINT, CLEAR = 1, 2
+FAINT, CLEAR, DECK = 1, 2, 3
 Points = tuple[tuple[int, int], ...]
 
 
@@ -39,6 +39,7 @@ STYLES = {                                           # the strongest first
     "tray": Style("grey1", "foot"),                  # a tray that stands on a board's road
     "active": Style("yellow", weight=2),             # whose turn it is
 }
+ON_PIECES = ("cursor", "chosen")
 RANK = {style: k for k, style in enumerate(STYLES)}
 
 
@@ -82,6 +83,9 @@ def paint(marks: Iterable[Mark], keep: Optional[np.ndarray], size: tuple[int, in
     faint = np.zeros_like(free)
     if keep is not None:
         faint[2:-2, 2:-2] = keep == FAINT
+    deck = np.zeros_like(free)
+    if keep is not None:
+        deck[2:-2, 2:-2] = keep == DECK
     edges, done = [], []
     for mark in sorted(set(marks), key=lambda m: RANK[m.style]):
         x0, y0 = min(x for x, _ in mark.points), min(y for _, y in mark.points)
@@ -90,6 +94,8 @@ def paint(marks: Iterable[Mark], keep: Optional[np.ndarray], size: tuple[int, in
         line, edge = line[top:h + 4 - y0, left:w + 4 - x0], edge[top:h + 4 - y0, left:w + 4 - x0]
         here = np.s_[y0 + top:y0 + top + line.shape[0], x0 + left:x0 + left + line.shape[1]]
         room = free[here]
+        if mark.style in ON_PIECES:
+            room |= deck[here]
         line = line & room
         room &= ~line
         edges.append((mark, line, edge & ~faint[here], room, x0 + left - 2, y0 + top - 2))

@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw
 from ..state import Side
 from ..zones import Piece, ZoneId, ZoneKind
 from .art_layout import SIZE
-from .outlines import CLEAR, FAINT, Points, rect_points
+from .outlines import CLEAR, DECK, FAINT, Points, rect_points
 from .sprites import Sprite
 from .tools.pixel.art import board_layout as bl
 from .tools.pixel.art import container_island as ci
@@ -135,7 +135,7 @@ class Shapes:
             token = sprite.token
             if token is not None and token.piece is Piece.SHIP:
                 x, y = round(sprite.x - sprite.w / 2), round(sprite.y - sprite.h / 2)
-                draw.polygon([(x + a + (a < 0) - (a > 38), y + b + (b < 0) - (b > 15)) for a, b in HULL], fill=CLEAR)
+                draw.polygon([(x + a + (a < 0) - (a > 38), y + b + (b < 0) - (b > 15)) for a, b in HULL], fill=DECK)
             elif token is not None and token.piece is not Piece.AUCTION_TOKEN:
                 draw.polygon(self.piece(sprite), fill=CLEAR)
             elif token is None and sprite.zone is not None and sprite.zone.kind in (K.BANK_BID, K.DELIVERY_BID):
