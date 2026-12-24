@@ -131,11 +131,11 @@ API void house_rivals_read(const Rivals* r, float* cards, float* styles) {
 // with (estimate, playouts) each, unused rows have 0 playouts.
 API void house_search(const State* s, const Rivals* b, Memory* memory, const float* popSets, int popCount, const double* config,
                       uint64_t seed, Move* out, double* report, int nTop, Move* top, double* topStats,
-                      const Duty* duties, int nd, const float* trust) {
+                      const Duty* duties, int nd, const float* trust, const float* react) {
   Table t; Population pop{reinterpret_cast<const Params*>(popSets), popCount};
   for (int i = 0; i < s->n; i++) { t.par[i] = pop.sets[0]; uniformBelief(*s, i, t.bel[i]); }
   int me = s->actor; remember(*s, *memory, me); t.mem[me] = *memory;
-  Rng rng(seed); SearchResult r = search(*s, *b, t, pop, readConfig(config), rng, duties, nd, trust);
+  Rng rng(seed); SearchResult r = search(*s, *b, t, pop, readConfig(config), rng, duties, nd, trust, react);
   *out = r.arms[r.best].m;
   if (out->type == M_LOAN || out->type == M_REPAY) { memory->loanTurn = s->turn; memory->loanMove = out->type; }
   std::vector<const Arm*> order; for (const Arm& a : r.arms) order.push_back(&a);
@@ -216,12 +216,15 @@ API int house_possible(const State* s, const Term* t) { return possible(*t, *s);
 API void house_begin(Duty* d, int nd, const State* s) { for (int k = 0; k < nd; k++) if (d[k].after < 0) look(d[k], *s); }
 API int house_moment(const State* s) { return moment(*s); }
 API void house_follow(Duty* d, int nd, int turn, int before, int actor, const Move* m, const State* after) { follow(d, nd, turn, before, actor, *m, *after); }
+// Which duties are due and can still be done as far as the goods go, as a mask. And from whom a move buys, -1 for nobody.
+API int house_reach(const Duty* d, int nd, const State* s) { return (int)reach(d, nd, *s); }
+API int house_bought_from(const Move* m, const State* after, int who) { int n[NC] = {}; const int seller = boughtFrom(*m, *after, who, n); return n[0] + n[1] + n[2] + n[3] + n[4] > 0 ? seller : -1; }
 API int house_keeps(const State* s, const Move* m, const Term* t) { return keeps(*s, *m, *t); }
 API int house_deals(const State* s, const Rivals* b, const Memory* memory, const float* popSets, int popCount, int me, const Duty* standing, int ns,
-                    const Duty* deals, int count, int until, int sims, double seconds, uint64_t seed, double* out) {
+                    const Duty* deals, int count, int until, int sims, double seconds, uint64_t seed, double* out, const float* react) {
   Table t; Population pop{reinterpret_cast<const Params*>(popSets), popCount};
   for (int i = 0; i < s->n; i++) { t.par[i] = pop.sets[0]; uniformBelief(*s, i, t.bel[i]); }
-  t.mem[me] = *memory; return weighDeals(*s, *b, t, pop, me, standing, ns, deals, count, until, sims, seconds, seed, out);
+  t.mem[me] = *memory; return weighDeals(*s, *b, t, pop, me, standing, ns, deals, count, until, sims, seconds, seed, out, react);
 }
 // What a claim about a card tells: like[card] is how likely they would say it with that card.
 API void house_rivals_hint(Rivals* r, int seat, const double* like) { r->cards.update(seat, like); }

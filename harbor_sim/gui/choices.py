@@ -3,7 +3,7 @@
 One value: plain faces, the chosen one has a white frame. Several values: a small box with a tick in front of each face,
 and a click adds one or takes it out. A grey tick is only a suggestion, and the first click takes its place.
 A line is one place for the keyboard, marked with a yellow bar and a yellow label. Left and Right go through everything
-in it, with a dial as one of its faces, or along its boxes, where the one that Space ticks has a yellow frame. A letter
+in it from one end to the other, with a dial as one of its faces, or along its boxes, where the one that Space ticks has a yellow frame. A letter
 goes to the next face that begins with it, a digit is the number itself, and + and - turn the dial."""
 
 from __future__ import annotations
@@ -182,23 +182,24 @@ class Choose(Row):
             return values.index(self.cursor[self.name])
         return next((k for k, value in enumerate(values) if self.chosen(value)), 0)
 
-    def turn(self, delta: int) -> bool:
+    def turn(self, delta: int, around: bool = False) -> bool:
+        stop = lambda k, n: k % n if around and not self.dial else max(0, min(n - 1, k))  # noqa: E731
         if self.several:
-            self.cursor[self.name] = self.options[(self._at() + delta) % len(self.options)][0]
+            self.cursor[self.name] = self.options[stop(self._at() + delta, len(self.options))][0]
             return True
         values = [value for value, _ in self.options if value not in self.closed]
         if self.dial and self.value not in values:
             self.change(self.kept)
             return True
         k = values.index(self.value) + delta if self.value in values else 0
-        self.change(values[max(0, min(len(values) - 1, k)) if self.dial else k % len(values)])
+        self.change(values[stop(k, len(values))])
         return True
 
     def type(self, name: str) -> bool:
         """A digit is the number itself, and a second one after it makes a larger sum. A letter goes to the next face that
         begins with it. Space ticks, or goes on to the next one."""
         if name == "space":
-            self.pick(self.options[self._at()][0]) if self.several else self.turn(1)
+            self.pick(self.options[self._at()][0]) if self.several else self.turn(1, True)
             return True
         digit, values = name.removeprefix("KP_"), [value for value, _ in self.options]
         if digit.isdigit():
@@ -246,13 +247,17 @@ class InLine(Row):
         return next((choice for choice in self.choices if choice.dial), None)
 
     def turn(self, delta: int) -> bool:
-        """To the next face of the line, from its end to its start. The dial is one of them, if there are others."""
+        """To the next face of the line. It stops at both ends, so that whoever goes on arrives at the last one. The dial is one
+        of the faces, if there are others."""
+        return self._go(delta, False)
+
+    def _go(self, delta: int, around: bool) -> bool:
         if self.choices[0].several or len(self.choices) == 1:
-            return self.choices[0].turn(delta)
+            return self.choices[0].turn(delta, around)
         found = [(choice, value) for choice in self.choices for value in (
             [choice.kept] if choice.dial else [value for value, _ in choice.options if value not in choice.closed])]
         k = next((k for k, (choice, value) in enumerate(found) if choice.chosen(value)), -1 if delta > 0 else 0) + delta
-        choice, value = found[k % len(found)]
+        choice, value = found[k % len(found) if around else max(0, min(len(found) - 1, k))]
         choice.pick(value)
         return True
 
@@ -261,7 +266,7 @@ class InLine(Row):
             dial = self._dialled()
             return dial.turn(1 if name in PLUS else -1) if dial is not None else True
         if name == "space" and not self.choices[0].several:
-            return self.turn(1)
+            return self._go(1, True)
         if name.removeprefix("KP_").isdigit():
             return (self._dialled() or self.choices[0]).type(name)
         faces = [choice for choice in self.choices if not choice.dial]

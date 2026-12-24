@@ -11,6 +11,9 @@ GREED_PRIOR = (.30, .08, .12, .16, .13, .08, .06, .07)
 WORDS = ("honest", "opportunist", "liar")
 WORD_PRIOR = (.35, .35, .30)
 SLOPE = 2.0                                              # points. Our guess of their gain is rough, and so is theirs
+CROSSED = 0.1                                             # how likely somebody stays away from whoever bought first what they had agreed on. Bots: 0.02
+# What shows it: a word against them, and whether they buy from them in the next two rounds. (if so, if not. 80 games of bots)
+SHOWS = {"word": (0.4, 0.04), "bought": (0.03, 0.26), "kept away": (0.97, 0.74)}
 SLIP = 0.07                                              # anybody may do anything once
 
 
@@ -35,6 +38,7 @@ class Rival:
         self.taken = self.refused = self.kept = self.broken = 0
         self.truth = [0.4, 2.0]                           # claims that looked true, and false
         self.claimed = {}                                 # what they said of whom: saying it again proves nothing
+        self.answers = CROSSED                            # how likely they answer somebody who crosses a deal of theirs
         self.streak = 0                                   # refusals in a row
         self.rest_until = 0                               # after a refusal we leave them alone for a while
 
@@ -86,6 +90,11 @@ class Rival:
         self.word = normal([w * (x if kept else 1 - x) + 0.004 for w, x in zip(self.word, like)])
         self.kept += kept
         self.broken += not kept
+
+    def crossed(self, shown):
+        """What they did after somebody had crossed a deal of theirs, one of SHOWS."""
+        so, not_so = SHOWS[shown]
+        self.answers = self.answers * so / (self.answers * so + (1 - self.answers) * not_so)
 
     @property
     def truthful(self):

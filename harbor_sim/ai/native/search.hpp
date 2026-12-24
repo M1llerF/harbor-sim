@@ -97,11 +97,20 @@ inline double outcome(const State& s, int me, float marginWeight) {
 }
 
 // Plays on until the game ends or, with a network, until a turn starts `horizon` turns after `from`.
-struct Pacts { Duty d[MAX_DUTIES]; bool live[MAX_DUTIES]; int n = 0; };   // the deals of one playout, and who means to keep theirs
+struct Pacts {                       // the deals of one playout, who means to keep theirs, and who stays away from whoever crosses them
+  Duty d[MAX_DUTIES]; bool live[MAX_DUTIES]; int n = 0; bool aware = false, cross[MAXP] = {};
+  void draw(const float* react, int players, int me, Rng& w) { aware = react; if (react) for (int i = 0; i < players; i++) cross[i] = w.uni() < react[i] && i != me; }
+  void crossed(uint32_t was, int turn, int actor, const State& after) {
+    for (int k = 0, had = n; k < had; k++) if ((was >> k & 1) && d[k].state == OPEN && !partOf(d[k], actor) && !reachable(d[k].t, after)) {
+      const int v = loser(d[k]); if (v >= 0 && cross[v] && n < MAX_DUTIES) { d[n] = keepsAway(v, actor, turn); live[n++] = true; }
+    }
+  }
+};
 inline void playMove(State& s, Table& t, Rng& rng, Pacts* p) {
   if (!p || !p->n) { Move m = policyMove(s, t, rng); apply(s, m); return; }
   Move m = honestMove(s, t, rng, p->d, p->n, p->live); const int turn = s.turn, before = moment(s), actor = s.actor;
-  apply(s, m); follow(p->d, p->n, turn, before, actor, m, s);
+  const uint32_t was = p->aware ? reach(p->d, p->n, s) : 0;
+  apply(s, m); follow(p->d, p->n, turn, before, actor, m, s); if (was) p->crossed(was, turn, actor, s);
 }
 inline double rollout(State& s, Table& t, Rng& rng, int from, const SearchConfig& cfg, int me, Pacts* pacts = nullptr) {
   const bool cut = cfg.horizon > 0 && NETS[cfg.net][s.n].ready();
@@ -171,14 +180,33 @@ inline void addDutyArms(const State& s, Table& t, int me, const Duty* d, int nd,
   }
 }
 
+// So is the best way to be quicker than the buyer in a deal of others. Whether that pays is for the playouts to say.
+inline void addCrossingArms(const State& s, Table& t, int me, const Duty* d, int nd, std::vector<Arm>& arms) {
+  if (s.pend != P_ACTION || s.used >= ACTIONS) return;
+  Mind mind(s, t, me); Rng rng(1);
+  for (int k = 0; k < nd; k++) {
+    const Term& x = d[k].t;
+    if (x.deed != D_BUY || !due(d, k) || partOf(d[k], me) || !reachable(x, s)) continue;
+    Term mine = x; mine.who = me; mine.count = std::max(stockOf(s.p[x.seat], 0, x.colors, x.price), stockOf(s.p[x.seat], 1, x.colors, x.price)) - x.count + 1;
+    MoveList list; list.add(M_END); Move opener; bool can;
+    if (!dutyMoves(s, mind, mine, list, &opener, &can)) continue;
+    float v[160]; valueMoves(s, mind, list, v, rng); int b = 0;
+    for (int j = 1; j < list.n; j++) if (v[j] > -1e5f && (b == 0 || v[j] > v[b])) { State a = s; apply(a, list.m[j]); if (!reachable(x, a)) b = j; }
+    bool there = !b; for (const Arm& a : arms) there |= sameMove(a.m, list.m[b]);
+    if (!there) arms.push_back({list.m[b], -8.f});
+  }
+}
+
 inline SearchResult search(const State& s, const Rivals& rivals, const Table& base, const Population& pop,
-                           const SearchConfig& cfg, Rng& rng, const Duty* duties = nullptr, int nd = 0, const float* trust = nullptr) {
+                           const SearchConfig& cfg, Rng& rng, const Duty* duties = nullptr, int nd = 0, const float* trust = nullptr, const float* react = nullptr) {
   SearchResult r; const int me = s.actor; const double start = now();
   Table t = base; rivals.cards.marginals(t.bel[me]); t.par[me] = pop.sets[0];
   for (int i = 0; i < s.n; i++) if (i != me) t.mem[i] = rivals.mem[i];   // what they have publicly lived through, never their own notes
   remember(s, t.mem[me], me);
   r.arms = screen(s, t, me, cfg.arms, cfg.bidRoom, rng);
   if (nd) addDutyArms(s, t, me, duties, nd, r.arms);
+  if (nd && react) addCrossingArms(s, t, me, duties, nd, r.arms);
+  const uint32_t was = react ? reach(duties, nd, s) : 0;
   std::vector<uint32_t> atOnce(r.arms.size(), 0);
   std::vector<float> bonus(r.arms.size(), 0.f);      // what a kept promise is worth to us beyond this position
   for (int k = 0; k < nd; k++) if (duties[k].t.who == me && due(duties, k) && trust[k] != 0)
@@ -209,12 +237,12 @@ inline SearchResult search(const State& s, const Rivals& rivals, const Table& ba
       Table wt = t;
       for (int i = 0; i < s.n; i++) if (i != me) { uniformBelief(world, i, wt.bel[i]); wt.par[i] = pop.sets[rivals.style(i, w)]; }
       Pacts pacts; pacts.n = nd;
-      if (nd) { Rng pw(seed ^ 0x5EED); for (int k = 0; k < nd; k++) { pacts.d[k] = duties[k]; pacts.live[k] = pw.uni() < duties[k].chance; } }
+      if (nd) { Rng pw(seed ^ 0x5EED); for (int k = 0; k < nd; k++) { pacts.d[k] = duties[k]; pacts.live[k] = pw.uni() < duties[k].chance; } pacts.draw(react, s.n, me, pw); }
       for (int j : live) {
         State g = world; Table gt = wt; Rng pr(seed ^ 0xABCDEF); Arm& a = r.arms[j];
         const int plan = a.pick(plans, cfg.explore);
         gt.par[me] = pop.sets[plan]; noteLoan(gt.mem[me], s, a.m); apply(g, a.m);
-        if (nd) { Pacts p = pacts; follow(p.d, nd, s.turn, moment(s), me, a.m, g); const double v = rollout(g, gt, pr, s.turn, cfg, me, &p); a.add(plan, v + later(p, j)); }
+        if (nd) { Pacts p = pacts; follow(p.d, nd, s.turn, moment(s), me, a.m, g); if (was) p.crossed(was, s.turn, me, g); const double v = rollout(g, gt, pr, s.turn, cfg, me, &p); a.add(plan, v + later(p, j)); }
         else a.add(plan, rollout(g, gt, pr, s.turn, cfg, me));
         r.sims++;
       }
@@ -256,7 +284,7 @@ inline double judge(const State& s, const Rivals& rivals, const Table& base, con
 // standard error, then how often each half was kept, and how often it would have been without a deal.
 constexpr int DEAL_ROW = 2 * MAXP + 4;
 inline int weighDeals(const State& s, const Rivals& rivals, const Table& base, const Population& pop, int me, const Duty* standing, int ns,
-                      const Duty* given, int count, int until, int sims, double seconds, uint64_t seed, double* out) {
+                      const Duty* given, int count, int until, int sims, double seconds, uint64_t seed, double* out, const float* react = nullptr) {
   std::vector<Duty> deals(given, given + 2 * count);
   for (int i = 0; i < count; i++) { if (deals[2 * i + 1].t.deed < 0) deals[2 * i].mate = 0; for (int h = 0; h < 2; h++) if (deals[2 * i + h].after < 0) look(deals[2 * i + h], s); }
   Table t = base; rivals.cards.marginals(t.bel[me]); const double start = now();
@@ -273,11 +301,13 @@ inline int weighDeals(const State& s, const Rivals& rivals, const Table& base, c
       for (int i = 0; i < ns; i++) { p.d[p.n] = standing[i]; p.live[p.n++] = pw.uni() < standing[i].chance; }
       const int first = p.n;
       if (j) for (int h = 0; h < 2; h++) { Duty d = deals[2 * (j - 1) + h]; if (d.t.deed < 0) break; if (h && d.after >= 0) d.after = first; p.d[p.n] = d; p.live[p.n++] = pw.uni() < d.chance; }
+      const int last = p.n; p.draw(react, s.n, me, pw);
       std::vector<Duty> all; if (!j) all = deals;     // without a deal: who does it all the same
       while (!g.over && g.turn < s.turn + 300 && !(g.turn >= until && g.pend == P_ACTION && g.used == 0)) {
         if (j || !count) { playMove(g, gt, pr, &p); continue; }
         Move m = honestMove(g, gt, pr, p.d, p.n, p.live); const int turn = g.turn, before = moment(g), actor = g.actor;
-        apply(g, m); if (p.n) follow(p.d, p.n, turn, before, actor, m, g);
+        const uint32_t had = p.aware ? reach(p.d, p.n, g) : 0;
+        apply(g, m); if (p.n) follow(p.d, p.n, turn, before, actor, m, g); if (had) p.crossed(had, turn, actor, g);
         for (int i = 0; i < count; i++) follow(&all[2 * i], all[2 * i + 1].t.deed < 0 ? 1 : 2, turn, before, actor, m, g);
       }
       if (!j) for (int i = 0; i < count; i++) for (int h = 0; h < 2; h++) sum[(i + 1) * DEAL_ROW + 2 * MAXP + 2 + h] += all[2 * i + h].state == KEPT;
@@ -288,7 +318,7 @@ inline int weighDeals(const State& s, const Rivals& rivals, const Table& base, c
       if (!j) for (int i = 0; i < s.n; i++) { none[i] = win[i]; o[i] += win[i]; }
       else {
         for (int i = 0; i < s.n; i++) { double v = win[i] - none[i]; o[i] += v; o[MAXP + i] += v * v; }
-        for (int h = first; h < p.n; h++) o[2 * MAXP + h - first] += p.d[h].state == KEPT;
+        for (int h = first; h < last; h++) o[2 * MAXP + h - first] += p.d[h].state == KEPT;
       }
     }
   }

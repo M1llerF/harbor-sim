@@ -7,13 +7,16 @@ from collections import Counter
 
 from harbor_sim.agents import HeuristicAgent
 from harbor_sim.arena.presets import random_params
+from harbor_sim.components import Color
+from harbor_sim.containers import Lots
 from harbor_sim.engine import apply_events
 from harbor_sim.movegen import legal_moves
-from harbor_sim.parley import BROKEN, EXPIRED, KEPT, LAPSED, Act, Message, Pact, at_once, possible
+from harbor_sim.moves import FactoryPurchase
+from harbor_sim.parley import BROKEN, EXPIRED, KEPT, LAPSED, Act, Deed, Message, Pact, Term, at_once, possible
 from harbor_sim.state import setup_game
 from harbor_sim.view import observe
 
-from .builders import needs_house_bot
+from .builders import game, needs_house_bot, stock
 
 GAMES = int(os.environ.get("PROMISE_GAMES", 5))
 FATE = {None: -1, BROKEN: 0, KEPT: 1, LAPSED: 2, EXPIRED: 3}
@@ -92,3 +95,38 @@ def test_promises_end_the_same_way_on_both_engines():
             live = [x for x in live if not x[0].over]
     assert set(seen) == {KEPT, BROKEN, EXPIRED, LAPSED}
     print(dict(seen))
+
+
+@needs_house_bot
+def test_a_deal_that_somebody_else_crosses_is_no_broken_promise():
+    from harbor_sim.ai import brain, bridge
+    from harbor_sim.ai.bot import load_model
+    red_for = lambda price: Lots.of({price: {Color.RED: 1}})  # noqa: E731
+    state, red = game(4), Term(Deed.BUY, Color.RED, None, 2, 2)
+    for seat in range(4):
+        state.players[seat].board.factory_district.lots.clear()
+    stock(state, state.players[2].board.factory_district.lots.setdefault(2, Counter()), Color.RED)
+    sold = state.clone()                                             # somebody else has bought it
+    sold.players[2].board.factory_district.lots.clear()
+    after, shun = bridge.to_native(sold), Term(Deed.SHUN, seat=3)
+    buys = bridge.move_to_native(FactoryPurchase(2, red_for(2), red_for(4)))
+    for me, buyer, loser in ((0, 1, 1), (1, 1, 1), (0, 3, None)):     # deals of others, of our own, and the buyer's own
+        mind = brain.Brain(me, 4, load_model(4), 1)
+        now = bridge.to_native(state)
+        mind.begin(now)
+        deal = Message(2, Act.OFFER, buyer, red, number=0)
+        mind.hear([deal, Message(buyer, Act.ACCEPT, 2, about=0, number=1)], now)
+        mind.follow(1, mind.moment(now), 3, buys, after)
+        assert [(c.by, c.loser) for c in mind.crossings] == ([(3, loser)] if loser is not None else [])
+        assert all(not rival.broken and rival.word == mind._stranger(seat).word for seat, rival in mind.people.items() if loser is not None)
+        assert all(mind.feelings[seat] == 0 for seat in range(4) if loser is not None)
+        if loser == me:                                              # the seller is free for another deal, and nothing is decided yet
+            assert mind.deals[0].quiet and mind._targets() == ({3}, set())
+        elif loser is not None:
+            known = mind.people[1].answers
+            mind.hear([Message(1, Act.OFFER, 0, shun, shun, number=2, turn=1)], after)
+            said = mind.people[1].answers
+            assert said > known and mind._standing()[1] == 2
+            mind.crossings[0].open = True
+            mind.follow(2, mind.moment(after), 1, bridge.move_to_native(FactoryPurchase(3, red_for(2), red_for(4))), after)
+            assert mind.people[1].answers < said / 2             # buys from them all the same

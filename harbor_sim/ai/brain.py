@@ -1,6 +1,10 @@
 """The talking half of the house bot: weighs deals, follows promises, learns about rivals and searches with all of it.
 
 A deal is weighed by playing it out in imagined games where both sides keep it, one side breaks it, or nobody agreed.
+
+Deals of others count too. Whoever takes away what a deal is about, mostly by buying the goods first, breaks no promise, but
+crosses it. The search sees what that does to everybody, with the answer that each player is known for (people.py). It has no
+answer of its own prescribed: what it does next, and what it offers to whom, is what gives it the best chance to win.
 Gains are in points of win chance (0 to 100). `talker.py` feeds it from the game."""
 
 from __future__ import annotations
@@ -39,6 +43,7 @@ LOYAL = 10.0                                              # points for our word 
 ROW = 14                                                  # numbers per deal in house_deals
 FOR_ALL = {PASS, SHUN, YIELD, BID, VISIT, RUSH}           # what one may want from everybody at once
 TO_ALL = {-1, PASS, SHUN, YIELD, LOWER, RUSH}             # and can promise to everybody at once
+CROSS_ROUNDS = 2                                          # for which a crossed deal matters, as CROSS_TURNS in native/talk.hpp
 LONG = {END: 4, DELIVERY: 2, THIS: 1}                     # turns for which a promise of such a time is played out
 ASKED_US = 0.0, 1.0                                       # hope and eagerness (see _rank) when they leave it to us: even a steep price is an answer
 FILLS = 60                                                # ways to fill an open offer that get a first look
@@ -53,7 +58,7 @@ class NTerm(ct.Structure):
 class Duty(ct.Structure):
     _pack_, _layout_ = 1, "ms"
     _fields_ = [("t", NTerm), ("since", ct.c_int16), ("after", ct.c_int8), ("state", ct.c_int8), ("mate", ct.c_int8),
-                ("left", ct.c_int8), ("able", ct.c_int8), ("there", ct.c_int8), ("chance", ct.c_float)]
+                ("left", ct.c_int8), ("able", ct.c_int8), ("there", ct.c_int8), ("other", ct.c_int8), ("chance", ct.c_float)]
 
 
 @dataclass
@@ -79,6 +84,7 @@ class Policy:
     claim: float = 0.12              # chance per own turn to make a remark, when there is one worth making
     lie: float = 0.5                 # share of remarks about our colours that are lies
     warn: bool = True                # warns the table of a leader
+    aware: bool = True               # sees when a deal of others is crossed, and what each of them is likely to do then
     warmth: float = 0.5              # points by which a friend is asked before others
 
 
@@ -115,7 +121,8 @@ def together(first, second):
 
 def pair(ask, give, since, chances=(1.0, 1.0)):
     """Both halves in the order they are due, and whether the second was asked for (goods come before their sale)."""
-    make = lambda t, p, after, trade, mate: Duty(NTerm(*t, trade), since, after, OPEN, mate, chance=p)
+    make = lambda t, p, after, trade, mate: Duty(NTerm(*t, trade), since, after, OPEN, mate, chance=p, other=other(t))
+    other = lambda t: -1 if give[0] < 0 else ask[6] + give[6] - t[6]
     if give[0] < 0:
         return (make(ask, chances[0], -1, 0, 0), make(NONE, 0, -1, 0, 0)), False
     trade = any(g[0] in (SELL, MAKE) and b[0] == BUY and g[1] & b[1] for g, b in ((ask, give), (give, ask)))
@@ -126,7 +133,7 @@ def pair(ask, give, since, chances=(1.0, 1.0)):
 
 ROWS = np.dtype([(n, "i1") for n in ("deed", "color", "side", "price", "seat", "count", "who", "turns", "span", "trade")]
                 + [("since", "<i2"), ("after", "i1"), ("state", "i1"), ("mate", "i1"), ("left", "i1"), ("able", "i1"), ("there", "i1"),
-                   ("chance", "<f4")])
+                   ("other", "i1"), ("chance", "<f4")])
 
 
 def pairs(asks, gives, since):
@@ -142,6 +149,7 @@ def pairs(asks, gives, since):
     out["since"], out["state"], out["chance"] = since, OPEN, 1.0
     out["after"][:, 0] = -1
     lonely = gives[:, 0] < 0
+    out["other"] = np.where(lonely[:, None], -1, out["who"][:, ::-1])
     out["mate"][:, 0], out["mate"][:, 1] = np.where(lonely, 0, 1), np.where(lonely, 0, -1)
     out["after"][:, 1] = [-1 if not alone and together(a, b) else 0 for a, b, alone in zip(first.tolist(), second.tolist(), lonely)]
     return out, turned
@@ -155,7 +163,11 @@ class Deal:
         self.duties, self.turned = pair(self.ask, self.give, turn)
         self.duties = (Duty * 2)(*self.duties)
         self.size = 1 if self.give[0] < 0 else 2
+        for duty in self.duties[:self.size]:
+            duty.other = offer.speaker + offer.to - duty.t.who
         lib.house_begin(self.duties, self.size, ct.byref(state))
+        self.reach = lib.house_reach(self.duties, self.size, ct.byref(state))       # which halves can still be done, as a mask
+        self.crossed = False                              # somebody else took away what it is about
         self.cost, self.natural = [1.0, 1.0], [0.3, 0.3]
 
     @property
@@ -164,8 +176,18 @@ class Deal:
 
     @property
     def quiet(self):
-        """Nothing is left of it but to keep away from something for long, which need not stop other deals."""
-        return all(d.state != OPEN or d.t.deed in AVOIDS and d.t.span in (DELIVERY, END) for d in self.duties[:self.size])
+        """Nothing is left of it but to keep away from something for long, or it was crossed, which need not stop other deals."""
+        return self.crossed or all(d.state != OPEN or d.t.deed in AVOIDS and d.t.span in (DELIVERY, END) for d in self.duties[:self.size])
+
+
+@dataclass
+class Crossing:
+    """A move that took away what a deal of others was about. `loser` is who had counted on it."""
+    turn: int
+    by: int
+    loser: int
+    deal: Deal
+    open: bool = True                                     # we still watch what the loser does
 
 
 _ready = False
@@ -218,6 +240,7 @@ class Brain:
         self.people = {i: self._stranger(i) for i in range(players) if i != seat}
         self.said = []                                    # every message heard, by number
         self.deals = []                                   # still running
+        self.crossings = []                               # of the last rounds
         self.waiting = {}                                 # our open offers: by number, the gain for them and for us
         self.answered = set()
         self.last_offer = {}                              # what we asked last of each rival, not to say it twice
@@ -246,6 +269,8 @@ class Brain:
 
     def follow(self, turn, before, actor, move, after):
         """Who kept their word, after every move."""
+        if self.policy.aware:
+            self._watch(turn, actor, move, after)
         for deal in self.deals:
             states = [d.state for d in deal.duties]
             self.lib.house_follow(deal.duties, deal.size, turn, before, actor, ct.byref(move), ct.byref(after))
@@ -255,7 +280,56 @@ class Brain:
                     self.people[d.t.who].acted(d.state == KEPT, deal.cost[k], deal.natural[k])
                     if self.seat in deal.sides:
                         self.feelings.settled(d.t.who, d.state == KEPT)
+            if self.policy.aware:
+                self._crossed(deal, turn, actor, after)
         self.deals = [deal for deal in self.deals if not deal.over]
+
+    def _crossed(self, deal, turn, actor, after):
+        """Whether this move of somebody else took away what a deal was about. It is no broken promise, so nobody's word is worth less."""
+        was, deal.reach = deal.reach, self.lib.house_reach(deal.duties, deal.size, ct.byref(after))
+        if deal.reach:
+            deal.crossed = False                          # there is something to be had again
+        for k in range(deal.size):
+            d = deal.duties[k]
+            if (was & ~deal.reach) >> k & 1 and d.state == OPEN and actor not in deal.sides:
+                deal.crossed = True
+                loser = d.t.who if d.t.deed == BUY else d.other
+                self.crossings.append(Crossing(turn, actor, loser, deal))
+                if self.seat in deal.sides:               # it can be agreed on anew, or with somebody else
+                    other = deal.sides[deal.sides[0] == self.seat]
+                    self.last_offer.pop(other, None)
+                    self.asked = {key: when for key, when in self.asked.items() if key[0] != other}
+
+    def _watch(self, turn, actor, move, after):
+        """What those who were crossed do then: that is how we know what they would do if it were us."""
+        for c in self.crossings:
+            if c.open and c.loser == actor and c.loser != self.seat and self.lib.house_bought_from(ct.byref(move), ct.byref(after), actor) == c.by:
+                self.people[actor].crossed("bought")
+                c.open = False
+            elif turn > c.turn + CROSS_ROUNDS * self.players:
+                if c.open and c.loser != self.seat:
+                    self.people[c.loser].crossed("kept away")
+                c.open = False
+        self.crossings = [c for c in self.crossings if turn <= c.turn + CROSS_ROUNDS * self.players]
+
+    def _against(self, m, offer):
+        """Whether somebody who was crossed offers or takes a boycott of whoever did it."""
+        said = m if m.act is Act.OFFER else offer
+        for c in self.crossings:
+            if c.open and c.loser == m.speaker != self.seat and m.act is not Act.DECLINE and any(
+                    term.deed is Deed.SHUN and c.by in term.seats for term in said.terms):
+                self.people[m.speaker].crossed("word")
+                c.open = False
+
+    def _targets(self):
+        """(who crossed a deal of ours lately, from whom we still have to get goods that others could buy first)"""
+        mine = [d for deal in self.deals if self.seat in deal.sides and not deal.crossed for d in deal.duties[:deal.size]]
+        return ({c.by for c in self.crossings if c.loser == self.seat} if self.policy.aware else set(),
+                {d.t.seat for d in mine if d.state == OPEN and d.t.deed == BUY and d.t.who == self.seat} if self.policy.aware else set())
+
+    def _reactions(self):
+        """Who may stay away from whom in imagined games, if somebody crosses them. None if we do not think of it."""
+        return np.array([self.people[i].answers if i in self.people else 0.0 for i in range(5)], dtype=np.float32) if self.policy.aware else None
 
     def hear(self, messages, state):
         for m in messages:
@@ -265,6 +339,8 @@ class Brain:
             if m.about is not None:
                 self.answered.add(m.about)
             offer = self.said[m.about] if m.about is not None else None
+            if m.act in (Act.OFFER, Act.ACCEPT):
+                self._against(m, offer)
             if m.act is Act.CLAIM and m.give.deed is Deed.LEADS:
                 self.leader_named[m.give.seat] = m.turn
             if m.speaker != self.seat:
@@ -341,9 +417,14 @@ class Brain:
         out = np.zeros((len(pairs) + 1, ROW))
         until = state.turn + (turns or (longest(pairs) + 1) * self.players + 2)
         done = self.lib.house_deals(ct.byref(state), self.rivals, self.memory, P(self.population), len(self.population), self.seat, held, n,
-                                    P(pairs), len(pairs), until, sims, ct.c_double(seconds), ct.c_uint64(self.rng.getrandbits(62)), P(out))
+                                    P(pairs), len(pairs), until, sims, ct.c_double(seconds), ct.c_uint64(self.rng.getrandbits(62)), P(out),
+                                    self._react())
         out[:, :10] *= 100
         return out, done
+
+    def _react(self):
+        self._answers = self._reactions()                 # (kept, as the engine only gets its address)
+        return None if self._answers is None else P(self._answers)
 
     def _standing(self):
         """The running deals as duties, with the chance that a rival keeps theirs, and what keeping ours is worth to us.
@@ -360,6 +441,10 @@ class Brain:
                 d.chance = min(1.0, stake / LOYAL) if mine else self.people[d.t.who].keeps(deal.cost[k], deal.natural[k])
                 duties.append(d)
                 trust.append(stake / 100)
+        for c in [c for c in self.crossings if c.loser != self.seat][-2:]:      # what somebody may have in mind now
+            duties.append(Duty(NTerm(SHUN, 0, 0, 0, 1 << c.by, 1, c.loser, max(1, CROSS_ROUNDS - (self.now - c.turn) // self.players), TURNS, 0),
+                               c.turn, -1, OPEN, 0, chance=self.people[c.loser].answers, other=-1))
+            trust.append(0.0)
         return (Duty * max(1, len(duties)))(*duties), len(duties), np.array(trust + [0.0], dtype=np.float32)
 
     def _stake(self, to):
@@ -496,6 +581,11 @@ class Brain:
             rest = mask(i for i in range(self.players) if i not in (me, rival))
             if rest != 1 << leader:                       # the two of us alone
                 found.append(both(SHUN, rest, rest, 1, DELIVERY))
+        crossers, sellers = self._targets()
+        for by in crossers - {rival, leader}:             # whoever was quicker than us, and whoever could be
+            found.append(both(SHUN, 1 << by, 1 << by, 2, TURNS))
+        for seller in sellers - {rival}:
+            found.append(((SHUN, 0, 0, 0, 1 << seller, 1, rival, 1, TURNS), (YIELD, 0, 0, 0, rival, 1, me, 1, TURNS)))
         if A.wh - sum(map(sum, A.hd)) - A.hres > 0:       # what they make but have none of now, once they have it
             for c in range(5):
                 if B.fac >> c & 1 and not column(B.fd, c) and s.supply[c] and not A.fac >> c & 1:
@@ -519,7 +609,7 @@ class Brain:
         """Whether a running deal with this rival already holds one of these halves."""
         return any(old[0] == new[0] >= 0 and old[6] == new[6] and (old[1] & new[1] or not old[1])
                    and (old[4] & new[4] if old[0] == SHUN else old[4] == new[4])
-                   for deal in self.deals if r in deal.sides and self.seat in deal.sides for old in (deal.ask, deal.give) for new in (a, g or NONE))
+                   for deal in self.deals if r in deal.sides and self.seat in deal.sides and not deal.crossed for old in (deal.ask, deal.give) for new in (a, g or NONE))
 
     def propose(self, state, rivals, seconds, opening=False):
         """The best offer to each of these rivals, best first: (score, rival, ask, give, their gain, our gain). A `give` of
@@ -556,7 +646,7 @@ class Brain:
         favours = self._favours(deals, ranked) if opening else []
         if seconds > 0.004:
             chosen += self._wider([(deals[k], ranked[k][0]) for k in np.argsort(-ranked[:, 0])[:60] if ranked[k][0] > 0])
-        if seconds > 0.02 and self.rng.random() < NEW_CHANCE:
+        if seconds > 0.02 and (any(self._targets()) or self.rng.random() < NEW_CHANCE):
             fresh = [(r, *idea) for r in rivals for idea in self._new_ideas(state, r, leader)]
             fresh = [deal for deal in fresh if fits(deal)]
             chosen += self.rng.sample(fresh, min(NEW_IDEAS, len(fresh)))
@@ -810,6 +900,6 @@ class Brain:
         moves, stats = (bridge.NMove * top)(), np.zeros((top, 2))
         duties, n, trust = self._standing()
         self.lib.house_search(ct.byref(state), self.rivals, self.memory, P(self.population), len(self.population), P(cfg),
-                              ct.c_uint64(self.rng.getrandbits(63)), ct.byref(best), P(report), top, moves, P(stats), duties, n, P(trust))
+                              ct.c_uint64(self.rng.getrandbits(63)), ct.byref(best), P(report), top, moves, P(stats), duties, n, P(trust), self._react())
         self.report = report, moves, stats
         return best

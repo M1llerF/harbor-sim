@@ -45,7 +45,8 @@ def _times(offer: OwnOffer, them: str) -> str:
         time = wording.timing(duty.term, whose, usual=True) if duty.term.deed is not Deed.OPEN else ""
         if time:
             start = "" if time.startswith("once") else "after that, " if found and duty.left is None else "from the deal on, " if duty.term.span in (Span.DELIVERY, Span.END) else ""
-            found.append(f"{who}: {start}{time}.")
+            doer = f"{who} {'stay' if who == 'You' else 'stays'} away" if duty.term.deed is Deed.SHUN else who      # (a boycott is easily said the wrong way round)
+            found.append(f"{doer}: {start}{time}.")
     return " ".join(found)
 
 

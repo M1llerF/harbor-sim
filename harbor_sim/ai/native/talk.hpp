@@ -16,10 +16,11 @@ struct Duty {                          // one half of a deal. `after`: the duty 
   Term t; int16_t since; int8_t after, state;
   int8_t mate;                         // 1 if the other half comes right after this one, -1 if right before, 0 if there is none
   int8_t left, able, there;            // whole turns it may still take (0: not begun), whether it could have been done, and whether its goods were for sale
+  int8_t other;                        // to whom it was promised, -1 if we do not know
   float chance;                        // how likely its owner means to keep it
 };
 #pragma pack(pop)
-constexpr int MAX_DUTIES = 16;
+constexpr int MAX_DUTIES = 20;
 
 inline bool refrains(int deed) { return deed == D_PASS || deed == D_SHUN || deed == D_YIELD; }   // kept by not doing something
 inline bool shown(int deed) { return deed == D_SELL || deed == D_LOWER; }                        // judged by what is on show at the end of a turn
@@ -112,6 +113,14 @@ inline bool possible(const Term& t, const State& s) {
   return true;
 }
 inline bool due(const Duty* d, int k) { return d[k].state == OPEN && (d[k].after < 0 || d[d[k].after].state == KEPT); }
+// Somebody who has no part in a deal can take away what it is about: mostly they buy the goods first. That breaks no promise.
+// Whoever loses by it is the buyer, or the one to whom the thing was promised.
+constexpr int CROSS_TURNS = 2;         // own turns for which somebody may stay away from whoever crossed them
+inline bool reachable(const Term& t, const State& s) { return t.deed == D_BUY ? forSale(s, t) : possible(t, s); }
+inline int loser(const Duty& d) { return d.t.deed == D_BUY ? d.t.who : d.other; }
+inline bool partOf(const Duty& d, int seat) { return d.t.who == seat || d.other == seat || (d.t.deed == D_BUY && d.t.seat == seat); }
+inline uint32_t reach(const Duty* d, int nd, const State& s) { uint32_t m = 0; for (int k = 0; k < nd; k++) if (due(d, k) && !refrains(d[k].t.deed) && reachable(d[k].t, s)) m |= 1u << k; return m; }
+inline Duty keepsAway(int who, int from, int turn) { Duty d = {}; d.t = {D_SHUN, 0, 0, 0, (int8_t)(1 << from), 1, (int8_t)who, CROSS_TURNS, IN_TURNS, 0}; d.since = turn; d.after = d.state = d.other = -1; d.chance = 1; return d; }
 inline bool waits(const Duty& d) { return d.t.span == READY && !d.able; }         // its turns do not count yet
 inline bool counts(const Duty& d) { return d.t.span == IN_TURNS || (d.t.span == READY && d.t.deed != D_BID); }
 // Notes what could be done now.
