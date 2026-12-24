@@ -314,7 +314,10 @@ def hindrance(term: Term, who: int, state: GameState) -> str:
     player, board = state.players[who], state.players[who].board
     match term.deed:
         case Deed.BUY if not for_sale(term, state):
-            return "the goods were gone"
+            here = max(on_offer(state, term.seat, side, term) for side in Side)
+            held = max(state.players[term.seat].board.district(side).contents()[term.color] for side in Side)
+            return (f"there was only {here} to buy" if here else "it cost more than that" if held >= term.count
+                    else "there was none to buy")
         case Deed.BUY:
             return "there was no money for it" if player.cash < term.count * term.price else "there was no room for it"
         case Deed.MAKE | Deed.RUSH if not state.supply.containers[term.color]:

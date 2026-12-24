@@ -136,6 +136,8 @@ class Bargaining:
             self.message(_sentence(session.not_your_word))
             return
         if self.bubbles.recall(seat):
+            who = session.companies[seat]
+            self.message(f"{who} waits for your answer. To talk about something else, click {who} again (T).")
             return
         self.hints.did("talk")
         self.partner, self.dialled = seat, {}
@@ -174,7 +176,7 @@ class Bargaining:
                      and self.scene.rect_of(purse(seat), self.drawn_state).contains(x, y)), None)
 
     def next_partner(self) -> None:
-        """The key for it: the menu of the next rival, first the one who plays or has just spoken."""
+        """The key for it: the menu of the next rival, first the one whose offer waits, or who plays or has just spoken."""
         session = self.session
         if session is None or session.spectating or session.over or not session.bargains.on:
             return
@@ -182,7 +184,9 @@ class Bargaining:
         if self.bargain_panel is not None and self.bargain_panel.open:
             self.bargain(rivals[(rivals.index(self.partner) + 1) % len(rivals)] if self.partner in rivals else rivals[0])
         else:
-            self.bargain(session.committed.current if session.committed.current in rivals else rivals[0])
+            asks = self.bubbles.offer or next(iter(session.offers()[::-1]), None)
+            first = asks.speaker if asks is not None else session.committed.current
+            self.bargain(first if first in rivals else rivals[0])
 
     def _bargain_rows(self) -> list[Row]:
         session, seat = self.session, self.partner
@@ -367,7 +371,7 @@ class Bargaining:
             self.place_deal_marks()
 
     def place_deal_marks(self) -> None:
-        """A small balloon at every rival with whom you have a deal, a yellow one if their offer waits for you."""
+        """A small balloon at every rival you can talk to: grey, white if you have a deal, yellow if their offer waits."""
         self.bubbles.paper.place()
         self.renderer.clear("deals")
         session = self.session
@@ -376,10 +380,11 @@ class Bargaining:
         shown = self.bubbles.offer
         asking = {offer.speaker for offer in session.offers() if shown is None or offer.number != shown.number}
         for seat in range(session.config.players):
-            if seat == session.human or seat not in asking and not session.bargains.between(session.human, seat):
+            deal = bool(session.bargains.between(session.human, seat))
+            if seat == session.human or not (deal or seat in asking or session.bargains.on):
                 continue
             rect = self.scene.rect_of(purse(seat), self.drawn_state)
-            picture = pixels(BALLOON, {"k": "ink", "w": "yellow" if seat in asking else "white"})
+            picture = pixels(BALLOON, {"k": "ink", "w": "yellow" if seat in asking else "white" if deal else "grey2"})
             self.renderer.stamp(picture, *self.renderer.to_canvas(rect.x0 + MARK[0], rect.y0 + MARK[1]), "deals")
 
 

@@ -181,7 +181,7 @@ def describe_decision(decision: Optional[Decision], state: GameState, names: Seq
             return f"{who} to place a sealed runoff bid (the top bids tied) for {_deliverer(state, names)}'s cargo."
         case ChooseDeliveryOutcome(candidates=candidates):
             leaders = ", ".join(names[c] for c in candidates)
-            return f"{who} to accept the top bid (from {leaders}) or buy the cargo out."
+            return f"{who} to accept the top bid (from {leaders}) or pay it and keep the cargo."
         case ChooseReshelving(factory=factory, harbor=harbor):
             returned = count_text(factory.counter() + harbor.counter())
             return f"{who} to reshelve containers returned after being outbid at the Bank ({returned})."

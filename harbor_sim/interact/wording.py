@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Optional, Sequence, Union
 
 from ..components import Color
-from ..parley import BROKEN, KEPT, REFRAINS, Act, Deed, Message, Pact, Term, on_offer
+from ..parley import BROKEN, KEPT, REFRAINS, Act, Deed, Message, Pact, Term, on_offer, possible
 from ..state import GameState, Side
 
 PRICE = "{price}"
@@ -108,16 +108,35 @@ def store(term: Term, owner: int, state: GameState) -> Side:
     return sides[-1]
 
 
-def whence(message: Message, state: GameState) -> str:
-    """Where the goods are that an offer wants to sell, or "" if it sells none."""
+def in_store(term: Term, owner: int, side: Side, state: GameState) -> bool:
+    return state.players[owner].board.district(side).contents()[term.color] >= term.count
+
+
+def wares(message: Message, state: GameState) -> Optional[Term]:
+    """What the speaker of an offer wants to sell, and in which store, or None. (To make it as well says enough by itself.)"""
     ask, give = message.ask, message.give
     if give is not None and give.deed is Deed.SELL:
-        side = give.side
-    elif ask is not None and ask.deed is Deed.BUY:
-        side = store(ask, message.speaker, state)
-    else:
+        return give
+    if ask is None or ask.deed is not Deed.BUY or give is not None and give.deed is Deed.MAKE and give.color is ask.color:
+        return None
+    return Term(Deed.SELL, ask.color, store(ask, message.speaker, state), ask.price, count=ask.count)
+
+
+def empty_handed(message: Message, state: GameState) -> bool:
+    """Whether an offer sells what its speaker neither has nor can make in one turn."""
+    sold = wares(message, state)
+    return sold is not None and not in_store(sold, message.speaker, sold.side, state) and (
+        sold.side is Side.HARBOR or not possible(sold, message.speaker, state))
+
+
+def whence(message: Message, state: GameState) -> str:
+    """Where the goods are that an offer wants to sell, or "" if it sells none."""
+    sold = wares(message, state)
+    if sold is None:
         return ""
-    return "From my harbor store, so bring your ship." if side is Side.HARBOR else "From my factory store."
+    if not in_store(sold, message.speaker, sold.side, state):
+        return "I do not have it yet."
+    return "From my harbor store, so bring your ship." if sold.side is Side.HARBOR else "From my factory store."
 
 
 def part(pact: Pact, seat: int, state: GameState, companies: Sequence[str], whose: str = "your") -> str:
@@ -127,8 +146,10 @@ def part(pact: Pact, seat: int, state: GameState, companies: Sequence[str], whos
         return ""
     what = PART[term.deed].replace("your", whose).format_map(facts(term, companies))
     if term.deed is Deed.BUY:
-        harbor = store(term, term.seat, state) is Side.HARBOR
-        what += f" from {companies[term.seat]}'s {'harbor store, with your ship there' if harbor else 'factory store'}"
+        side = store(term, term.seat, state)
+        what += f" from {companies[term.seat]}'s {f'harbor store, with {whose} ship there' if side is Side.HARBOR else 'factory store'}"
+        if left is not None and not in_store(term, term.seat, side, state):
+            what += f", once {term.count if term.count > 1 else 'it'} {'are' if term.count > 1 else 'is'} there"
     if left is None:
         other = companies[pact.offer.speaker if seat == pact.offer.to else pact.offer.to]
         return f"once {other} has done its part, {what}."

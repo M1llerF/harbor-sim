@@ -312,7 +312,7 @@ def _outcome_text(run: FlowRun, move: Move) -> str:
         bid = auction.bids[move.winner]
         return f"accept {_name(run, move.winner)}'s ${bid} (+${2 * bid})"
     loans = f" ({move.loans} loan{'s' if move.loans != 1 else ''})" if move.loans else ""
-    return f"buy out for ${top_bid(auction)}{loans}"
+    return f"keep the cargo, pay ${top_bid(auction)}{loans}"
 
 
 def _tied(run: FlowRun) -> bool:
@@ -321,7 +321,7 @@ def _tied(run: FlowRun) -> bool:
 
 def _outcome_asks(run: FlowRun) -> str:
     bid = top_bid(run.view.state.delivery)
-    return f"Sell for +${2 * bid}, or keep for -${bid}" if _tied(run) else "Accept a bid, or buy the cargo"
+    return f"Sell for +${2 * bid}, or keep for -${bid}" if _tied(run) else "Accept a bid, or keep the cargo"
 
 
 def _outcome_word(run: FlowRun, move: Move) -> str:
@@ -403,7 +403,7 @@ FLOWS: tuple[ActionFlow, ...] = (
                text=lambda run, k: f"{k or 'no'} loan{'s' if k > 1 else ''}"),
     ), lambda run: Bid(run.choices["amount"], run.choices["loans"])),
     ActionFlow("Accept or buy out", CardAction.OUTCOME, _is(AcceptBid, BuyOut), (
-        Choose("outcome", "Accept a bid, or buy the cargo", lambda m, run: m, text=_outcome_text, short=_outcome_word,
+        Choose("outcome", "Accept a bid, or keep the cargo", lambda m, run: m, text=_outcome_text, short=_outcome_word,
                asks=_outcome_asks, asked=True),
     ), lambda run: run.choices["outcome"]),
     ActionFlow("Reshelve", CardAction.RESHELVE, _is(Reshelve), (

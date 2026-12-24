@@ -125,3 +125,33 @@ def test_you_are_told_what_to_do_and_when_somebody_else_is_quicker():
     assert state.current == 0 and bargains.due_now(0, state) == []
     play(EndTurn())
     assert pact.over and pact.given and pact.asked is None and "bought it first" in log[-1]
+
+
+def test_goods_that_are_not_there_are_not_offered_and_too_few_is_the_reason_given():
+    session = GameSession(GameConfig(players=3, human_seat=0, bots=["heuristic"] * 3, seed=2))
+    state, bargains, log = session.committed, session.bargains, []
+    seller = state.players[1].board
+    for lot in seller.factory_district.lots.values():
+        lot.clear()
+    other = next(color for color in Color if color not in seller.factories)
+    assert bargains.hear(1, [Message(1, Act.OFFER, 0, Term(Deed.BUY, other, None, 3, 1))], state, 0) == []
+    bargains.hear(1, [Message(1, Act.OFFER, 0, Term(Deed.BUY, seller.factories[0], None, 3, 1))], state, 0)
+    assert "I do not have it yet" in session.talk.speeches[-1][1].text
+    color = seller.factories[0]
+    bargains.say(Message(0, Act.DECLINE, 1, about=0), state, 0)
+    bargains.say(Message(0, Act.OFFER, 1, Term(Deed.SHUN, seat=2), Term(Deed.BUY, color, None, 3, 1, 2)), state, 0)
+    bargains.say(Message(1, Act.ACCEPT, 0, about=2), state, 0)
+    state.players[0].board.warehouses = 2
+
+    def play(move):
+        turn, actor = state.turn, state.pending.actor
+        bargains.follow(turn, actor, move, apply_events(state, move), state, log)
+    while not any("Orange" in line or "kept" in line for line in log):
+        play(EndTurn())
+    while state.current != 0:
+        play(EndTurn())
+    stock(state, seller.factory_district.lots[2], color)
+    assert "2 are there" in bargains.part(bargains.running[0], 0, state)
+    play(FactoryPurchase(1, Lots(((2, color, 1),)), Lots(((3, color, 1),))))
+    play(EndTurn())
+    assert "there was only 1 to buy" in log[-1]
