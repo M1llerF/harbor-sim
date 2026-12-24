@@ -219,7 +219,12 @@ def bay_base(cv, x0, y0, player):
 
 
 # --- exchange ------------------------------------------------------------------------------------
-LOT_SLOTS = [(3 + c * 11, 1 + r * 7) for r in range(2) for c in range(2)]
+def lot_slots(n):
+    """Where the crates of a lot stand: up to four in two columns, more in three and ever closer together."""
+    if n <= 4:
+        return [(3 + k % 2 * 11, 1 + k // 2 * 7) for k in range(n)]
+    rows = (n + 2) // 3
+    return [(k % 3 * 9, 1 + k // 3 * 7 // (rows - 1)) for k in range(n)]
 
 
 def lot_base(cv, x0, numeral):
@@ -402,9 +407,9 @@ def steps(lots_cargo, holding, cash=(1, 2, 3), money=None, cargo=None, bidding=F
             Step("lighthouse", lighthouse)]
     for i, (x0, num) in enumerate(zip(COLS, ("I", "II", "III"))):
         out.append(Step(f"lot {num}", lambda cv, x0=x0, num=num: lot_base(cv, x0, num)))
-        for k, c in enumerate(lots_cargo[i][:len(LOT_SLOTS)]):
-            out.append(Step(f"lot {num} {k}", lambda cv, x0=x0, k=k, c=c: lot_container(cv, x0, LOT_SLOTS[k], c),
-                            live=("lot", i, k, c), sign=True))
+        for k, (c, slot) in enumerate(zip(lots_cargo[i], lot_slots(len(lots_cargo[i])))):
+            out.append(Step(f"lot {num} {k}", lambda cv, x0=x0, slot=slot, c=c: lot_container(cv, x0, slot, c),
+                            live=("lot", i, slot, c), sign=True))
         if money and money[2] == i:
             out.append(Step(f"tag {num}", lambda cv, x0=x0: lot_tag(cv, x0, money[0], money[1]),
                             live=("tag", i, money[0], money[1]), sign=True))
