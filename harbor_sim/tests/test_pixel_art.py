@@ -6,7 +6,8 @@ import pytest
 
 pytest.importorskip("PIL.Image")
 
-from harbor_sim.gui.tools.pixel.art import board, container_island, layers, master, offshore_bank, table
+from harbor_sim.gui.pixels import pixels
+from harbor_sim.gui.tools.pixel.art import board, container_island, deal_marks, layers, master, offshore_bank, table
 
 MASTER = {tuple(v) for v in master.MASTER.values()}
 
@@ -63,3 +64,12 @@ def test_the_backdrop_and_its_pieces_redraw_the_cell_exactly(cell):
         bg = _water(*container_island.CELL)
     whole = layers.run(container_island.Canvas(bg.copy()), steps).a
     assert np.array_equal(_layered(bg, steps), whole)
+
+
+def test_the_signs_of_a_negotiation_are_whole_and_all_differ_in_shape():
+    signs = {name: sign for name, sign in vars(deal_marks).items() if name.isupper() and name != "INKS"}
+    assert all(len({len(row) for row in rows}) == 1 and len(rows) <= 10 for rows, _ in signs.values())
+    shapes = {name: pixels(*sign)[..., 3].tobytes() for name, sign in signs.items()}
+    assert len(set(shapes.values())) == len(shapes)
+    crate, rows = container_island.CONTAINER, deal_marks.ANY_CRATE[0]
+    assert (len(rows[0]), len(rows)) == (len(crate[0]), len(crate))
