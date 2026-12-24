@@ -32,6 +32,7 @@ LEFT, TOP = (W - PAPER_W) // 2, RISE + 1
 WATERLINE = RISE + 17                  # what sinks below this row is out of sight
 VARIANTS = 6
 STILL_MS = 1400                        # how long a picture stays that does not move
+EMPTY_BERTH = 1                        # with four players or fewer no ship ever comes here (art_layout.berth_index)
 QUEUE = 2                              # how many may wait for their turn
 
 TEARS = ((0, 1, 1, 0, -1, -1, 0, 1, 2, 1, 0, 0, -1, -2, -1, 0, 0), (0, -1, 0, 1, 2, 1, 0, 0, -1, 0, 1, 1, 0, -1, -1, 0, 1),
@@ -299,7 +300,7 @@ class Paper:
         if self.shown is None or app.scene is None:
             return
         cell = app.scene.cell_of[self.playing[0]]
-        x, y = at.CELLS[cell][0] + bl.SHIP_X[1], at.CELLS[cell][1] + bl.GEO[at.QUAY[cell]].berth()[0] - RISE
+        x, y = at.CELLS[cell][0] + bl.SHIP_X[EMPTY_BERTH], at.CELLS[cell][1] + bl.GEO[at.QUAY[cell]].berth()[0] - RISE
         self.image = photo(app.root, self.shown, int(app.renderer.scale))
         item = app.canvas.create_image(*app.renderer.to_canvas(x, y), image=self.image, anchor="nw", tags=("paper",))
         if app.canvas.find_withtag("talk"):                    # what is said lies over it

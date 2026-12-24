@@ -5,16 +5,19 @@ from collections import Counter
 
 import pytest
 
+from harbor_sim.gui.art_layout import SHIP_L
 from harbor_sim.gui.artimages import load_table
 from harbor_sim.components import PLAYER_COLORS
 from harbor_sim.engine import apply_events
 from harbor_sim.gui.artscene import ArtScene
+from harbor_sim.gui.paper import EMPTY_BERTH, PLAYS, VARIANTS, H, frames
 from harbor_sim.gui.sprites import Layer
 from harbor_sim.interact.pieces import PIECE_KINDS
 from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.moves import Bid
+from harbor_sim.state import Location
 from harbor_sim.view import observe
-from harbor_sim.zones import SUPPLY, Piece, ZoneKind, container_zones, delivery_bid
+from harbor_sim.zones import SUPPLY, Piece, ZoneKind, container_zones, delivery_bid, dock
 
 from .builders import delivering_game
 
@@ -90,3 +93,15 @@ def test_a_sealed_bid_shows_its_amount_only_to_its_bidder(scenes):
     assert any(sprite.zone == delivery_bid(1) for sprite in seen(2, 7))
     assert seen(2, 7) == seen(2, 3)
     assert seen(1, 7) != seen(1, 3)
+
+
+def test_what_becomes_of_a_deal_shows_where_no_ship_ever_lies(scenes):
+    for (players, _), scene in scenes.items():
+        for owner in range(players):
+            for visitor in set(range(players)) - {owner}:
+                assert scene.berth_index(dock(Location.HARBOR, owner), visitor, ()) != EMPTY_BERTH
+    for kind in PLAYS:
+        for variant in range(VARIANTS):
+            shown = frames(kind, "black", "pink", variant)
+            assert sum(frame.ms for frame in shown) < 1600
+            assert all(frame.picture.shape == (H, SHIP_L, 4) for frame in shown)

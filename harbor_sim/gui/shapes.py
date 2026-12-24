@@ -20,6 +20,7 @@ from .tools.pixel.art import board_layout as bl
 from .tools.pixel.art import container_island as ci
 from .tools.pixel.art import offshore_bank as ob
 from .tools.pixel.art import table as at
+from .tools.pixel.art.buildings import price_board
 from .tools.pixel.art.master import MASTER
 
 K = ZoneKind
@@ -147,6 +148,10 @@ class Shapes:
                     x0 = left + x + (wide - SIGN_W - 1) // 2 + 1
                     draw.rectangle((x0, top + head[0], x0 + SIGN_W - 1, top + head[1] - 1), fill=CLEAR)
                     draw.rectangle((left + x + 3, top + head[1] + 1, left + x + wide - 4, top + head[1] + 2), fill=FAINT)
+            for (x0, x1), cells, costs in ((bl.F_TRACK, geo.F_CELLS, bl.F_COSTS), (bl.W_TRACK, geo.W_CELLS, bl.W_COSTS)):
+                for (y0, y1), cost in zip(cells, costs):
+                    a, b, c, d = price_board(left + x0, top + y0, left + x1, top + y1, cost)
+                    draw.rectangle((a, b, c - 1, d - 1), fill=CLEAR)
         for name, x0, y0, x1, y1 in self._signs():
             left, top = at.CELLS[name]
             draw.rectangle((left + x0, top + y0, left + x1 - 1, top + y1 - 1), fill=CLEAR)
