@@ -1,7 +1,7 @@
 """Runs one bot in its own process: `python -I host.py ENGINE_ROOT BOT_DIR [LIBRARY_DIR ...]`.
 
 Talks to the referee over stdin/stdout in length-prefixed frames. The referee sends pickles
-(init, decide, quit), the bot answers in JSON. `print` in a bot goes to stderr."""
+(init, decide, talk, quit), the bot answers in JSON. `print` in a bot goes to stderr."""
 
 from __future__ import annotations
 
@@ -44,6 +44,7 @@ def main() -> None:
     sys.stdin = open(os.devnull)
 
     from harbor_sim.arena.codec import dumps, encode_move
+    from harbor_sim.parley import to_json
 
     bot = None
     while True:
@@ -58,14 +59,17 @@ def main() -> None:
             if kind == "init":
                 _, info, seed = message
                 bot = load_bot_module(bot_dir).make_bot(seed, info)
-                reply = {"ready": True}
+                reply = {"ready": True, "talks": callable(getattr(bot, "talk", None))}
             elif kind == "decide":
                 _, seq, observation = message
                 reply = {"seq": seq, "move": encode_move(bot.choose(observation))}
+            elif kind == "talk":
+                _, seq, observation = message
+                reply = {"seq": seq, "talk": [to_json(said) for said in bot.talk(observation)]}
             else:
                 reply = {"error": f"unknown message {kind!r}"}
         except Exception:
-            reply = {"seq": message[1] if kind == "decide" else None,
+            reply = {"seq": message[1] if kind in ("decide", "talk") else None,
                      "error": traceback.format_exc(limit=8)[-2000:]}
         write_frame(channel_out, dumps(reply))
 

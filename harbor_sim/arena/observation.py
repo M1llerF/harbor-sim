@@ -2,7 +2,10 @@
 
 The public log lives in the referee. Each seat reads it through its own cursor, so a bot gets each
 record once. Other seats' unrevealed delivery bids appear only as `SealedBid`. The amounts arrive
-later in the public `BidsRevealed` event."""
+later in the public `BidsRevealed` event.
+
+What the players said to each other comes in `Observation.talk`, each message once, like the history. Every seat gets
+the same messages. They are claims and wishes, never facts of the game."""
 
 from __future__ import annotations
 
@@ -11,6 +14,7 @@ from typing import Optional, Union
 
 from ..events import Event
 from ..moves import Bid, Move
+from ..parley import Message, Parley
 from ..state import GameState
 from ..view import PlayerView, observe
 
@@ -50,11 +54,12 @@ class GameInfo:
 
 @dataclass(frozen=True)
 class Observation:
-    """Everything a bot gets for one decision."""
+    """Everything a bot gets for one decision, or when it may speak."""
     view: PlayerView
     history: tuple[Record, ...]
     clock: Optional[Clock] = None
     decision: int = 0
+    talk: tuple[Message, ...] = ()
 
     @property
     def seat(self) -> int:
@@ -98,10 +103,10 @@ def _record(entry: _Entry, seat: int) -> Record:
 
 
 def build_observation(state: GameState, seat: int, log: PublicLog,
-                      clock: Optional[Clock] = None, decision: int = 0) -> Observation:
+                      clock: Optional[Clock] = None, decision: int = 0, parley: Optional[Parley] = None) -> Observation:
     journal, state.journal = state.journal, None  # the history already carries the events
     try:
         view = observe(state, seat)
     finally:
         state.journal = journal
-    return Observation(view, log.since(seat), clock, decision)
+    return Observation(view, log.since(seat), clock, decision, parley.since(seat) if parley else ())

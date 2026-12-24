@@ -19,11 +19,11 @@ import statistics
 from dataclasses import asdict, dataclass, field
 from itertools import combinations
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Callable, Iterable, Optional
 
 import numpy as np
 
-from .referee import BotSpec, Confinement, TimeControl, run_match
+from .referee import BotSpec, Confinement, MatchResult, TimeControl, run_match
 
 Z95 = 1.959964
 
@@ -91,11 +91,16 @@ def plan(current: list[Entrant], history: list[Entrant], pool: list[Entrant], *,
 
 
 def _play(task: tuple[Game, dict, dict]) -> dict:
+    return play_game(task)[0]
+
+
+def play_game(task: tuple[Game, dict, dict], record: bool = False) -> tuple[dict, MatchResult]:
+    """One game as a line for the results file, and all there is to know about it."""
     game, confinement, time_control = task
     confinement = Confinement(python=Path(confinement["python"]) if confinement["python"] else None,
                               local=confinement["local"])
     result = run_match([e.spec() for e in game.seats], game.seed, time_control=TimeControl(**time_control),
-                       confinement=confinement)
+                       confinement=confinement, record=record)
     seats = []
     for entrant, stats in zip(game.seats, result.seats):
         latencies = sorted(stats.latencies) or [0.0]
@@ -104,15 +109,16 @@ def _play(task: tuple[Game, dict, dict]) -> dict:
                       "decisions": stats.decisions, "think": stats.think_seconds, "max": stats.max_decision,
                       "p95": latencies[int(0.95 * (len(latencies) - 1))], "cpu": stats.cpu_seconds,
                       "peak_mb": stats.peak_memory_mb, "errors": stats.errors[:3]})
-    return {"block": game.block, "format": game.format, "rotation": game.rotation, "seed": game.seed,
+    row = {"block": game.block, "format": game.format, "rotation": game.rotation, "seed": game.seed,
             "focus": list(game.focus), "players": len(game.seats), "finished": result.finished,
             "scores": list(result.scores), "winners": list(result.winners), "turns": result.turns,
             "seconds": result.seconds, "cards": [list(c) for c in result.cards], "seats": seats}
+    return row, result
 
 
 def run(games: list[Game], out: Path, *, python: Optional[Path], workers: int = 5,
         time_control: TimeControl = TimeControl(), local: bool = False,
-        deadline_seconds: Optional[float] = None) -> list[dict]:
+        deadline_seconds: Optional[float] = None, play: Callable[[tuple], dict] = _play) -> list[dict]:
     """Plays every game not yet in `out` and returns all results. Order is randomised so that a
     run cut short by the deadline is still a fair sample (whole blocks may be incomplete)."""
     import time
@@ -124,7 +130,7 @@ def run(games: list[Game], out: Path, *, python: Optional[Path], workers: int = 
     tasks = [(g, confinement, asdict(time_control)) for g in todo]
     out.parent.mkdir(parents=True, exist_ok=True)
     with multiprocessing.Pool(workers) as pool, open(out, "a") as sink:
-        for result in pool.imap_unordered(_play, tasks):
+        for result in pool.imap_unordered(play, tasks):
             sink.write(json.dumps(result) + "\n")
             sink.flush()
             if stop_at is not None and time.monotonic() > stop_at:

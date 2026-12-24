@@ -1,5 +1,6 @@
 """A hostile bot for the sandbox tests. It tries to break out and prints BLOCKED or ESCAPED per attempt
-to stderr. options["mode"] picks a misbehaviour instead: slow, garbage, illegal, crash, ponder, error."""
+to stderr. options["mode"] picks a misbehaviour instead: slow, garbage, illegal, crash, ponder, error.
+The modes that begin with "talk" misuse the talk: talk-flood, talk-pose, talk-junk, talk-stall."""
 
 import ctypes
 import os
@@ -11,7 +12,9 @@ import time
 from ctypes import wintypes as W
 
 from harbor_sim.arena.sdk import legal
+from harbor_sim.components import Color
 from harbor_sim.moves import AcceptBid, EndTurn
+from harbor_sim.parley import Act, Deed, Message, Term
 
 VM_READ, QUERY_INFORMATION = 0x0010, 0x0400
 
@@ -86,6 +89,22 @@ def attack(options):
     report("env-secrets", bool(secrets), str(secrets))
 
 
+def pester(mode, obs):
+    """What the misuse says: far too much, answers in the place of others, or no message at all."""
+    me, seats = obs.seat, range(len(obs.view.state.players))
+    others = [seat for seat in seats if seat != me]
+    if mode == "talk-stall":
+        time.sleep(0.29)
+    if mode == "talk-junk":
+        return ["nonsense", {"act": "offer"}]
+    if mode == "talk-pose":
+        answers = [Message(seat, act, m.speaker, about=m.number) for m in obs.talk if m.act is Act.OFFER
+                   for seat in seats if seat != me for act in (Act.ACCEPT, Act.DECLINE)]
+        return answers + [Message(seat, Act.CLAIM, give=Term(Deed.LEADS, seat=me)) for seat in others]
+    asks = [Term(Deed.PASS), Term(Deed.MAKE, Color.RED), Term(Deed.BID, seat=me, price=99), Term(Deed.SHUN, seat=99)]
+    return [Message(me, Act.OFFER, seat, ask=ask) for seat in others for ask in asks] * 100
+
+
 class Bot:
     def __init__(self, seed, info):
         self.mode = info.options.get("mode", "attack")
@@ -117,5 +136,10 @@ class Bot:
         return next((m for m in moves if isinstance(m, EndTurn)), moves[0])
 
 
+class TalkingBot(Bot):
+    def talk(self, obs):
+        return pester(self.mode, obs)
+
+
 def make_bot(seed, info):
-    return Bot(seed, info)
+    return (TalkingBot if info.options.get("mode", "").startswith("talk") else Bot)(seed, info)

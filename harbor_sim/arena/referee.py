@@ -3,7 +3,10 @@
 The real state lives only here. Each decision the deciding seat gets an `Observation`. Its answer is
 decoded strictly and played with the engine, which alone judges legality. A timeout, a crash, a
 malformed or illegal move plays a fallback move and costs a strike. After `strikes_to_forfeit`
-strikes (or a crash) the seat plays the fallback for the rest of the game."""
+strikes (or a crash) the seat plays the fallback for the rest of the game.
+
+Bots with a `talk` method may also speak: at the start of their turn, before a delivery bid, and at once when somebody
+makes them an offer. `Parley` decides what may be said. What it refuses is dropped, a malformed message is a strike."""
 
 from __future__ import annotations
 
@@ -22,7 +25,9 @@ from typing import Optional
 
 from ..engine import IllegalMove, apply_events, final_scores, winners
 from ..movegen import SimplePricing, legal_moves
+from ..decisions import ChooseAction, ChooseBid
 from ..moves import EndTurn, Move
+from ..parley import Act, Pact, Parley, from_json, to_json
 from ..state import GameState, setup_game
 from . import sandbox
 from .codec import CodecError, decode_move, dumps, encode_move, loads
@@ -32,6 +37,7 @@ from .observation import Clock, GameInfo, PublicLog, build_observation
 from .paths import ENGINE_ROOT
 
 ARENA_DIR = Path(__file__).resolve().parent
+MOST_SAID = 8     # messages heard from one call, the rest is dropped
 
 
 @dataclass(frozen=True)
@@ -50,6 +56,7 @@ class TimeControl:
     bank_seconds: float = 20.0
     init_limit: float = 15.0
     strikes_to_forfeit: int = 3
+    talk_limit: float = 0.3  # for one call of `talk`, which also counts against the bank
 
 
 @dataclass(frozen=True)
@@ -59,6 +66,25 @@ class Confinement:
     limits: sandbox.Limits = sandbox.Limits()
     local: bool = False
     stderr_dir: Optional[Path] = None
+
+
+@dataclass
+class TalkStats:
+    """What a seat said, and what became of its deals. `asked` counts deals it took, `given` what it promised in return
+    for something it got. A promise in return is only due once the other one did their part."""
+    calls: int = 0
+    seconds: float = 0.0
+    slowest: float = 0.0
+    refused: int = 0
+    offers: int = 0
+    counters: int = 0
+    accepts: int = 0
+    declines: int = 0
+    claims: int = 0
+    asked_kept: int = 0
+    asked_broken: int = 0
+    given_kept: int = 0
+    given_broken: int = 0
 
 
 @dataclass
@@ -77,6 +103,7 @@ class SeatStats:
     cpu_seconds: float = 0.0
     peak_memory_mb: float = 0.0
     pid: int = 0
+    talk: TalkStats = field(default_factory=TalkStats)
 
 
 @dataclass
@@ -93,6 +120,8 @@ class MatchResult:
     seats: list[SeatStats]
     cards: tuple[tuple[str, ...], ...]
     record: Optional[list] = None  # (turn, actor, encoded move) per move, when asked for
+    talk: Optional[list] = None    # (turn, moves played before it, speaker, message as JSON), when asked for
+    pacts: Optional[list] = None   # (number of the offer, turn it was taken, asked kept, given kept), when asked for
 
 
 def fallback_move(state: GameState) -> Move:
@@ -107,10 +136,11 @@ def bot_seed(game_seed: int, seat: int) -> int:
 
 class _Seat:
     pid = 0
+    talks = False  # known once the seat is ready
 
     def start(self, info: GameInfo, seed: int) -> None: ...
     def ready(self, timeout: float) -> Optional[str]: ...
-    def decide(self, seq: int, observation, timeout: float) -> tuple[Optional[dict], float, float]: ...
+    def decide(self, seq: int, observation, timeout: float, kind: str = "decide") -> tuple[Optional[dict], float, float]: ...
     def usage(self) -> tuple[float, float]: return 0.0, 0.0
     def close(self) -> None: ...
 
@@ -167,12 +197,13 @@ class _ProcessSeat(_Seat):
         reply = self._reply(timeout)
         self.last_cpu = self.proc.cpu_seconds()  # initialisation is not charged to the bank
         if isinstance(reply, dict) and reply.get("ready"):
+            self.talks = reply.get("talks") is True
             return None
         return reply if isinstance(reply, str) else str(reply.get("error", reply))[:2000]
 
-    def decide(self, seq, observation, timeout):
+    def decide(self, seq, observation, timeout, kind="decide"):
         start = time.perf_counter()
-        if not self._send(("decide", seq, observation)):
+        if not self._send((kind, seq, observation)):
             return "crash", 0.0, 0.0
         while True:
             reply = self._reply(timeout - (time.perf_counter() - start))
@@ -220,17 +251,20 @@ class _LocalSeat(_Seat):
     def start(self, info, seed):
         try:
             self.bot = self.module.make_bot(seed, info)
+            self.talks = callable(getattr(self.bot, "talk", None))
         except Exception as error:
             self.error = repr(error)
 
     def ready(self, timeout):
         return self.error
 
-    def decide(self, seq, observation, timeout):
+    def decide(self, seq, observation, timeout, kind="decide"):
         start = time.perf_counter()
         try:
-            move = self.bot.choose(pickle.loads(pickle.dumps(observation, protocol=pickle.HIGHEST_PROTOCOL)))
-            reply = loads(dumps({"seq": seq, "move": encode_move(move)}))
+            copy = pickle.loads(pickle.dumps(observation, protocol=pickle.HIGHEST_PROTOCOL))
+            answer = ({"talk": [to_json(said) for said in self.bot.talk(copy)]} if kind == "talk"
+                      else {"move": encode_move(self.bot.choose(copy))})
+            reply = loads(dumps({"seq": seq, **answer}))
         except Exception as error:
             reply = {"seq": seq, "error": repr(error)}
         wall = time.perf_counter() - start
@@ -254,6 +288,7 @@ def run_match(specs: list[BotSpec], seed: int, *, length: str = "standard", time
     stats = [SeatStats(bank_left=time_control.bank_seconds) for _ in specs]
     seats: list[Optional[_Seat]] = [None] * players
     moves_played, recorded = 0, [] if record else None
+    table = _Table(seats, stats, state, log, time_control, [] if record else None)
     try:
         for i, spec in enumerate(specs):
             seats[i] = _open_seat(spec, confinement, engine_root, f"{seed}-{i}-{spec.name}")
@@ -270,7 +305,8 @@ def run_match(specs: list[BotSpec], seed: int, *, length: str = "standard", time
 
         while not state.game_over and state.turn <= max_turns:
             actor = state.pending.actor
-            move = _ask(seats[actor], stats[actor], state, log, time_control, moves_played)
+            table.speak(moves_played)
+            move = _ask(seats[actor], stats[actor], state, log, time_control, moves_played, table.parley)
             before_turn, mark = state.turn, len(state.journal)
             snapshot_runoff = state.delivery is not None and state.delivery.runoff
             try:
@@ -281,6 +317,7 @@ def run_match(specs: list[BotSpec], seed: int, *, length: str = "standard", time
                 move = fallback_move(state)
                 events = apply_events(state, move)
             log.add(before_turn, actor, move, snapshot_runoff, events)
+            table.follow(before_turn, actor, move, events)
             moves_played += 1
             if recorded is not None:
                 recorded.append((before_turn, actor, encode_move(move)))
@@ -295,7 +332,8 @@ def run_match(specs: list[BotSpec], seed: int, *, length: str = "standard", time
     won = tuple(winners(final_scores(state))) if finished else ()
     cards = tuple(tuple(c.value for c in p.scoring_card) for p in state.players)
     return MatchResult(seed, tuple(s.name for s in specs), length, finished, scores, won, state.turn,
-                       moves_played, time.perf_counter() - started, stats, cards, recorded)
+                       moves_played, time.perf_counter() - started, stats, cards, recorded, table.record,
+                       table.outcomes() if record else None)
 
 
 def _strike(stats: SeatStats, tc: TimeControl, why: str, illegal: bool = False, timeout: bool = False) -> None:
@@ -308,29 +346,127 @@ def _strike(stats: SeatStats, tc: TimeControl, why: str, illegal: bool = False, 
         stats.forfeited = True
 
 
-def _ask(seat: _Seat, stats: SeatStats, state: GameState, log: PublicLog, tc: TimeControl, seq: int) -> Move:
-    if stats.forfeited:
-        log.since(state.pending.actor)  # keep the cursor moving, though the bot no longer listens
-        return fallback_move(state)
-    limit = min(tc.decision_limit, stats.bank_left)
-    observation = build_observation(state, state.pending.actor, log, Clock(stats.bank_left, limit), seq)
-    reply, wall, cpu = seat.decide(seq, observation, limit)
-    stats.decisions += 1
-    stats.latencies.append(wall)
-    stats.think_seconds += wall
-    stats.max_decision = max(stats.max_decision, wall)
+class _Table:
+    """The talk of one game: who may speak when, what was said, and which deals were kept."""
+
+    def __init__(self, seats: list, stats: list[SeatStats], state: GameState, log: PublicLog, tc: TimeControl,
+                 record: Optional[list]):
+        self.seats, self.stats, self.state, self.log, self.tc, self.record = seats, stats, state, log, tc, record
+        self.parley = Parley(len(stats))
+        self.pacts: list[Pact] = []
+        self.running: list[Pact] = []
+        self.calls = 0
+        self.opened = -1  # the last turn whose player had the word at its start
+
+    def speak(self, moves_played: int) -> None:
+        """Gives the deciding seat the word if this is a moment for it, then everyone who got an offer from that."""
+        pending = self.state.pending
+        opening = isinstance(pending, ChooseAction) and self.opened != self.state.turn
+        if opening:
+            self.opened = self.state.turn
+        if not opening and not isinstance(pending, ChooseBid):
+            return
+        offers = self._hear(pending.actor, moves_played)
+        while offers:
+            offer = offers.pop(0)
+            if offer in self.parley.open(self.state):
+                offers = self._hear(offer.to, moves_played) + offers  # one conversation ends before the next begins
+
+    def _hear(self, seat: int, moves_played: int) -> list:
+        """Asks one seat what it says. Returns the offers in it."""
+        stats, talk = self.stats[seat], self.stats[seat].talk
+        if stats.forfeited or not self.seats[seat].talks:
+            return []
+        self.calls += 1
+        reply = _question(self.seats[seat], stats, self.state, seat, self.log, self.tc, moves_played, self.parley,
+                          seq=-self.calls)
+        if reply is None:
+            return []
+        try:
+            if not isinstance(reply.get("talk"), list):
+                raise ValueError("not a list of messages")
+            messages = [from_json(seat, said) for said in reply["talk"][:MOST_SAID]]
+        except ValueError as error:
+            _strike(stats, self.tc, f"malformed talk: {error}", illegal=True)
+            return []
+        talk.refused += len(reply["talk"]) - len(messages)
+        offers = []
+        for message in messages:
+            if self.parley.refusal(message, self.state):
+                talk.refused += 1
+                continue
+            said = self.parley.say(message, self.state)
+            if self.record is not None:
+                self.record.append((said.turn, moves_played, seat, to_json(said)))
+            if said.act is Act.OFFER:
+                offers.append(said)
+                talk.offers += said.about is None
+                talk.counters += said.about is not None
+            elif said.act is Act.ACCEPT:
+                talk.accepts += 1
+                self.pacts.append(Pact(self.parley.messages[said.about], said.turn))
+                self.running.append(self.pacts[-1])
+            elif said.act is Act.DECLINE:
+                talk.declines += 1
+            else:
+                talk.claims += 1
+        return offers
+
+    def follow(self, turn: int, actor: int, move: Move, events: list) -> None:
+        for pact in self.running:
+            before = pact.asked, pact.given
+            pact.follow(turn, actor, move, events, self.state)
+            asked, given = self.stats[pact.offer.to].talk, self.stats[pact.offer.speaker].talk
+            if pact.asked is not before[0]:
+                asked.asked_kept += pact.asked
+                asked.asked_broken += not pact.asked
+            if pact.given is not before[1]:
+                given.given_kept += pact.given
+                given.given_broken += not pact.given
+        self.running = [pact for pact in self.running if not pact.over]
+
+    def outcomes(self) -> list:
+        return [(pact.offer.number, pact.turn, pact.asked, pact.given) for pact in self.pacts]
+
+
+def _question(seat: _Seat, stats: SeatStats, state: GameState, who: int, log: PublicLog, tc: TimeControl, decision: int,
+              parley: Parley, seq: Optional[int] = None) -> Optional[dict]:
+    """Asks a seat for a move, or with a `seq` of its own for what it says. None if it failed, which is then on its record."""
+    talking = seq is not None
+    limit = min(tc.talk_limit if talking else tc.decision_limit, stats.bank_left)
+    observation = build_observation(state, who, log, Clock(stats.bank_left, limit), decision, parley)
+    reply, wall, cpu = seat.decide(seq if talking else decision, observation, limit, "talk" if talking else "decide")
+    if talking:
+        stats.talk.calls += 1
+        stats.talk.seconds += wall
+        stats.talk.slowest = max(stats.talk.slowest, wall)
+    else:
+        stats.decisions += 1
+        stats.latencies.append(wall)
+        stats.think_seconds += wall
+        stats.max_decision = max(stats.max_decision, wall)
     stats.bank_left -= max(wall, cpu)  # CPU spent pondering between decisions is charged too
     if reply == "crash":
         stats.crashed = stats.forfeited = True
         stats.errors.append("process ended")
-        return fallback_move(state)
+        return None
     if reply == "timeout" or stats.bank_left < 0:
         _strike(stats, tc, f"timeout after {wall:.3f}s", timeout=True)
         if stats.bank_left < 0:
             stats.forfeited = True
+        return None
+    if not isinstance(reply, dict) or "error" in reply:
+        _strike(stats, tc, f"bot error: {reply['error'] if isinstance(reply, dict) else 'not an answer'}")
+        return None
+    return reply
+
+
+def _ask(seat: _Seat, stats: SeatStats, state: GameState, log: PublicLog, tc: TimeControl, seq: int, parley: Parley) -> Move:
+    if stats.forfeited:
+        log.since(state.pending.actor)  # keep the cursor moving, though the bot no longer listens
         return fallback_move(state)
-    if "error" in reply:
-        _strike(stats, tc, f"bot error: {reply['error']}")
+    reply = _question(seat, stats, state, state.pending.actor, log, tc, seq, parley)
+    if reply is None:
         return fallback_move(state)
     try:
         return decode_move(reply.get("move"))
