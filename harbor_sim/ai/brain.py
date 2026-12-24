@@ -161,6 +161,11 @@ class Deal:
     def over(self):
         return all(d.state != OPEN for d in self.duties[:self.size])
 
+    @property
+    def quiet(self):
+        """Nothing is left of it but to keep away from something for long, which need not stop other deals."""
+        return all(d.state != OPEN or d.t.deed in AVOIDS and d.t.span in (DELIVERY, END) for d in self.duties[:self.size])
+
 
 _ready = False
 
@@ -630,7 +635,7 @@ class Brain:
         p, said = self.policy, []
         pending = {self.said[n].to for n in self.waiting if n < len(self.said) and self.said[n]}
         free = [i for i, r in self.people.items() if not r.silent and not r.hopeless and i not in pending and r.rest_until <= state.turn
-                and r.greed[-1] < .75 and not any(self.seat in d.sides and i in d.sides for d in self.deals)]
+                and r.greed[-1] < .75 and not any(self.seat in d.sides and i in d.sides and not d.quiet for d in self.deals)]
         if free and self.left > .05 and self.rng.random() < p.share:
             found = [f for f in self.propose(state, free, seconds * .85, True) if f[0] > self._margin(f[1])]
             said = self._to_all(state, found[0], free, seconds * .15) if found and p.groups else []
