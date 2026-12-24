@@ -1,28 +1,33 @@
-"""An offer put together from parts: what the other one should do, what you do for it, and how much time there is.
+"""An offer put together from parts: to whom, what they should do, what you do for it, and how much time there is.
 
 `CHOICES` is the whole list of things to ask for or to promise, with the parts that each one has. `OwnOffer` keeps what
 is chosen, starts every part at something sensible for the open position, and keeps both halves of a sale the same.
+Colours and boycotted companies are tuples, any number of them can be chosen (`toggle`). A price or a count may be OPEN
+for the others to name, and a whole half may be `Deed.OPEN`. The time is a part like the others, as (Span, turns).
+An answer to somebody's offer is put together in the same way (`counter`), and leaves nothing open.
 The window's panel for it is gui/offer_panel.py."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Any, Optional
+from typing import Any, Iterable, Optional, Union
 
 from .. import components as C
 from ..components import COLORS
-from ..parley import NEEDS, Act, Deed, Message, Term
+from ..parley import COUNTED, LONGEST, NEEDS, OPEN, REFRAINS, Act, Deed, Message, Parley, Span, Term, held
 from ..state import GameState, Side, total
 from . import wording
-from .suggest import USUAL, Spot
+from .suggest import USUAL, Spot, counter
 
-COUNTS = (1, 2, 3)
-TIMES = ((1, "next turn"), (3, "3 turns"))
+COUNTS = (1, 2, 3, 4, 5)
 MOST_BID = 25
+NEXT = (Span.TURNS, 1)
+READY = (Span.READY, 1)
 SALE = {Deed.SELL, Deed.BUY}
 PRICES = {Side.FACTORY: C.FACTORY_LOT_PRICES, Side.HARBOR: C.HARBOR_LOT_PRICES}
 ANY_PRICE = tuple(sorted({*C.FACTORY_LOT_PRICES, *C.HARBOR_LOT_PRICES}))
-ANSWERS = {Deed.SELL: Deed.BUY, Deed.BUY: Deed.SELL, Deed.MAKE: Deed.BUY}      # what one gives for it, unless told otherwise
+ANSWERS = {Deed.SELL: Deed.BUY, Deed.BUY: Deed.SELL, Deed.MAKE: Deed.BUY, Deed.OPEN: Deed.YIELD}      # what one gives for it at first
+SEVERAL = ("color", "seat")            # parts that can have more than one value
 
 
 @dataclass(frozen=True)
@@ -35,22 +40,23 @@ class Choice:
 
 
 CHOICES = (
-    Choice(Deed.SELL, "sell me", "sell", ("count", "color", "price", "side")),
-    Choice(Deed.MAKE, "make", "make", ("count", "color")),
-    Choice(Deed.BUY, "buy mine", "buy", ("count", "color", "price")),
-    Choice(Deed.LOWER, "lower prices", "lower prices", ("price", "side")),
-    Choice(Deed.VISIT, "visit me", "visit you"),
-    Choice(Deed.SHIP, "bring to the island", "bring to the island", ("color",)),
+    Choice(Deed.OPEN, "make me an offer", "make me an offer"),
+    Choice(Deed.SELL, "sell me", "sell", ("count", "color", "price", "side", "time")),
+    Choice(Deed.MAKE, "make", "make", ("count", "color", "time")),
+    Choice(Deed.BUY, "buy mine", "buy", ("count", "color", "price", "time")),
+    Choice(Deed.LOWER, "lower prices", "lower prices", ("price", "side", "time")),
+    Choice(Deed.VISIT, "visit me", "visit you", ("time",)),
+    Choice(Deed.SHIP, "bring to the island", "bring to the island", ("color", "time")),
     Choice(Deed.BID, "bid", "bid", ("price",)),
-    Choice(Deed.YIELD, "not outbid me", "not outbid you"),
-    Choice(Deed.SHUN, "boycott", "boycott", ("seat",)),
-    Choice(Deed.PASS, "skip the Bank", "skip the Bank"),
-    Choice(Deed.RUSH, "use up the supply", "use up the supply", ("color",)),
+    Choice(Deed.YIELD, "not outbid me", "not outbid you", ("time",)),
+    Choice(Deed.SHUN, "boycott", "boycott", ("seat", "time")),
+    Choice(Deed.PASS, "skip the Bank", "skip the Bank", ("time",)),
+    Choice(Deed.RUSH, "use up the supply", "use up the supply", ("color", "time")),
 )
 CHOICE = {choice.deed: choice for choice in CHOICES}
 
 
-@dataclass
+@dataclass(eq=False)
 class Half:
     """One side of the offer. `own` names the parts that were chosen by hand."""
     deed: Optional[Deed] = None
@@ -63,35 +69,120 @@ class Half:
 
 
 class OwnOffer:
-    def __init__(self, state: GameState, me: int, to: int):
-        self.state, self.me, self.to, self.turns = state, me, to, 1
+    def __init__(self, state: GameState, me: int, to: Union[int, Iterable[int]], later: Iterable[int] = ()):
+        """`later`: who hears it only in a turn of their own, so that nothing can be asked of them for this turn."""
+        self.state, self.me, self.to = state, me, (to,) if isinstance(to, int) else tuple(to)
+        self.first, self.later = self.to[0], frozenset(later)
+        self.about: Optional[Message] = None     # the offer that this answers
         self.ask, self.give = Half(), Half()
-        self.picked = False                       # whether what is given was chosen by hand
-        self.choose(self.ask, Deed.SELL if Spot(state, me, to).stock(to, Side.HARBOR) else Deed.MAKE)
+        self.picked = False                      # whether what is given was chosen by hand
+        self.choose(self.ask, self._first_wish())
 
-    def _others(self) -> list[int]:
-        return [seat for seat in range(self.state.num_players) if seat not in (self.me, self.to)]
+    @classmethod
+    def counter(cls, state: GameState, offer: Message, later: Iterable[int] = ()) -> "OwnOffer":
+        """The answer to an offer: its terms the other way round, a little better for the one who was asked."""
+        new, better = cls(state, offer.to, offer.speaker, later), counter(offer, state)
+        new.about, new.picked = offer, True
+        ask, give = (better.ask, better.give) if better is not None else (offer.give, offer.ask)
+        named = lambda term: term is not None and term.deed is not Deed.OPEN  # noqa: E731
+        new._take(new.ask, ask) if named(ask) else new._put(new.ask, new._first_wish())      # they want to hear what I want
+        new._take(new.give, give) if named(give) else new._put(new.give, ANSWERS.get(new.ask.deed, Deed.YIELD))
+        new._match(new.ask)
+        return new
+
+    def _first_wish(self) -> Deed:
+        return Deed.SELL if Spot(self.state, self.me, self.first).stock(self.first, Side.HARBOR) else Deed.MAKE
+
+    def _take(self, half: Half, term: Term) -> None:
+        """The values of a term. What it leaves open starts at something sensible."""
+        self._put(half, term.deed)
+        for part in half.parts:
+            value = (term.span, term.turns) if part == "time" else getattr(term, part)
+            if value is not OPEN:
+                half.values[part] = (value if isinstance(value, tuple) else (value,)) if part in SEVERAL else value
+                half.own.add(part)
+
+    # --- to whom -------------------------------------------------------------------------------------
+    @property
+    def rivals(self) -> tuple[int, ...]:
+        return tuple(seat for seat in range(self.state.num_players) if seat != self.me)
+
+    def only(self, seat: int) -> None:
+        self._send_to((seat,))
+
+    def address(self, seat: int) -> None:
+        """One more to hear it, or one less. The last one stays."""
+        self._send_to(tuple(s for s in self.rivals if (s in self.to) != (s == seat)) or self.to)
+
+    def address_all(self) -> None:
+        """Everybody but those who are to be boycotted."""
+        shunned = {seat for half in (self.ask, self.give) if half.deed is Deed.SHUN for seat in half.values["seat"]}
+        self._send_to(tuple(seat for seat in self.rivals if seat not in shunned) or self.to)
+
+    def _send_to(self, seats: tuple[int, ...]) -> None:
+        if self.about is not None:
+            return                               # an answer goes to whoever asked
+        self.to = seats
+        for half in (self.ask, self.give):
+            if half.deed is Deed.SHUN:
+                left = self.options(half, "seat")
+                if left:
+                    half.values["seat"] = tuple(seat for seat in half.values["seat"] if seat in left) or left[:1]
+                else:
+                    self._put(half, Deed.YIELD)
+        self._fit_times()
+
+    # --- what ----------------------------------------------------------------------------------------
+    def closed(self, half: Half) -> dict[Optional[Deed], str]:
+        """What cannot be chosen for a half now, and why. None is for giving nothing."""
+        found: dict[Optional[Deed], str] = {}
+        if self.about is not None:
+            found[Deed.OPEN] = "They want to hear from you what it should be."
+        elif half is self.give and self.ask.deed is Deed.OPEN:
+            found[Deed.OPEN] = found[None] = "Say what you would do, if they are to make you an offer."
+        elif half is self.ask and self.give.deed is Deed.OPEN and self.picked:
+            found[Deed.OPEN] = "You already let them say what they want. One of the two has to come from you."
+        elif half is self.give and OPEN in self.ask.values.values():
+            found[None] = "Say what you would do for it, or let them make an offer."
+        if len(self.to) == len(self.rivals):
+            found[Deed.SHUN] = "You talk to everybody. Leave out whoever is to be boycotted."
+        return found
 
     def choose(self, half: Half, deed: Optional[Deed]) -> None:
         """Another thing to ask for or to promise. What is given follows what is asked until it is chosen by hand."""
+        if deed in self.closed(half):
+            return
         self._put(half, deed)
         if half is self.give:
             self.picked = True
-        elif not self.picked:
-            self._put(self.give, ANSWERS.get(deed))
+        elif not self.picked or deed is Deed.OPEN and self.give.deed is None:
+            self._put(self.give, ANSWERS.get(deed, Deed.OPEN if self.about is None else None))
         self._match(self.ask)
 
     def _put(self, half: Half, deed: Optional[Deed]) -> None:
-        half.deed, half.own = deed, set()
-        half.values = {part: self._start(half, deed, part) for part in half.parts}
+        half.deed, half.own, half.values = deed, set(), {}
+        for part in half.parts:
+            half.values[part] = NEXT if part == "time" else self._start(half, deed, part)
+
+    def several(self, half: Half, part: str) -> bool:
+        """Whether more than one value can be chosen."""
+        return part in SEVERAL
 
     def set(self, half: Half, part: str, value: Any) -> None:
-        half.values[part] = value
+        half.values[part] = value if part not in SEVERAL or isinstance(value, tuple) else (value,)
         half.own.add(part)
-        if part == "side" and "price" in half.values:
-            prices = self.options(half, "price")
-            half.values["price"] = min(prices, key=lambda price: abs(price - half.values["price"]))
+        if part == "side" and half.values.get("price", OPEN) is not OPEN:
+            half.values["price"] = min(PRICES[value], key=lambda price: abs(price - half.values["price"]))
+        if value is OPEN and half is self.ask and self.give.deed is None:
+            self._put(self.give, Deed.OPEN)
         self._match(half)
+
+    def toggle(self, half: Half, part: str, value: Any) -> None:
+        """One value more or less. One that was only a suggestion gives way to the first choice, and so do all colours."""
+        now = half.values[part]
+        if part not in half.own or part == "color" and len(now) == len(COLORS):
+            now = ()
+        self.set(half, part, tuple(one for one in self.options(half, part) if (one in now) != (one == value)) or half.values[part])
 
     def _match(self, half: Half) -> None:
         """Both halves of a sale are about the same crates at the same price. What is bought is what gets made."""
@@ -103,26 +194,34 @@ class OwnOffer:
                 other.values[part] = half.values[part]
         if sale:
             sold = half if half.deed is Deed.SELL else other
-            if sold.values["price"] not in PRICES[sold.values["side"]]:
+            if sold.values["price"] is not OPEN and sold.values["price"] not in PRICES[sold.values["side"]]:
                 sold.values["side"] = Side.HARBOR if sold.values["price"] in PRICES[Side.HARBOR] else Side.FACTORY
+            if "time" in half.own:
+                other.own.discard("time")
+        self._fit_times()
 
     def options(self, half: Half, part: str) -> tuple:
+        """What can be chosen for a part. Several values are given one by one."""
+        free = (OPEN,) if self.about is None else ()
         match part:
             case "count":
-                return COUNTS
+                return COUNTS + free
             case "color":
                 return COLORS
             case "side":
                 return tuple(Side)
             case "seat":
-                return tuple(self._others())
+                return tuple(seat for seat in self.rivals if seat not in self.to)
+            case "time":
+                return self._times(half)
         if half.deed is Deed.BID:
-            return tuple(range(1, MOST_BID + 1))
-        return ANY_PRICE if half.deed is Deed.BUY else PRICES[half.values.get("side", Side.HARBOR)]
+            return (*range(1, MOST_BID + 1), *free)
+        return (ANY_PRICE if half.deed is Deed.BUY else PRICES[half.values.get("side", Side.HARBOR)]) + free
 
     def _start(self, half: Half, deed: Deed, part: str) -> Any:
         """Where a part begins: what the one who does it has, makes or carries, at a dollar less than now or the usual price."""
-        doer, other = (self.to, self.me) if half is self.ask else (self.me, self.to)
+        them = self.first if self.first in self.to else self.to[0]
+        doer, other = (them, self.me) if half is self.ask else (self.me, them)
         spot, owner = Spot(self.state, other, doer), other if deed is Deed.BUY else doer
         side = Side.HARBOR if spot.stock(owner, Side.HARBOR) else Side.FACTORY
         color = next(iter(spot.stock(owner, side)), self.state.players[owner].board.factories[0])
@@ -132,12 +231,12 @@ class OwnOffer:
             case "side":
                 return side
             case "seat":
-                return self._others()[0]
+                return self.options(half, "seat")[:1]
             case "color":
                 cargo = self.state.players[doer].ship.cargo
                 if deed is Deed.SHIP and total(cargo):
-                    return max(COLORS, key=lambda c: cargo[c])
-                return self.state.players[doer].board.factories[0] if deed in (Deed.MAKE, Deed.RUSH) else color
+                    return (max(COLORS, key=lambda c: cargo[c]),)
+                return (self.state.players[doer].board.factories[0] if deed in (Deed.MAKE, Deed.RUSH) else color,)
         if deed is Deed.BID:
             return min(MOST_BID, max(3, 3 * total(self.state.players[other].ship.cargo)))
         now = spot.lowest(owner, side, color)
@@ -145,46 +244,96 @@ class OwnOffer:
         prices = ANY_PRICE if deed is Deed.BUY else PRICES[side]
         return min(prices, key=lambda p: abs(p - price))
 
-    @property
-    def times(self) -> tuple[int, ...]:
-        """The times that this offer can have, none if it only waits for a delivery. A turn makes one container of a
-        colour, so more of them take longer."""
-        halves = [half for half in (self.ask, self.give) if half.deed not in (None, Deed.BID)]
-        least = max((half.values["count"] for half in halves if half.deed is Deed.MAKE), default=1)
-        return tuple(turns for turns, _ in TIMES if turns >= least) if halves else ()
+    # --- when ----------------------------------------------------------------------------------------
+    def _times(self, half: Half) -> tuple[tuple[Span, int], ...]:
+        """The times that make sense for a half. A turn makes one container of a colour, so more of them take longer."""
+        if "time" not in half.parts:
+            return ()
+        deed, count = half.deed, half.values.get("count", 1)
+        least = count if deed is Deed.MAKE and count is not OPEN else 1
+        found = [(Span.TURNS, turns) for turns in range(least, LONGEST + 1)]
+        if least == 1 and self._now(half):
+            found.insert(0, (Span.THIS, 1))
+        if deed in REFRAINS:
+            found += [(Span.DELIVERY, 1), (Span.END, 1)]
+        elif deed in COUNTED or deed is Deed.SHIP:
+            found.append(READY)
+        return tuple(found)
 
-    @property
-    def time(self) -> int:
-        """The time that it has: what was chosen, or the shortest one that will do."""
-        return max(self.turns, min(self.times, default=1))
+    def _now(self, half: Half) -> bool:
+        """Whether it can matter in the turn that runs, for all who are asked: mostly that is for the one who plays it."""
+        now = self.state.current
+        for seat in self.to:
+            doer, other = (seat, self.me) if half is self.ask else (self.me, seat)
+            if seat in self.later or (now == other if half.deed is Deed.YIELD else now != doer):
+                return False
+        return True
 
-    def _term(self, half: Half) -> Optional[Term]:
+    def _fit_times(self) -> None:
+        """A time that was not chosen by hand is the one of the other half, or the usual one."""
+        for half, other in ((self.ask, self.give), (self.give, self.ask)):
+            times = self._times(half)
+            if times and ("time" not in half.own or half.values["time"] not in times):
+                theirs = other.values.get("time") if "time" in other.own else None
+                half.values["time"] = theirs if theirs in times else self._usual(half, times)
+
+    def _usual(self, half: Half, times: tuple) -> tuple[Span, int]:
+        """The next turn, or once the goods are there if somebody has to come by them first."""
+        if half.deed in SALE and not any(self._there(half, seat) for seat in self.to):
+            return READY
+        return next(time for time in times if time[0] is Span.TURNS)
+
+    def _there(self, half: Half, seat: int) -> bool:
+        """Whether the goods of a sale are there now or can be made at once. What is made for it is there by then."""
+        if self.ask.deed is Deed.MAKE:
+            return True
+        buys = half.deed is Deed.BUY
+        board = self.state.players[seat if (half is self.ask) != buys else self.me].board
+        sold = next((h for h in (self.ask, self.give) if h.deed is Deed.SELL), None)
+        sides, wanted = tuple(Side) if sold is None else (sold.values["side"],), self._term(half, seat)
+        return any(held(wanted, board.district(side)) >= wanted.least for side in sides) or (
+            Side.FACTORY in sides and wanted.least == 1 and bool(set(wanted.colors) & set(board.factories)))
+
+    # --- the offer -----------------------------------------------------------------------------------
+    def _term(self, half: Half, to: int) -> Optional[Term]:
         if half.deed is None:
             return None
         values = dict(half.values)
+        span, turns = values.pop("time", NEXT)
         if "seat" in NEEDS[half.deed] and "seat" not in values:         # all but a boycott are about the two who talk
-            values["seat"] = self.me if half is self.ask else self.to
-        return Term(half.deed, **values, turns=1 if half.deed is Deed.BID else self.time)
+            values["seat"] = self.me if half is self.ask else to
+        return Term(half.deed, **values, span=span, turns=turns)
 
     @property
     def terms(self) -> tuple[Term, Optional[Term]]:
-        return self._term(self.ask), self._term(self.give)
+        """What it says to the first of those who hear it."""
+        return self._term(self.ask, self.to[0]), self._term(self.give, self.to[0])
 
     @property
     def one_sale(self) -> bool:
         """Whether both halves say the same."""
-        return wording.mirrored(*(replace(term, turns=1) if term is not None else None for term in self.terms))
+        return wording.mirrored(*self.terms)
 
     @property
     def missing(self) -> str:
         """Goods to be sold that are not there yet, in words, or nothing."""
-        for half, seat, whose in ((self.ask, self.to, "They have"), (self.give, self.me, "You have")):
+        for half, seats, whose in ((self.ask, self.to, "They have"), (self.give, (self.me,), "You have")):
             if half.deed is Deed.SELL:
-                color, side = half.values["color"], half.values["side"]
-                have = self.state.players[seat].board.district(side).contents().get(color, 0)
-                if have < half.values["count"]:
-                    return f"{whose} {f'only {have}' if have else 'no'} {color.value} in the {side.value} store now."
+                term = self._term(half, self.to[0])
+                have = max(held(term, self.state.players[seat].board.district(term.side)) for seat in seats)
+                if have < term.least:
+                    whose = "The most any of them has is" if have and len(seats) > 1 else whose
+                    goods = wording.shades(term.colors).replace("any color", "crates")
+                    return f"{whose} {have if len(seats) > 1 and have else f'only {have}' if have else 'no'} {goods} in the {term.side.value} store now."
         return ""
 
-    def message(self) -> Message:
-        return Message(self.me, Act.OFFER, self.to, *self.terms)
+    def messages(self) -> list[Message]:
+        """The same for each of those who hear it."""
+        return [Message(self.me, Act.OFFER, seat, self._term(self.ask, seat), self._term(self.give, seat),
+                        self.about.number if self.about is not None else None, group=0 if len(self.to) > 1 else None) for seat in self.to]
+
+    @property
+    def problem(self) -> str:
+        """What is wrong with it by itself, or "". Whether it may be said now is for the table to say."""
+        found = (Parley(self.state.num_players).refusal(replace(message, about=None), self.state) for message in self.messages())
+        return next(filter(None, found), "")

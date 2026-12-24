@@ -10,7 +10,8 @@ from typing import Any, Callable, Optional, Sequence
 
 from ..components import Color
 from ..interact import wording
-from ..interact.own_offer import CHOICES, TIMES, Half, OwnOffer
+from ..interact.own_offer import CHOICES, Half, OwnOffer
+from ..parley import OPEN
 from ..interact.recap import Goods, Who
 from ..state import Side
 from . import lettering
@@ -136,22 +137,22 @@ def offer_panel(offer: OwnOffer, session, send: Callable[[], object], back: Call
 
     def details(half: Half) -> list[Row]:
         def face(part: str, value) -> Any:
-            return SIDES[value] if part == "side" else Who(value) if part == "seat" else value if part == "color" else str(value)
-        choices = [Choose(part, [(value, face(part, value)) for value in offer.options(half, part)], half.values[part],
-                          lambda value, part=part: offer.set(half, part, value), dial=part == "price") for part in half.parts]
-        return [InLine(choices, lambda seat: session.committed.players[seat].color.value)] if choices else []
+            return (SIDES[value] if part == "side" else Who(value) if part == "seat" else value if part == "color" else
+                    wording.time_name(*value) if part == "time" else str(value))
 
-    def wait(turns: int) -> None:
-        offer.turns = turns
+        def choose(part: str) -> Choose:
+            now, dial = half.values[part], part == "price"
+            return Choose(part, [(value, face(part, value)) for value in offer.options(half, part) if value is not OPEN],
+                          now[0] if offer.several(half, part) else now, lambda value: offer.set(half, part, value), dial=dial)
+        lines = [[part for part in half.parts if (part == "time") == late] for late in (False, True)]
+        return [InLine([choose(part) for part in line], lambda seat: session.committed.players[seat].color.value) for line in lines if line]
 
     def rows() -> list[Row]:
-        times = [InLine([Choose("time", TIMES, offer.time, wait, closed=[turns for turns, _ in TIMES if turns not in offer.times])],
-                        label="Time")] if offer.times else []
-        said = wording.words(wording.phrase(*offer.terms, session.companies))
+        said = wording.sentence(*offer.terms, session.companies)
         return [Words("I want you to", "grey2"), deeds(offer.ask, "ask", False), *details(offer.ask),
                 Words("In return I", "grey2", gap=1), deeds(offer.give, "give", True), *(() if offer.one_sale else details(offer.give)),
-                *times, Words(f"\"{said}.\"", "yellow", gap=2), *([Words(offer.missing, "grey2")] if offer.missing else [])]
-    panel = Panel(f"Your offer to {session.companies[offer.to]}", rows, [
+                Words(f"\"{said}\"", "yellow", gap=2), *([Words(offer.missing, "grey2")] if offer.missing else [])]
+    panel = Panel(f"Your offer to {session.companies[offer.first]}", rows, [
         Button("Offer", send, "Enter", go=True), Button("Back", back, "Esc")], modal=False, popup=True, escape=back, place=place, room=WIDTH)
     panel.focus = 0
     return panel

@@ -43,6 +43,7 @@ from ..view import observe
 from ..zones import ZoneId
 from . import describe
 from .bargains import Bargains, Fate
+from .own_offer import OwnOffer
 from .bots import PERSON, make_bot
 from .catalog import ActionCatalog, Entry
 from .draft import Gesture, Verdict
@@ -635,6 +636,27 @@ class GameSession:
             return Verdict(False, problem)
         self.record.say(self.bargains.say(message, self.committed, len(self.log)))
         return Verdict(True)
+
+    def say_all(self, messages: Sequence[Message]) -> Verdict:
+        """The same offer to several players at once. Whoever cannot hear it now is left out, and `reason` says why."""
+        verdicts = [self.say(message) for message in messages]
+        reasons = [f"{self.companies[message.to]}: {verdict.reason}" for message, verdict in zip(messages, verdicts) if not verdict]
+        if len(messages) > 1 and any(verdicts):
+            return Verdict(True, ". ".join(reasons))
+        return verdicts[0]
+
+    def own_offer(self, to) -> OwnOffer:
+        """An offer of the person at the controls to one seat or several, still to be put together."""
+        return OwnOffer(self.display_state(), self.human, to, self.later)
+
+    def counter(self, offer: Message) -> OwnOffer:
+        """The same for an answer to an offer: its terms turned round, to be changed."""
+        return OwnOffer.counter(self.display_state(), offer, self.later)
+
+    @property
+    def later(self) -> frozenset[int]:
+        """The people who hear what is said now only in their own turn."""
+        return frozenset(seat for seat in self.humans if self.shared and seat != self.human)
 
     @property
     def not_your_word(self) -> str:

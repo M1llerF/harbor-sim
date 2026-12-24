@@ -131,22 +131,68 @@ def test_an_offer_of_your_own_can_say_what_people_say(ask, give):
         offer.choose(half, chosen and chosen[0])
         for part, value in (chosen[1].items() if chosen else ()):
             offer.set(half, part, value)
-    message = Parley(3).say(offer.message(), state)
+    assert not offer.problem
+    message = Parley(3).say(offer.messages()[0], state)
     assert (message.ask.deed, message.give and message.give.deed) == (ask[0], give and give[0])
     assert from_json(0, to_json(message)).give == message.give
     if give and give[0] is Deed.BUY:                  # what gets made is what is bought
         assert (message.give.color, message.give.count, message.give.price) == (Color.RED, 2, 2)
 
 
-def test_the_time_of_an_offer_is_the_one_it_says():
-    offer = OwnOffer(game(3), 0, 1)
+def test_the_time_of_an_offer_fits_what_it_is_for():
+    state = game(3)
+    offer = OwnOffer(state, 0, 1)
     offer.choose(offer.ask, Deed.MAKE)
-    assert offer.time == 1 and offer.times == (1, 3)
+    assert offer.ask.values["time"] == (Span.TURNS, 1) and (Span.THIS, 1) not in offer.options(offer.ask, "time")
     offer.set(offer.ask, "count", 3)                    # a turn makes only one
-    assert offer.times == (3,) and {offer.time} == {term.turns for term in offer.terms}
+    assert offer.options(offer.ask, "time")[0] == offer.ask.values["time"] == (Span.TURNS, 3)
     offer.choose(offer.ask, Deed.BID)
-    offer.choose(offer.give, None)
-    assert offer.times == () and offer.terms[0].turns == 1
+    assert offer.options(offer.ask, "time") == () and offer.terms[0].turns == 1
+    offer.choose(offer.ask, Deed.SELL)                  # a colour that is nowhere: the turns count once it is there
+    empty(state, 1)
+    state.players[1].board.factories[:] = [Color.RED]
+    offer.set(offer.ask, "color", Color.BLUE)
+    assert {term.span for term in offer.terms} == {Span.READY} and offer.missing == "They have no blue in the factory store now."
+    offer.choose(offer.ask, Deed.YIELD)
+    offer.choose(offer.give, Deed.PASS)
+    offer.set(offer.ask, "time", (Span.END, 1))
+    assert offer.terms[1].span is Span.END              # the other half goes along
+    offer.set(offer.give, "time", (Span.TURNS, 2))
+    assert [term.span for term in offer.terms] == [Span.END, Span.TURNS]
+
+
+def test_a_common_offer_to_several_takes_few_choices():
+    state = game(4)
+    offer = OwnOffer(state, 0, 1)
+    offer.address_all()
+    offer.choose(offer.ask, Deed.YIELD)
+    assert offer.give.deed is Deed.OPEN and [message.to for message in offer.messages()] == [1, 2, 3] and not offer.problem
+    assert Deed.SHUN in offer.closed(offer.ask) and Deed.OPEN not in offer.closed(offer.ask)
+
+    offer = OwnOffer(state, 0, 1)
+    offer.choose(offer.ask, Deed.OPEN)
+    offer.choose(offer.give, Deed.SHUN)
+    offer.toggle(offer.give, "seat", 3)                 # what was only suggested gives way
+    assert offer.give.values["seat"] == (3,)
+    offer.toggle(offer.give, "seat", 2)
+    offer.toggle(offer.give, "seat", 3)
+    offer.toggle(offer.give, "seat", 2)                 # the last one stays
+    assert offer.give.values["seat"] == (2,)
+    offer.address_all()
+    assert offer.to == (1, 3) and offer.give.values["seat"] == (2,) and not offer.problem
+
+    offer = OwnOffer(state, 0, 1)
+    offer.choose(offer.ask, Deed.SELL)
+    offer.set(offer.ask, "count", 3)
+    offer.set(offer.ask, "color", COLORS)
+    offer.set(offer.ask, "price", OPEN)
+    assert offer.one_sale and offer.messages()[0].is_open and not offer.problem
+    answer = OwnOffer.counter(state, offer.messages()[0])
+    assert answer.one_sale and answer.about is not None and not answer.messages()[0].is_open and answer.to == (0,)
+    assert (answer.ask.deed, answer.ask.values["count"], answer.ask.values["color"]) == (Deed.BUY, 3, COLORS)
+    offer.choose(offer.ask, Deed.YIELD)
+    answer = OwnOffer.counter(state, offer.messages()[0])
+    assert answer.give.deed is Deed.YIELD and answer.ask.deed is not Deed.OPEN and not answer.problem
 
 
 def follow(pact, state, move):
