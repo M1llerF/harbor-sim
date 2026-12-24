@@ -17,7 +17,7 @@ A turn stays undoable until it is confirmed in a panel at a commit point. The bo
 Menus, questions and lists are panels over the table (panels.py), which take the keys while open.
 
 The window is put together from parts: `HumanPlay` (human_play.py) for the human's moves, `Pacing`
-(pacing.py) for the rivals' and `Highlights` (highlights.py) for the marks on the table. This file
+(pacing.py) for the rivals', `HandOver` (handover.py) for several people at one screen and `Highlights` (highlights.py) for the marks on the table. This file
 keeps the window itself, the start of a game, the drawing order and the log. launch.py starts it."""
 
 from __future__ import annotations
@@ -43,6 +43,7 @@ from .bargaining import Bargaining
 from .dialogs import Setup, final_scores, message, question, shortcuts
 from .drag import DragController, Selected
 from .gauge import Gauge
+from .handover import HandOver
 from .highlights import Highlights
 from .hints import Hints
 from .hours import Hours
@@ -63,7 +64,7 @@ from .whos_who import whos_who
 HOUSE_LOOK_MS = 300
 
 
-class HarborApp(HumanPlay, Pacing, Bargaining, Highlights):
+class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
     def __init__(self, root: tk.Tk, *, delay_ms: int = 600, auto_close: bool = False,
                  stepping: str = "off", lively: bool = False, settings: Optional[Settings] = None):
         self.root = root
@@ -107,7 +108,8 @@ class HarborApp(HumanPlay, Pacing, Bargaining, Highlights):
         self.rushing = False                                # Next was pressed while a rival still plays
         self.skipping = False                               # Shift+Next: no stop before this turn is over
         self.seen_step = 0                                  # the number of the last step that was on show
-        self.called = None                                  # the person who was last told that it is their turn
+        self.hand_panel: Optional[Panel] = None             # asks the next person to take the controls
+        self.asked_at: Optional[str] = None                 # runs while it has only just been opened
         self.told = None                                    # the last recap that was shown to its end
         self.thought: Optional[Thought] = None
         self.marks = TurnMarks(self)
@@ -248,6 +250,7 @@ class HarborApp(HumanPlay, Pacing, Bargaining, Highlights):
         self.config = config
         config.bargaining = config.bargaining and self.bargaining.get()
         session = GameSession(config, evolved=self.evolved)
+        session.asks = True
         self.session, self.scene = None, None     # nothing draws until the new game's table is ready
         self.chrome.message("")
         self.canvas.delete("all")
@@ -260,7 +263,7 @@ class HarborApp(HumanPlay, Pacing, Bargaining, Highlights):
         self.root.update_idletasks()
         self.renderer.fit(self.canvas.winfo_width(), self.canvas.winfo_height())
         self.end_shown = self.holding = self.rushing = self.skipping = False
-        self.told = self.thought = self.held = self.called = self.words = None
+        self.told = self.thought = self.held = self.hand_panel = self.words = None
         self.fresh = self.seen_step = 0
         self.log_shown = self.talk_shown = 0
         self.chrome.log_clear()

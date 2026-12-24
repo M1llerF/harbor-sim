@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from ..decisions import ChooseAction, ChooseBid, ChooseRunoffBid
+from ..decisions import ChooseAction
 from ..interact.catalog import Entry
 from ..interact.draft import Verdict
 from ..interact.flow_run import CardAction, Choose
@@ -29,23 +29,11 @@ class HumanPlay:
     def turn_card(self) -> None:
         """Shows the scoring card of the one at the controls, or covers it (only on a shared screen)."""
         session = self.session
-        if session is not None and session.shared and not session.over:
+        if session is not None and session.shared and not session.over and session.handing is None:
             session.card_open = not session.card_open
             self.chrome.refresh()
             self.gauge.look()
             self.gauge.place()
-
-    def _call(self) -> None:
-        """On a shared screen: says whose decision it is, once the controls have changed hands."""
-        session = self.session
-        if not session.human_to_move:
-            self.called = None
-        elif session.shared and session.human != self.called:
-            self.called = session.human
-            bid = isinstance(session.state.pending, (ChooseBid, ChooseRunoffBid))
-            self.message(f"{session.names[session.human]}, " + ("make your secret bid. Everyone else, look away." if bid else
-                                                                "it is your turn." if isinstance(session.state.pending, ChooseAction)
-                                                                else "this is for you to decide."))
 
     def _start_answer(self) -> None:
         """An answer to another player's decision (a bid, reshelving...) opens its flow at once,

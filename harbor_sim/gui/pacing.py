@@ -15,7 +15,7 @@ THINK_POLL_MS = 15
 MIN_DELAY = 300                        # below this bot delay the game is being skimmed: turns do not wait to be read
 # How long a move stays on show when rivals play on by themselves: a moment to find it on the board, more for
 # every letter to read, and as long as a speech bubble needs, up to a limit. All of it times the menu's pace.
-READ_MS, READ_LETTER_MS, READ_MAX_MS = 1500, 50, 9000
+READ_MS, READ_LETTER_MS, READ_MAX_MS = 1500, 50, 18000
 
 
 class Thought:
@@ -74,7 +74,7 @@ class Pacing:
     def watching(self) -> bool:
         """Whether a rival's turn is on show: one is being played, or has ended and waits to be read."""
         session = self.session
-        return session is not None and not session.over and (self.holding or not session.human_to_move)
+        return session is not None and not session.over and (self.holding or not session.human_decides)
 
     @property
     def recap(self):
@@ -97,7 +97,7 @@ class Pacing:
                 self.rushing = False
             else:
                 self._show_until_next(last)
-        elif (by_move and not self.skipping and not session.over and not session.human_to_move
+        elif (by_move and not self.skipping and not session.over and not session.human_decides
               and now.seat not in session.humans and self._news(now)):
             self._show_until_next(now)
 

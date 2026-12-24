@@ -46,14 +46,18 @@ class TurnMarks:
         """Draws the marks for the turn being shown, after every redraw of the table."""
         app = self.app
         app.canvas.delete("marks")
-        recap = app.recap
-        if recap is None or app.scene is None or app.drawn_state is None:
+        recap, session = app.recap, app.session
+        at_controls = session.human if session is not None and session.shared and not session.over else None
+        if recap is None and at_controls is None or app.scene is None or app.drawn_state is None:
             return
-        first = app.fresh if app.holding else max(0, len(recap.steps) - 1)     # what has not been seen yet
-        key = (id(recap), len(recap.steps), first, app.holding, app.renderer.scale)
+        if recap is None:                        # several people at one screen: whose board it is about
+            first, key = 0, (at_controls, app.renderer.scale)
+        else:
+            first = app.fresh if app.holding else max(0, len(recap.steps) - 1)     # what has not been seen yet
+            key = (id(recap), len(recap.steps), first, app.holding, app.renderer.scale)
         if key != self.key:
             self.key, self.image = key, None
-            picture = self._paint(recap, first)
+            picture = self._paint(recap, first) if recap is not None else self._framed(at_controls)
             seen = np.argwhere(picture[..., 3])
             if len(seen):
                 (y0, x0), (y1, x1) = seen.min(0), seen.max(0) + 1
@@ -61,15 +65,21 @@ class TurnMarks:
         if self.image is not None:
             app.canvas.create_image(*app.renderer.to_canvas(*self.at), image=self.image, anchor="nw", tags=("marks",))
 
+    def _framed(self, seat: int) -> np.ndarray:
+        """The frame round a seat's company panel, on an empty picture of the table."""
+        app, size = self.app, self.app.scene.size
+        a = np.zeros((*size[::-1], 4), np.uint8)
+        for panel in app.renderer.shapes.places([purse(seat)], app.drawn_state):
+            for _, picture, x, y in paint([Mark("active", panel)], app.renderer.keep, size):
+                put(a, picture, x, y)
+        return a
+
     def _paint(self, recap, first: int) -> np.ndarray:
         app, scene = self.app, self.app.scene
-        a = np.zeros((*scene.size[::-1], 4), np.uint8)
+        a = self._framed(recap.seat)
         players = app.session.committed.players
         colour = players[recap.seat].color.value
         keep = app.renderer.keep.copy()              # (numbers join it, so none covers another)
-        for panel in app.renderer.shapes.places([purse(recap.seat)], app.drawn_state):
-            for _, picture, x, y in paint([Mark("active", panel)], keep, scene.size):
-                put(a, picture, x, y)
         money: Counter = Counter()
         for number, step in list(enumerate(recap.steps, start=1))[first:]:
             for seat, change in step.money.items():

@@ -2,7 +2,9 @@
 
 The display only ever gets `display_state()`: the human's PlayerView, or (when spectating
 with no human seat) the full state. Several people may share the screen: `human` is then the one at
-the controls, who changes as decisions fall to them, and the display gets what all of them may see. Every move, human or bot, goes through the engine.
+the controls, who changes as decisions fall to them, and the display gets what all of them may see. If the window
+`asks`, the next person has to `take` the controls first: until then `handing` names them and nothing can be done.
+Every move, human or bot, goes through the engine.
 
 The human acts through guided flows: `catalog()` says what can be done, `start_flow(entry)`
 starts an action (or plays a free move such as a loan), and `flow_step(...)` makes its
@@ -13,7 +15,8 @@ The bots wait until the turn is committed: `pending_commit` says when it must be
 another player), and `confirm_commit()` makes it final. Answers to other players' decisions
 (bids, accept or buy out, reshelve, place in Bank, seize) are committed as soon as they are made.
 
-People and bots talk through `bargains`: `say` is a person's word, at any time. When `talker` names a bot, it has the
+People and bots talk through `bargains`: `say` is a person's word, at any time, or in their own turn if several share
+the screen. When `talker` names a bot, it has the
 word: `words_choice` asks it and `words_play` says what it answered. `bot_step` does both by itself.
 
 A purchase may take any number of containers from one seller, so its flow stays open until something
@@ -55,6 +58,7 @@ from .turn import TurnTransaction
 
 DEFAULT_MAX_TURNS = 400
 CLEAR = 0.3     # how strong a feeling must be to show
+OWN_TURN = "you can talk in your own turn"     # why somebody who shares the screen cannot speak now
 EVERYONE = -1   # a viewer without a seat: sees only what is open to all
 # Where the containers of each store come from.
 COMES_FROM = {ZoneKind.HARBOR_LOT: (ZoneKind.FACTORY_LOT,), Side.HARBOR: (ZoneKind.FACTORY_LOT,),
@@ -99,6 +103,8 @@ class GameSession:
         self.flow: Optional[FlowRun] = None
         self.humans = self.config.humans
         self.human = self.humans[0] if self.humans else None
+        self.asks = False                              # whether the next person has to take the controls
+        self.taken: Optional[int] = None               # who took them last
         self.card_open = False                         # whether a shared screen shows the scoring card
         colors = [player.color for player in self.committed.players]
         self.agents = [None if seat in self.humans else make_bot(
@@ -116,7 +122,7 @@ class GameSession:
         self._ahead: tuple = (None, None)              # (a flow and its steps, the state once it ends): see ahead
         self.talk = TableTalk([p.color for p in self.committed.players],
                               [seat for seat in range(self.config.players) if seat not in self.humans], seed, self._suspicion)
-        self.bargains = Bargains(self.agents, self.humans, self.talk)
+        self.bargains = Bargains(self.agents, self.humans, self.talk, self._present)
         self.bargains.on = self.config.bargaining
         # The last move's events that the human may see, for animation.
         self.last_events: tuple[Event, ...] = ()
@@ -159,6 +165,15 @@ class GameSession:
             self.human, self._last_choice, self.card_open = actor, None, False
 
     @property
+    def handing(self) -> Optional[int]:
+        """The person who decides next and has not taken the controls yet."""
+        waits = self.asks and self.shared and self.human != self.taken and self.human_decides and not self.over
+        return self.human if waits else None
+
+    def take(self) -> None:
+        self.taken = self.human
+
+    @property
     def finished(self) -> bool:
         return self.state.game_over and self.turn is None
 
@@ -178,8 +193,13 @@ class GameSession:
         return None if self.state.game_over or self.stalled or self.state.pending is None else self.state.pending.actor
 
     @property
-    def human_to_move(self) -> bool:
+    def human_decides(self) -> bool:
+        """Whether the next decision is a person's, also while they have not taken the controls yet."""
         return self.human is not None and self.actor == self.human
+
+    @property
+    def human_to_move(self) -> bool:
+        return self.human_decides and self.handing is None
 
     @property
     def pending_commit(self) -> Optional[str]:
@@ -459,6 +479,7 @@ class GameSession:
     def play(self, move: Move) -> None:
         """Plays a whole move for the human and confirms any commit point it reaches (for scripts
         and tests). Raises IllegalMove, with the engine's reason, and changes nothing if it is not legal."""
+        self.take()
         verdict = self._play_human(move)
         if not verdict:
             raise IllegalMove(verdict.reason)
@@ -571,16 +592,30 @@ class GameSession:
         return said
 
     def say(self, message: Message) -> Verdict:
-        """A person's word, at any time. A bot that is spoken to has the word next."""
-        problem = "no person says this" if message.speaker not in self.humans else self.bargains.refusal(message, self.committed)
+        """A person's word. A bot that is spoken to has the word next."""
+        if message.speaker not in self.humans:
+            problem = "no person says this"
+        elif message.speaker != self.human:
+            problem = OWN_TURN
+        else:
+            problem = self.not_your_word or self.bargains.refusal(message, self.committed)
         if problem:
             return Verdict(False, problem)
         self.record.say(self.bargains.say(message, self.committed, len(self.log)))
         return Verdict(True)
 
+    @property
+    def not_your_word(self) -> str:
+        """Why the person at the controls cannot talk now, or "": people who share the screen do so in their own turn."""
+        return "" if not self.shared or self.human_to_move else OWN_TURN
+
+    def _present(self, seat: int) -> bool:
+        """Whether a person hears now what is said to them: the only one always, one of several during their turn."""
+        return not self.shared or seat == self.human and self.human_to_move and not self.pending_commit
+
     def offers(self) -> list[Message]:
         """The offers that wait for an answer of the person at the controls."""
-        return self.bargains.open_to(self.human, self.committed)
+        return self.bargains.open_to(self.human, self.committed) if not self.not_your_word else []
 
     def ideas(self, to: int) -> list[Idea]:
         """What the person at the controls could say to another seat now."""
@@ -588,7 +623,7 @@ class GameSession:
 
     def _hear(self, before: GameState, actor: int, move: Move, events, after: GameState) -> None:
         """The table hears of a move that is final and is in the log."""
-        self.bargains.follow(before.turn, actor, move, events, after, len(self.log))
+        self.bargains.follow(before.turn, actor, move, events, after, self.log)
         self.talk.hear(before, actor, move, events, len(self.log))
 
     def _commit(self, actor: int, move: Move, before: GameState, events, after: GameState) -> None:

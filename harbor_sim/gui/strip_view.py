@@ -38,9 +38,12 @@ def show(p: StripPainter, app, state: GameState, log_open: bool) -> None:
         actions_left = 0
     recap = app.recap
     if recap is not None:
-        p.rival(state.players[recap.seat].color.value, recap.turn)
+        p.rival(state.players[recap.seat].color.value, f"turn {recap.turn}")
+    elif session.shared and not session.over and human != state.current:         # an answer in somebody else's turn
+        p.rival(state.players[human].color.value, "answers")
     else:
-        p.turn(current.color.value if current else "orange", state.turn, STAGE_STEP.get(stage, 3), actions_left)
+        p.turn(current.color.value if current else "orange", state.turn, STAGE_STEP.get(stage, 3), actions_left,
+               named=session.shared)
     _middle(p, app, state)
     supply = state.supply
     p.supply(supply.containers, supply.factories, supply.warehouses, supply.loan_cards)
@@ -80,6 +83,9 @@ def _middle(p: StripPainter, app, state: GameState) -> None:
             steps.append(_Note(state.current, (*(Who(seat) for seat in state.delivery.candidates), "tied and add to their bids")))
         p.recap(steps, state.players, f"{name} does nothing this turn." if app.holding else f"{name} is thinking...",
                 fresh=app.fresh if app.holding else max(0, len(recap.steps) - 1))
+        return
+    if session.handing is not None:
+        p.status(f"{session.names[session.handing]}, take the controls.", colour="yellow")
         return
     flow = session.flow
     if flow is not None and not app.buying_on:

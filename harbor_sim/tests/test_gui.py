@@ -390,6 +390,38 @@ def test_people_at_one_screen_never_see_each_others_cards_or_sealed_bids():
     assert "$3" not in session.log[-1] and all(event.visible_to is None for event in session.last_events)
 
 
+def test_the_next_person_has_to_take_the_controls(window):
+    window.start(GameConfig(players=3, human_seat=0, bots=[PERSON] * 3, seed=0))
+    window._cancel_tick()
+    session = window.session
+
+    def take():
+        window.asked_at = None                   # (a key pressed a moment ago would count for nothing)
+        window._key(SimpleNamespace(keysym="Return", state=0))
+    first = session.human
+    for key in ("space", "v", "e", "p"):
+        window._key(SimpleNamespace(keysym=key, state=0))
+    assert session.handing == first and session.card_covered and session.turn is None and session.flow is None
+    window._key(SimpleNamespace(keysym="Return", state=0))
+    assert session.handing == first              # too soon
+    take()
+    assert session.handing is None and session.human_to_move
+    session.state = delivering_game()            # one sails to the island, and the next one bids in secret
+    window.refresh()
+    bidder = session.human
+    if session.handing is not None:
+        assert "SECRET BID" in window.hand_panel.shown[0].words and session.flow is None
+        take()
+    assert session.flow is not None
+    window._key(SimpleNamespace(keysym="3", state=0))
+    window._key(SimpleNamespace(keysym="Return", state=0))
+    window._key(SimpleNamespace(keysym="Return", state=0))
+    assert session.human != bidder and session.handing == session.human and session.offers() == []
+    window.start(GameConfig(players=3, human_seat=0, bots=["heuristic"] * 3, seed=0))
+    window._cancel_tick()
+    assert window.hand_panel is None and session is not window.session
+
+
 def test_another_player_can_be_picked_and_a_click_turns_the_card_over(window, monkeypatch):
     monkeypatch.setattr("harbor_sim.gui.dialogs.BRAINS", {4: ("house",) * 4})     # whoever sits there
     window.new_game()
@@ -399,6 +431,9 @@ def test_another_player_can_be_picked_and_a_click_turns_the_card_over(window, mo
     session = window.session
     window._cancel_tick()
     assert session.humans == (0, 1) and session.card_covered
+
+    session.take()
+    window.refresh()
 
     def spot():
         return next(hot for hot in window.chrome.painter.hot if hot.name == "Scoring card")

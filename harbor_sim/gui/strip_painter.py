@@ -106,10 +106,13 @@ class StripPainter(Sheet):
         text(self.cv, label, (x0 + x1) // 2 + 1, y0 + 1, "ink" if on else "steel", anchor="mt")
 
     # --- blocks ----------------------------------------------------------------------------------
-    def turn(self, player: str, number: int, step: int, actions_left: int):
+    def turn(self, player: str, number: int, step: int, actions_left: int, named: bool = False):
+        """`named`: the company at the controls instead of the turn's number, where several people play."""
         x0, x1 = BLOCKS["turn"]
+        if named:
+            self.box(x0, 2, x1, 14, PLAYER_PLATE.get(player, player))
         badge(self.cv, x0 + 2, 4, player)
-        text(self.cv, f"TURN {number}", x0 + 15, 5, "white")
+        text(self.cv, player.upper() if named else f"TURN {number}", x0 + 15, 5, "white")
         for i in range(3):                                    # turn steps: interest, auction, actions
             bx = x0 + 2 + i * 10
             now = "now" if i + 1 == step else ("done" if i + 1 < step else "next")
@@ -126,14 +129,14 @@ class StripPainter(Sheet):
             self.cv.paint(ci.erode(tok, 1), "orange" if i < actions_left else "asphalt")
         self.spot(x0 + 36, 15, x0 + 56, 26, "Actions left", tip=f"{actions_left} of 2 actions left this turn.")
 
-    def rival(self, player: str, number: int):
-        """The turn block while a rival plays: whose turn is shown."""
+    def rival(self, player: str, words: str):
+        """The turn block while a rival plays, or while a person answers in a rival's turn."""
         x0, x1 = BLOCKS["turn"]
         self.cv.paint(rect(self.cv, x0, 2, x1, 26), PLAYER_PLATE.get(player, player))
         self.cv.paint(rect(self.cv, x0, 2, x1, 3), "white")
         badge(self.cv, x0 + 3, 9, player)
         text(self.cv, player.upper(), x0 + 17, 5, "white")
-        lettering.stamp(self.a, f"turn {number}", x0 + 17, 15, M["white"])
+        lettering.stamp(self.a, words, x0 + 17, 15, M["white"])
 
     def recap(self, steps, players, note: str = "", fresh: int = 0):
         """The turn told step by step, numbered as on the board, or `note` when there is nothing to tell yet.
