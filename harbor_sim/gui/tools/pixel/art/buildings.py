@@ -44,7 +44,7 @@ def gable(cv, x0, x1, y0, ridge, eave, base, lit, dark, wall, light=None):
     cv.paint(rect(cv, x0, eave, x1, eave + 1), "ink")
 
 
-DROP = ("..f..", "..f..", ".fff.", ".fff.", "fffff", "fwfff", ".fff.")
+DROP = ("..f..", "..f..", ".fff.", "fffff", "fwfff", ".fff.")
 CORN = ("..yy...", ".yoyy..", ".yyoy.g", "gyoyygg", "ggyoygd", ".gdygd.", "..gdd..", "...d...")
 CAR_SIGN = ("...wwwww....", "..wccwccw...", ".wcccwcccww.", "wwwwwwwwwwww", ".wkkwwwwkkw.")
 SHIRT_SIGN = ("yyy.yyy", "yyyyyyy", "y.yyy.y", "..yyy..", "..yyy..")
@@ -115,7 +115,7 @@ def factory(cv, x0, y0, color, th):
         px, py, length = fr.PIPE
         cv.paint(rect(cv, x0 + px - 1, y0 + py - 1, x0 + px + length, y0 + py + 3), "ink")
         cv.paint(rect(cv, x0 + px, y0 + py, x0 + px + length, y0 + py + 2), "steel")
-        cv.blit(x0 + 5, y0 + 6, DROP, {"f": "foam", "w": "white"}, shadow=())
+        cv.blit(x0 + 5, y0 + 9, DROP, {"f": "foam", "w": "white"}, shadow=())
     elif color == "yellow":       # textile mill: the weaving room shows through the roof
         raised(cv, x0 + 2, y0 + 3, x0 + 31, y0 + 13, foot, o, wall)
         cv.paint(rect(cv, x0 + 2, y0 + 3, x0 + 31, y0 + 4), lt)
@@ -159,6 +159,13 @@ def loading_dock(cv, th, x0, y0, bumpers, doors, w):
         cv.pool(dx + w / 2, y0 + 1, w / 2 + 3, 3)
 
 
+def price_board(x0, y0, x1, y1, cost):
+    """The box of an unbuilt cell's price board."""
+    tw = len(f"${cost}") * 6 - 1
+    bx0, by0 = (x0 + x1) // 2 - tw // 2 - 3, (y0 + y1) // 2 - 7
+    return bx0, by0, bx0 + tw + 5, by0 + 11
+
+
 def plot(cv, x0, y0, x1, y1, cost):
     """An unbuilt track cell: a staked dirt plot with its price board."""
     p = rect(cv, x0 + 2, y0 + 2, x1 - 2, y1 - 2)
@@ -166,14 +173,11 @@ def plot(cv, x0, y0, x1, y1, cost):
     cv.paint(p & ~erode(p, 1), "sand_wet")
     for sx, sy in ((x0 + 2, y0 + 2), (x1 - 3, y0 + 2), (x0 + 2, y1 - 4), (x1 - 3, y1 - 4)):
         cv.blit(sx, sy, ["r", "w", "w"], {"r": "red", "w": "wood_dk"})
-    s = f"${cost}"
-    tw = len(s) * 6 - 1
-    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
-    bx0, by0 = cx - tw // 2 - 3, cy - 7
+    bx0, by0, bx1, by1 = price_board(x0, y0, x1, y1, cost)
     with cv.tagged(looks.SIGN):
-        raised(cv, bx0, by0, bx0 + tw + 5, by0 + 10, by0 + 11, "white", "grey3")
-        text(cv, s, bx0 + 3, by0 + 2, "ink")
-    for px in (bx0 + 2, bx0 + tw + 2):
+        raised(cv, bx0, by0, bx1, by1 - 1, by1, "white", "grey3")
+        text(cv, f"${cost}", bx0 + 3, by0 + 2, "ink")
+    for px in (bx0 + 2, bx1 - 3):
         cv.blit(px, by0 + 12, ["w", "w"], {"w": "wood_dk"})
 
 

@@ -16,17 +16,20 @@ import numpy as np
 from PIL import Image, ImageTk
 
 from ..events import Built, ContainersMoved
-from ..zones import SUPPLY, Piece
+from ..zones import SUPPLY, Piece, purse
 from .animate import made_in_flow
-from .geometry import Point
+from .geometry import Point, Rect
 from .happenings import Program
 from .places import Places, tinted
 from .pixels import photo, pixels
 from .scenes import SCENES
 from .sprites import Sprite
 from .stage import PICTURES, STILL, Board, Seen
+from .tools.pixel.art import board_layout as bl
 from .tools.pixel.art import container_island as ci
 from .tools.pixel.art import looks
+from .tools.pixel.art import table as at
+from .tools.pixel.art.buildings import price_board
 from .tools.pixel.art.companies import THEMES
 from .tools.pixel.art.master import MASTER
 from .workings import LIGHTHOUSES, WORKINGS
@@ -95,6 +98,7 @@ class Ambience:
         self.busy: dict[Factory, int] = {}                 # until when it is busier
         self.puffs: list[Puff] = []
         self.corners: dict[Factory, Point] = {}            # of the factories on the table as drawn
+        self.signs: list[Rect] = []            # what has to stay readable: smoke passes behind it
         self.heard: set = set()
         self.pictures: dict = {}
         self.scale = 0
@@ -172,11 +176,20 @@ class Ambience:
         places = Places(app.scene, app.drawn_state)
         self.corners = {(player.index, built.value): places.factory_corner(player.index, built.value)
                         for player in app.drawn_state.players for built in player.board.factories}
+        self.signs = [sign for player in app.drawn_state.players for sign in self._signs(player)]
         for _ in range(GLINTS):
             item = app.canvas.create_rectangle(0, 0, 0, 0, outline="", state="hidden", tags=("ambient",))
             self._lower(item)
             self.glints.append([item, *self._glint()])
         self._show()
+
+    def _signs(self, player) -> Iterator[Rect]:
+        """A player's company panel and the price boards on their factory plots."""
+        scene, seat, built = self.app.scene, player.index, len(player.board.factories)
+        yield scene.rect_of(purse(seat), self.app.drawn_state)
+        ox, oy = at.CELLS[scene.cell_of[seat]]
+        for (y0, y1), cost in list(zip(scene.geo(seat).F_CELLS, bl.F_COSTS))[built:]:
+            yield Rect(*price_board(ox + bl.F_TRACK[0], oy + y0, ox + bl.F_TRACK[1], oy + y1, cost))
 
     def _lower(self, item: int) -> None:
         """Just above the backdrop, below every piece."""
@@ -279,8 +292,16 @@ class Ambience:
                 t = min(1.0, (self.clock - born) / PUFF_LIFE)
                 size = min(int(t * len(PUFF_ROWS)), len(PUFF_ROWS) - 1)
                 rows = PUFF_ROWS[size]
-                self._draw(key, self._picture(("puff", look, size), rows, SMOKE[look]),
-                           x - len(rows[0]) // 2 + round(DRIFT * t * t), y - len(rows) - round(RISE * t))
+                left, top = x - len(rows[0]) // 2 + round(DRIFT * t * t), y - len(rows) - round(RISE * t)
+                rows = self._behind(rows, left, top)
+                self._draw(key, self._picture(("puff", look, rows), rows, SMOKE[look]), left, top)
+
+    def _behind(self, rows: tuple[str, ...], left: float, top: float) -> tuple[str, ...]:
+        """A puff without what a sign hides of it."""
+        for sign in self.signs:
+            if left < sign.x1 and top < sign.y1 and left + len(rows[0]) > sign.x0 and top + len(rows) > sign.y0:
+                rows = tuple("".join("." if sign.contains(left + i + 0.5, top + j + 0.5) else ch for i, ch in enumerate(row)) for j, row in enumerate(rows))
+        return rows
 
     def _smoke(self) -> None:
         """New puffs from the chimneys at work. The old ones drift off by themselves."""

@@ -55,7 +55,7 @@ GARAGE = ("g.....g",                # the ramp of a lane that ends at the bottom
 DOORS = {"red": (12, 15, 10, 5), "blue": (23, 15, 8, 5), "yellow": (12, 15, 10, 5), "green": (23, 15, 8, 5),
          "white": (19, 15, 10, 5)}
 CONVEYOR = [(x, 4) for x in range(8, 21)] + [(21, 5), (22, 6), (23, 7), (24, 8), (25, 8)]    # silos to shed roof
-PIPE = (6, 15, 16)                  # x, y, length: tank to tank to bottling shed, 2 high
+PIPE = (6, 16, 16)                  # x, y, length: tank to tank to bottling shed, 2 high
 WINDOWS = (24, 28)                  # the mill's small windows, 2 wide
 VENT = (6, 7)                       # the foundry's barred furnace vent, 11 x 2
 FLARE = (26, 1)                     # and the flame on its tall stack, 5 x 5
