@@ -10,6 +10,7 @@ from harbor_sim.components import COLORS
 from harbor_sim.decisions import ChooseAction
 from harbor_sim.engine import final_scores
 from harbor_sim.gui.offers import menu_label
+from harbor_sim.gui.room import adds
 from harbor_sim.interact.flow_run import CardAction
 from harbor_sim.interact.pieces import container, factory, ship_token
 from harbor_sim.interact.session import GameConfig, GameSession
@@ -31,7 +32,7 @@ def test_a_board_menu_starts_the_chosen_entry(window):
     pointer.click(pointer.region(track(Piece.FACTORY, 0)))
     labels = [label for label, _ in app.menu_entries]
     assert menus and labels == [menu_label(e) for e in app.session.catalog().at_zone(track(Piece.FACTORY, 0))]
-    assert all(label.startswith("Build: ") and label.endswith("($6)") for label in labels)
+    assert all(label.startswith("Build: ") and "($6)" in label for label in labels)
     app.menu.invoke(1)
     assert [type(m).__name__ for m in app.session.turn_moves()] == ["BuildFactory"]
     # Your factory lot: Produce or Reprice.
@@ -89,7 +90,7 @@ def test_the_same_turn_three_ways(window):
     app.post_menu = lambda menu, at: None
     start = crafted_turn_state()
     color = next(c for c in COLORS if c not in start.players[0].board.factories)
-    build_label = f"Build: {color.value} factory ($6)"
+    build_label = f"Build: {color.value} factory ($6)  {adds(color)}"
     results = {}
 
     def button(action):

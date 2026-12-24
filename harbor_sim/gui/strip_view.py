@@ -12,6 +12,7 @@ from ..interact.flow_run import Choose
 from ..interact.recap import Goods, Who
 from ..state import GameState, Stage
 from .offers import menu_label
+from .room import adds
 from .strip_painter import BLOCKS, BUTTON_GAP, CONTEXT, FLOW_TITLE, FLOW_X, TOOLBAR, A, StripPainter, fits
 
 FLOW_ROOM = FLOW_X[1] - FLOW_X[0] - 36            # the flow bar's room for buttons
@@ -60,8 +61,11 @@ def show(p: StripPainter, app, state: GameState, log_open: bool) -> None:
     if app.watching:
         p.next(ready=app.holding)
     else:
-        p.end(can_undo=open_turn and not session.pending_commit, can_end=can_end)
+        p.end(can_undo=open_turn and not session.pending_commit, can_end=can_end,
+              why="Finish what you have begun first, or press Cancel." if session.flow is not None else "Your turn is over.")
     p.menu(log_open)
+    if app.keys.tool is not None:
+        p.focus(app.keys.tool)
 
 
 def _middle(p: StripPainter, app, state: GameState) -> None:
@@ -103,7 +107,7 @@ def _middle(p: StripPainter, app, state: GameState) -> None:
     for action, _, _ in TOOLBAR:
         found = by_action.get(action)
         states[action] = "on" if found is not None and found.available else "off"
-        reasons[action] = found.reason if found is not None else "not possible now"
+        reasons[action] = found.reason if found is not None else "You cannot do that now."
     p.toolbar(states, reasons, going_on=flow.flow.action if flow is not None else None)
     chips = [(action, label, colour, None) for action, label, colour in CONTEXT
              if by_action.get(action) is not None and by_action[action].available]
@@ -116,27 +120,33 @@ def _flow_bar(p: StripPainter, app, flow) -> None:
     title, icon = FLOW_TITLE.get(flow.flow.action, (flow.flow.action.value.upper()[:5], "price"))
     extra = list(revealed_bids(flow.view.state, set(app.session.sealed_bidders())))
     picked = app.picked_text()
-    if picked:
+    if app.bidding_containers:
+        extra += app.bid_words()
+    elif picked:
         extra.append(picked)
     elif flow.draft.cost:
         extra.append(f"cost ${flow.draft.cost}")
     step = flow.step
+    if flow.flow.action is A.BUILD and isinstance(step, Choose) and (values := list(flow.options())):
+        extra.append(adds(values[min(app.keys.option, len(values) - 1)]))
     buttons = []
-    fixed = (["Done"] if not isinstance(step, Choose) else []) + (["Back"] if flow._history else []) + ["Cancel"]
+    done = app.done_words
+    fixed = ([done] if not isinstance(step, Choose) else []) + (["Back"] if flow._history else []) + ["Cancel"]
     if isinstance(step, Choose):
         buttons += _choices(app, flow, FLOW_ROOM - sum(p.button_width(label) + BUTTON_GAP for label in fixed))
-    if "Done" in fixed:
-        buttons.append(("Done", "go", "done", None, "Done (Enter)"))
+    if done in fixed:
+        buttons.append((done, "go", "done", None, f"{done} (Enter)"))
     if "Back" in fixed:
-        buttons.append(("Back", "on", "back", None, "Back a step (Backspace)"))
+        buttons.append(("Back", "on", "back", None, "Back a step (Backspace or Esc)"))
     if app.must_answer:
         buttons.append(("Cancel", "off", "cancel", None, "This needs your answer first."))
     else:
-        buttons.append(("Cancel", "on", "cancel", None, "Cancel the action (Esc)"))
+        buttons.append(("Cancel", "on", "cancel", None, "Drop the whole action. Esc goes back a step"))
     prompt = flow.describe_step()
     if flow.bid_on:                               # the cargo in pictures
         prompt = flow.prompt
-        extra[:0] = [Who(flow.view.state.delivery.deliverer), Goods(tuple(c.value for c in flow.bid_on.elements()))]
+        whose = [Who(flow.view.state.delivery.deliverer)] if flow.view.state.delivery is not None else []
+        extra[:0] = [*whose, Goods(tuple(c.value for c in flow.bid_on.elements())), *app.money_words()]
     p.flow(icon, title, prompt, extra, app.drawn_state.players, buttons, app.keys.digits_text())
 
 
@@ -145,8 +155,8 @@ def _choices(app, flow, room: int) -> list[tuple]:
     keys, step, options = app.keys, flow.step, flow.options()
     if isinstance(options, range):
         value = int(keys.amount) if keys.amount else options[0]
-        return [("-", "on", "amount", -1, "Less (Down)"), (flow.amount_text(value), "go", "choose", value, "Set it (Enter)"),
-                ("+", "on", "amount", 1, "More (Up)")]
+        return [("-", "on", "amount", -1, "Less (Down, Left: 5 less)"), (flow.amount_text(value), "go", "choose", value, "Set it (Enter)"),
+                ("+", "on", "amount", 1, "More (Up, Right: 5 more)")]
     options = list(options)
     cursor = min(keys.option, len(options) - 1) if options else 0
     full = [step.text(flow, value) for value in options]

@@ -4,8 +4,13 @@
 can move now (each with `flow.targets`), grouped by the place they are in (a tray, a lot, a
 holding area...). It keeps:
 - `cursor`: the highlighted container (arrow keys, or the last one clicked),
-- `chosen`: the containers selected to move together (Space or Ctrl+click toggles one,
-  Shift+arrow or Shift+click a range, Ctrl+A or a drawn box several).
+- `chosen`: the containers selected to move together, as in a spreadsheet: a click, Space or Ctrl+Space toggles one,
+  Shift+arrow or Shift+click makes a range from the `anchor`, with Ctrl as well to the end of the row, and Ctrl+A or a
+  drawn box takes several.
+A row is a whole store from left to right, lot after lot. Left and Right walk along it, Up and Down to what stands above
+or below, and Tab from place to place.
+What already lies in a Bank bid or came aboard in this action is `returnable`: the keyboard can stand on it, but it is
+never selected. Choosing it takes it back.
 A container is an `Item(zone, token, k)`: the k-th piece like `token` in that zone, so a
 selection survives a redraw. Moving the selection is one `FlowRun.group` step: each piece is
 an ordinary gesture, all accepted or none."""
@@ -37,6 +42,9 @@ class Selection:
         self.sprite_of: dict[Item, int] = {}
         self.cursor: Optional[Item] = None
         self.chosen: list[Item] = []
+        self.at: dict[Item, tuple[float, float]] = {}      # where each piece is on the table
+        self.anchor: Optional[Item] = None                 # where the range that Shift makes begins
+        self._kept: list[Item] = []                        # what was selected before that range
         self._targets: dict[tuple[Token, ZoneId], list[ZoneId]] = {}
         self._where: tuple[Optional[ZoneId], int] = (None, 0)  # the cursor's place and position, to follow on
         self._landed: Optional[tuple[ZoneId, Token]] = None    # where the last moved piece went
@@ -54,13 +62,15 @@ class Selection:
             self.cursor, self._where, self._waiting = None, (None, 0), 0
             self._landed = self._landed if self._dropped else None
         self.flow = flow
-        self.groups, self.sprite_of, self._targets = [], {}, {}
+        self.groups, self.sprite_of, self._targets, self.at = [], {}, {}, {}
         if flow is None or not isinstance(flow.step, Place):
-            self.cursor, self.chosen = None, []
+            self.cursor, self.chosen, self.anchor = None, [], None
             return
         sources: dict[ZoneKind, int] = {}
         for rank, pattern in enumerate(flow.patterns()):
             sources.setdefault(pattern.src.kind, rank)
+        for kind in (K.BANK_BID, K.SHIP):                  # (what can be taken back comes last)
+            sources.setdefault(kind, len(sources) + len(ZoneKind))
         seen: Counter = Counter()
         found: dict[ZoneId, list[Item]] = {}
         anchor: dict[ZoneId, tuple[float, float]] = {}
@@ -75,13 +85,14 @@ class Selection:
                 continue
             found.setdefault(sprite.zone, []).append(item)
             anchor.setdefault(sprite.zone, (sprite.y, sprite.x))
-            self.sprite_of[item] = index
+            self.sprite_of[item], self.at[item] = index, (sprite.x, sprite.y)
         # Trays first (what the step is about), then in the order of the step's patterns, lots cheapest
         # first and other places in reading order.
         order = sorted(found, key=lambda z: (z.kind is not K.IN_HAND, sources[z.kind],
                                              z.key if isinstance(z.key, int) else 0, anchor[z]))
         self.groups = [(zone, found[zone]) for zone in order]
         self.chosen = [item for item in self.chosen if item in self.sprite_of]
+        self.anchor = self.anchor if self.anchor in self.sprite_of else None
         waiting = sum(len(items) for zone, items in self.groups if zone.kind is K.IN_HAND)
         if waiting and (waiting > self._waiting or self._dropped):
             if self.cursor not in self.sprite_of or self.cursor.zone.kind is not K.IN_HAND:
@@ -133,13 +144,17 @@ class Selection:
 
     def moving(self) -> list[Item]:
         """What a move applies to: the selection, else the highlighted piece."""
-        return list(self.chosen) or ([self.cursor] if self.cursor is not None else [])
+        return list(self.chosen) or ([self.cursor] if self.cursor is not None and not self.returnable(self.cursor) else [])
+
+    def returnable(self, item: Item) -> bool:
+        """Whether this action put the piece there, so that it can be taken back."""
+        return self.flow is not None and bool(self.flow.draft.origins(item.token, item.zone))
 
     def all_targets(self) -> list[ZoneId]:
         return list(dict.fromkeys(z for item in self.moving() for z in self.targets(item)))
 
     def _is_priced(self, item: Item) -> bool:
-        return item.zone.owner == self.flow.me and any(z.kind in PRICED and z.owner == self.flow.me
+        return item.zone.owner == self.flow.me and not self.returnable(item) and any(z.kind in PRICED and z.owner == self.flow.me
                                                        for z in self.targets(item))
 
     def pricing(self) -> bool:
@@ -150,7 +165,7 @@ class Selection:
     @property
     def pickable(self) -> list[Item]:
         """The pieces to pick in a picking step."""
-        return [item for item in self.items if not self._is_priced(item)]
+        return [item for item in self.items if not self._is_priced(item) and not self.returnable(item)]
 
     @property
     def by_price(self) -> bool:
@@ -167,20 +182,37 @@ class Selection:
         return found
 
     def set_cursor(self, item: Optional[Item]) -> None:
-        self.cursor = item
+        self.cursor, self.anchor = item, None
         self._remember()
 
-    def step(self, delta: int) -> Optional[Item]:
-        """Moves the cursor within its place (Left/Right). It does not leave the place."""
+    # --- moving about --------------------------------------------------------------------------------
+    def row(self, item: Item) -> list[Item]:
+        """The pieces of the same store (or tray, or lot of the Bank) from left to right, lot after lot."""
+        left = {zone: min(self.at[other][0] for other in items) for zone, items in self.groups}
+        return sorted((other for other in self.items if (other.zone.kind, other.zone.owner) == (item.zone.kind, item.zone.owner)),
+                      key=lambda other: (left[other.zone], self.at[other][1], self.at[other][0]))
+
+    def _beside(self, dx: int, dy: int) -> Item:
+        """The piece an arrow leads to, or the same one at an edge."""
+        if dx:
+            row = self.row(self.cursor)
+            return row[max(0, min(len(row) - 1, row.index(self.cursor) + dx))]
+        x, y = self.at[self.cursor]
+        there = [(abs(b - y) + 2 * abs(a - x), k, item) for k, (item, (a, b)) in enumerate(self.at.items()) if (b - y) * dy > 2]
+        return min(there)[2] if there else self.cursor
+
+    def step(self, dx: int, dy: int = 0) -> Optional[Item]:
+        """An arrow key. Up and Down lead to the next place where nothing stands above or below."""
         if self.cursor is None:
             return self._first()
-        items = self.items_in(self.cursor.zone)
-        k = items.index(self.cursor)
-        self.set_cursor(items[max(0, min(len(items) - 1, k + delta))])
+        found = self._beside(dx, dy)
+        if dy and found == self.cursor:
+            return self.jump(dy)
+        self.set_cursor(found)
         return self.cursor
 
     def jump(self, delta: int) -> Optional[Item]:
-        """Moves the cursor to the next or previous place (Tab, Up/Down), wrapping round."""
+        """Moves the cursor to the next or previous place (Tab), wrapping round."""
         if not self.groups:
             return None
         if self.cursor is None:
@@ -194,43 +226,63 @@ class Selection:
         self.set_cursor(self.groups[0][1][0] if self.groups else None)
         return self.cursor
 
+    # --- selecting -----------------------------------------------------------------------------------
     def toggle(self, item: Optional[Item]) -> None:
-        if item is None:
+        if item is None or self.returnable(item):
             return
         if item in self.chosen:
             self.chosen.remove(item)
         else:
             self.chosen.append(item)
+        self.anchor = None
 
     def add(self, items: Sequence[Item]) -> None:
-        self.chosen += [item for item in items if item not in self.chosen]
+        self.chosen += [item for item in items if item not in self.chosen and not self.returnable(item)]
 
-    def extend(self, delta: int) -> None:
-        """Shift+arrow: selects the highlighted piece and the next one, moving onto it."""
+    def extend(self, dx: int, dy: int = 0, far: bool = False) -> None:
+        """Shift+arrow: the selection runs from where it began to the next piece, and gets shorter on the way back.
+        `far`: to the end of the row, or up and down to the end of the place."""
         if self.cursor is None:
             return
-        self.add([self.cursor])
-        self.step(delta)
-        self.add([self.cursor])
+        if not far:
+            self.range_to(self._beside(dx, dy))
+            return
+        line = self.row(self.cursor) if dx else self.items_in(self.cursor.zone)
+        self.range_to(line[-1 if dx + dy > 0 else 0])
 
     def range_to(self, item: Item) -> None:
-        """Shift+click: everything from the highlighted piece to this one, in one place."""
-        if self.cursor is not None and self.cursor.zone == item.zone:
-            items = self.items_in(item.zone)
-            a, b = sorted((items.index(self.cursor), items.index(item)))
-            self.add(items[a:b + 1])
-        else:
-            self.add([item])
-        self.set_cursor(item)
+        """Everything from where the selection began to this piece, in reading order, and what was selected before."""
+        if self.cursor is None:
+            self.set_cursor(item)
+        if self.anchor is None:
+            self.anchor, self._kept = self.cursor, list(self.chosen)
+        line = [other for row in self._rows() for other in row if self._alike(other, self.anchor)]
+        if item not in line:
+            return
+        a, b = sorted((line.index(self.anchor), line.index(item)))
+        self.chosen = list(self._kept)
+        self.add(line[a:b + 1])
+        self.cursor = item
+        self._remember()
+
+    def _rows(self) -> list[list[Item]]:
+        rows: dict = {}
+        for item in self.items:
+            rows.setdefault((item.zone.kind, item.zone.owner), item)
+        return sorted((self.row(item) for item in rows.values()), key=lambda row: min(self.at[item][1] for item in row))
+
+    def _alike(self, item: Item, other: Item) -> bool:
+        """Whether two pieces go the same way: both to be priced, or both to be picked."""
+        return self.returnable(item) == self.returnable(other) and self._is_priced(item) == self._is_priced(other)
 
     def select_all(self) -> None:
         """Ctrl+A: every piece in the highlighted place. Again, every piece the step can move."""
         here = self.items_in(self.cursor.zone) if self.cursor is not None else []
-        alike = [item for item in self.items if not here or self._is_priced(item) == self._is_priced(here[0])]
+        alike = [item for item in self.items if not here or self._alike(item, here[0])]
         self.add(alike if all(item in self.chosen for item in here) else here)
 
     def clear(self) -> None:
-        self.chosen = []
+        self.chosen, self.anchor = [], None
 
     def only(self, item: Optional[Item]) -> None:
         self.chosen = [item] if item is not None else []

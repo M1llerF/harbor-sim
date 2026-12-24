@@ -12,6 +12,7 @@ from typing import Optional
 import numpy as np
 
 from ..interact.pieces import Token
+from ..interact.reasons import sentence
 from ..state import GameState
 from ..zones import SUPPLY, Piece
 from .game_log import LogPanel
@@ -31,7 +32,7 @@ class StripChrome:
     """The strip in the window: paints it for the session's current view, draws it as a sprite with the note
     over it, keeps the log panel, and turns clicks into the app's entry points."""
 
-    MESSAGE_MS = 4500
+    MESSAGE_MS, LETTER_MS = 4500, 75             # how long a message stays, and a long one for each letter
 
     def __init__(self, app):
         self.app = app
@@ -102,6 +103,11 @@ class StripChrome:
             return None
         return next((h for h in self.painter.hot if h.rect.contains(x, y)), None)
 
+    def tools(self) -> list[Hot]:
+        """The strip's buttons for a turn, as the arrow keys go along them."""
+        found = self.painter.hot if self.painter is not None else ()
+        return [hot for hot in found if hot.action is not None or hot.command in ("undo", "log", "menu")]
+
     def tooltip(self, hot: Hot) -> str:
         return hot.tip
 
@@ -162,7 +168,7 @@ class StripChrome:
             found = availability(catalog, action)
             if not found.available:
                 if len(actions) == 1:
-                    app.message(f"{action.value}: {found.reason}.")
+                    app.message(sentence(found.reason))
                     return
                 continue
             if action is A.END_TURN:
@@ -180,7 +186,7 @@ class StripChrome:
             self.app.root.after_cancel(self._message_after)
             self._message_after = None
         if text:
-            self._message_after = self.app.root.after(self.MESSAGE_MS, lambda: self.message(""))
+            self._message_after = self.app.root.after(max(self.MESSAGE_MS, self.LETTER_MS * len(text)), lambda: self.message(""))
         self._place_message()
 
     def _place_message(self) -> None:

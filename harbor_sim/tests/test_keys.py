@@ -228,5 +228,5 @@ def test_a_refused_group_move_changes_nothing(window):
     press(app, "f", "Return", "Control-a", "Control-a")
     before = (repr(app.session.state), app.session.flow.moved, app.session.flow.choices)
     press(app, "Return")
-    assert app.message_text == "Not enough cash." and app.session.flow is not None
+    assert app.message_text == "You cannot afford all 3: $8, you have $7." and app.session.flow is not None
     assert (repr(app.session.state), app.session.flow.moved, app.session.flow.choices) == before

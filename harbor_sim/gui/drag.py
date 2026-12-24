@@ -21,6 +21,7 @@ from typing import Optional, Protocol
 
 from ..interact.draft import Verdict
 from ..interact.pieces import Token
+from ..interact.reasons import sentence
 from ..interact.session import GameSession
 from ..interact.specs import tray
 from ..state import GameState, Side
@@ -53,6 +54,8 @@ class Host(Protocol):
     def click(self, x: float, y: float, piece: Optional[int], state: int = 0) -> None: ...
 
     def drop_group(self, dst: ZoneId) -> Verdict: ...
+
+    def why_not(self, zone: ZoneId, sprite: Optional[Sprite] = None) -> str: ...
 
     def band(self, x0: float, y0: float, x1: float, y1: float, state: int) -> None: ...
 
@@ -201,7 +204,8 @@ class DragController:
             trays = [tray(self.host.session.human, side) for side in Side]
             dst = next(iter(self.host.scene.zones_at(x, y, self.host.drawn_state, trays)), None)
         if dst is None or dst == drag.src:
-            verdict = Verdict(False, "" if dst == drag.src else "drop it on a place on the table")
+            verdict = Verdict(False, "" if dst == drag.src else "Drop it on one of the places that light up." if drag.targets
+                              else self.host.why_not(drag.src, drag.sprite))
         elif drag.group:
             return self.host.drop_group(dst)  # the window redraws, or shows why not
         else:
@@ -213,7 +217,7 @@ class DragController:
         else:
             self._return(drag)
             if verdict.reason:
-                self.host.message(verdict.reason[0].upper() + verdict.reason[1:] + ".")
+                self.host.message(sentence(verdict.reason))
         return verdict
 
     def _draw_band(self, to: tuple[float, float]) -> None:

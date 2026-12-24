@@ -26,6 +26,7 @@ from .. import components as C
 from ..interact.flow_run import CardAction
 from ..interact.pieces import WAREHOUSE, Token, container, factory
 from . import lettering
+from .keys import KEY_OF
 from .pixels import pixels
 from .sheet import PLAYER_PLATE, Sheet
 from .tools.pixel.art import container_island as ci
@@ -43,6 +44,15 @@ FLOW_X = (BLOCKS["toolbar"][0], BLOCKS["context"][1])
 TOOLBAR = ((A.BUILD, "BUILD", "build"), (A.PRODUCE, "MAKE", "make"), (A.FACTORY_PURCHASE, "BUY-F", "buyf"),
            (A.HARBOR_PURCHASE, "BUY-H", "buyh"), (A.SAIL, "SAIL", "sail"), (A.REPRICE, "PRICE", "price"),
            (A.CALL_BANK, "BANK", "bank"))
+SAYS = {A.BUILD: "Build: a factory of a new colour, or a warehouse. Both give you more room",
+        A.PRODUCE: "Make goods: each of your factories makes one container",
+        A.FACTORY_PURCHASE: "Buy from a factory: a rival's goods, to sell them in your harbor",
+        A.HARBOR_PURCHASE: "Buy from a harbor: onto your ship, from the harbor where it lies",
+        A.SAIL: "Sail: to a rival's harbor to buy, to the Bank, or to Container Island to sell your cargo",
+        A.REPRICE: "Change prices in one of your stores",
+        A.CALL_BANK: "Call the Bank: bid money for its containers, or containers for its money",
+        A.TAKE_LOAN: f"Take a loan: ${C.LOAN_AMOUNT} now, ${C.LOAN_INTEREST} interest every turn", A.REPAY_LOAN: "Pay back a loan",
+        A.LOAD: "Load what you won at the Bank onto your ship"}
 CONTEXT = ((A.TAKE_LOAN, "LOAN", "yellow"), (A.REPAY_LOAN, "REPAY", "green"), (A.LOAD, "LOAD", "yellow"))
 FLOW_TITLE = {A.BUILD: ("BUILD", "build"), A.PRODUCE: ("MAKE", "make"), A.FACTORY_PURCHASE: ("BUY-F", "buyf"),
               A.HARBOR_PURCHASE: ("BUY-H", "buyh"), A.SAIL: ("SAIL", "sail"), A.REPRICE: ("PRICE", "price"),
@@ -199,14 +209,15 @@ class StripPainter(Sheet):
                 continue
             state = states.get(action, "on")
             self.tool(bx, bx + 32, label, icon, state)
-            tip = action.value if state != "off" else f"{action.value}: {reasons.get(action, 'not possible now')}."
+            tip = f"{SAYS[action]} ({KEY_OF[action]})." if state != "off" else reasons.get(action, "You cannot do that now.")
+            self.words(KEY_OF[action], bx + 3, 4, "grey2" if state != "off" else "steel")
             self.spot(bx, 2, bx + 32, 26, action.value, action=action, tip=tip, enabled=state != "off")
 
     def context(self, chips):
         x0, x1 = BLOCKS["context"]
         for i, (action, label, colour, extra) in enumerate(chips):
             self.chip(x0, x1, 3 + i * 12, label, colour)
-            self.spot(x0, 3 + i * 12, x1, 14 + i * 12, action.value, action=action, value=extra, tip=action.value)
+            self.spot(x0, 3 + i * 12, x1, 14 + i * 12, action.value, action=action, value=extra, tip=SAYS[action] + ".")
 
     def supply(self, containers: dict, factories: dict, warehouses: int, loans: int):
         """Containers and factories left per colour. The pieces are their own sprites, so they drag."""
@@ -258,17 +269,26 @@ class StripPainter(Sheet):
                   "worth at the end (the 10/5 colour is worth 10 only if you have all five colours there)."
                   + (" Click to cover it (V)." if turns else ""), command="card" if turns else "")
 
-    def end(self, can_undo=True, can_end=True):
+    def focus(self, name: str) -> None:
+        """A frame round the button that has the keyboard."""
+        hot = next((hot for hot in self.hot if hot.name == name), None)
+        if hot is None:
+            return
+        x0, y0, x1, y1 = (round(v) for v in (hot.rect.x0, hot.rect.y0 - TOP, hot.rect.x1, hot.rect.y1 - TOP))
+        for box in ((x0, y0, x1, y0 + 2), (x0, y1 - 2, x1, y1), (x0, y0, x0 + 2, y1), (x1 - 2, y0, x1, y1)):
+            self.box(*box, "white")
+
+    def end(self, can_undo=True, can_end=True, why=""):
         x0, x1 = BLOCKS["end"]
         self.tool(x0, x0 + 25, "UNDO", [r.ljust(9) for r in UNDO], "on" if can_undo else "off")
-        self.spot(x0, 2, x0 + 25, 26, "Undo", command="undo", tip="Take back the last move (Backspace)",
+        self.spot(x0, 2, x0 + 25, 26, "Undo", command="undo", tip="Take back the last move (Backspace)" if can_undo else "There is nothing to undo.",
                   enabled=can_undo)
         ex = x0 + 28
         raised(self.cv, ex, 2, x1, 24, 26, "yellow" if can_end else "asphalt_dk", "yellow_dk" if can_end else "ink")
         ink = "ink" if can_end else "steel"
         text(self.cv, "END", (ex + x1) // 2 + 1, 5, ink, anchor="mt")
         text(self.cv, "TURN", (ex + x1) // 2 + 1, 14, ink, anchor="mt")
-        self.spot(ex, 2, x1, 26, "End turn", action=A.END_TURN, tip="End your turn (E)", enabled=can_end)
+        self.spot(ex, 2, x1, 26, "End turn", action=A.END_TURN, tip="End your turn (E)" if can_end else why, enabled=can_end)
 
     def menu(self, log_open=False):
         x0, x1 = BLOCKS["menu"]

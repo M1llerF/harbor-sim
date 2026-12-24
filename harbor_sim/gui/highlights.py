@@ -4,11 +4,16 @@
 
 from __future__ import annotations
 
+import numpy as np
+
 from ..interact.flow_run import CardAction, Place
-from ..zones import ZoneId, ZoneKind
+from ..state import LotKind, Side
+from ..zones import ZoneId, ZoneKind, bank_bid
+from . import lettering
 from .keys import Mode
 from .outlines import joined
 from .select import Item
+from .tools.pixel.art.master import MASTER
 
 
 class Highlights:
@@ -35,13 +40,60 @@ class Highlights:
                       if seat != flow.me and seat in flow.view.state.delivery.candidates]
             return (f"You tied with {' and '.join(others)} for the top bid, at ${flow.tied_at}. Your ${flow.tied_at} stays in, and you "
                     "get it back if you do not win. Now add to it with a second sealed bid, or add $0.")
-        if self.session is None or self.session.pending_commit or not self.buying_on:
+        if self.session is None or self.session.pending_commit:
+            return ""
+        if self.bidding_containers:
+            return self._bid_help(flow)
+        if not self.buying_on:
             return ""
         flow = self.session.flow
         verb = "Loaded" if not flow.draft.cost and flow.flow.action is not CardAction.HARBOR_PURCHASE else "Bought"
         cost = f" for ${flow.draft.cost}" if flow.draft.cost else ""
         more = "Take more, or go on with anything else." if self.selection.pickable else "Go on with anything else."
         return f"{verb} {flow.taken}{cost}. {more}"
+
+    @property
+    def bidding_containers(self) -> bool:
+        """Whether containers are being put into a bid for the Bank's cash."""
+        flow = self.session.flow if self.session else None
+        return flow is not None and flow.flow.action is CardAction.CALL_BANK and isinstance(flow.step, Place)
+
+    @staticmethod
+    def _bid_help(flow) -> str:
+        need, have = flow.step.minimum(flow), flow.taken
+        auction = flow.view.state.bank.auction_on(LotKind.CASH)
+        leads = f"{flow.view.state.players[auction.bidder].color.value.title()} leads with {auction.bid_size}. " if auction else ""
+        if have < need:
+            return f"{leads}Put {need - have} {'more' if have else 'or more'} on the Bank's counter: drag, or select and press Enter."
+        change = "" if auction else " Click another cash lot to bid for that one."
+        return f"{leads}Your bid of {have} would lead. Done makes it. Click a container on the counter to take it back.{change}"
+
+    def bid_words(self) -> list[str]:
+        """How many containers lie in the bid that is being made, and how many it takes, for the controls."""
+        flow, chosen = self.session.flow, len(self.selection.chosen)
+        need = flow.step.minimum(flow)
+        return [f"{flow.taken} in, {f'{chosen} selected, ' if chosen else ''}" + (f"need {need}" if flow.taken < need else "enough")]
+
+    def money_words(self) -> list[str]:
+        """What can be bid, beside a bid of money."""
+        flow = self.session.flow
+        cash, options = flow.view.me.cash, flow.options()
+        return [f"have ${cash}"] + ([f"max ${options[-1]}"] if options and options[-1] > cash else [])
+
+    def _tally(self) -> None:
+        """The count on the Bank's counter: what lies in the bid of what it takes, green once it would lead."""
+        self.renderer.clear("tally")
+        if not self.bidding_containers:
+            return
+        flow = self.session.flow
+        need, have = flow.step.minimum(flow), flow.taken
+        words = f"BID {have}" if have >= need else f"{have}/{need}"
+        picture = np.zeros((9, lettering.width(words) + 5, 4), np.uint8)
+        picture[...] = (*MASTER["green_dk" if have >= need else "ink"], 255)
+        lettering.stamp(picture, words, 3, 1, MASTER["white" if have >= need else "yellow"])
+        half = self.scene.rect_of(bank_bid(flow.me, Side.FACTORY), self.drawn_state)
+        at = round(half.x1) - picture.shape[1] // 2, round(half.y1) - 9
+        self.renderer.stamp(picture, *self.renderer.to_canvas(*at), "tally")
 
     def picked_text(self) -> str:
         """The selection, for the controls: how many containers, and what buying them costs."""
@@ -60,30 +112,34 @@ class Highlights:
         where they may go, or the highlighted option's places. Then the
         strip shows the step."""
         renderer, selection, mode = self.renderer, self.selection, self.keys.mode()
-        for tag in ("keys", "keys-chosen", "keys-cursor"):
+        for tag in ("keys", "keys-chosen", "keys-cursor", "keys-laid"):
             renderer.clear_highlight(tag, now=False)
         flow = self.session.flow if self.session else None
         bid_on = [zone for zone in flow.choices.values() if isinstance(zone, ZoneId)
                   and zone.kind in (ZoneKind.BANK_LOT, ZoneKind.BANK_CASH)] if flow is not None else []
-        renderer.highlight(self._shapes(bid_on), "bid-on", "chosen", now=False)
+        renderer.highlight(self._shapes(bid_on), "bid-on", "meant", now=False)
         if mode in (Mode.PRICE, Mode.PICK):
             if selection.chosen or mode is Mode.PRICE and not self.buying_on:
                 targets = selection.all_targets()
             else:                              # nothing in hand yet: the places something can be taken from
                 targets = [zone for zone, _ in selection.groups if zone.kind is not ZoneKind.IN_HAND]
             renderer.highlight(self._shapes(targets), "keys", now=False)
-            renderer.highlight([self._round(item) for item in selection.chosen], "keys-chosen", "chosen", now=False)
+            renderer.highlight([self._round(item, 2) for item in selection.chosen], "keys-chosen", "chosen", now=False)
             if selection.cursor is not None:
                 renderer.highlight([self._round(selection.cursor)], "keys-cursor", "cursor", now=False)
+            if self.bidding_containers:
+                laid = [self._round(item) for item in selection.items if selection.returnable(item)]
+                renderer.highlight(laid, "keys-laid", "laid", now=False)
         elif mode is Mode.CHOOSE:
             options = list(flow.options())
             if options:
                 zones = set(flow.step.zones(flow, options[min(self.keys.option, len(options) - 1)]))
                 renderer.highlight(joined(self._shapes(zones)), "keys", "option", now=False)
         renderer.show_marks()
+        self._tally()
         if panel and self.session is not None:
             self.chrome.refresh()
 
-    def _round(self, item: Item):
+    def _round(self, item: Item, grow: int = 1):
         """The line round a piece, just outside it."""
-        return self.renderer.shapes.piece(self.renderer.sprites[self.selection.sprite_of[item]], 1)
+        return self.renderer.shapes.piece(self.renderer.sprites[self.selection.sprite_of[item]], grow)

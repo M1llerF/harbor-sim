@@ -5,14 +5,17 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Optional
 
 from ..decisions import ChooseAction
 from ..interact.catalog import Entry
 from ..interact.draft import Verdict
-from ..interact.flow_run import CardAction, Choose
+from ..interact import reasons
+from ..interact.flow_run import CardAction, Choose, Place
+from ..interact.reasons import sentence
 from ..moves import EndTurn
-from ..zones import SUPPLY, Piece, ZoneKind
+from ..zones import SUPPLY, Piece, ZoneId, ZoneKind
 from .animate import HUMAN_ANIMATION_MS, HUMAN_SHIP_MS
 from .dialogs import confirm_turn
 from .drag import Selected
@@ -20,9 +23,12 @@ from .geometry import Rect
 from .keys import Mode
 from .offers import menu_label
 from .panels import Item as MenuItem, Panel, beside
+from .room import news
 from .select import Item
 
 CTRL, SHIFT = 0x4, 0x1
+TAKES = {CardAction.FACTORY_PURCHASE: "Buy", CardAction.HARBOR_PURCHASE: "Buy", CardAction.SAIL: "Take", CardAction.LOAD: "Load",
+         CardAction.CALL_BANK: "Bid"}                      # what Done does with a selection, in a word
 
 
 class HumanPlay:
@@ -57,8 +63,8 @@ class HumanPlay:
                 and sum(entry.flow is not None for entry in session.catalog().entries()) == 1)
 
     def _answer_first(self) -> Verdict:
-        self.message("This needs your answer first.")
-        return Verdict(False, "this needs your answer first")
+        self.message("This needs your answer first. There is nothing to go back to.")
+        return Verdict(False, "This needs your answer first.")
 
     def start_action(self, action: CardAction) -> Verdict:
         """Starts an action by name (a key, the same entries as the strip's button)."""
@@ -67,12 +73,12 @@ class HumanPlay:
         catalog = self.session.catalog_ahead()
         found = catalog.by_action().get(action)
         if found is not None and not found.available:
-            self.message(f"{action.value}: {found.reason}.")
+            self.message(sentence(found.reason))
             return Verdict(False, found.reason)
         entries = [entry for entry in catalog.entries() if entry.action is action]
         if not entries:
-            self.message(f"{action.value}: not possible now.")
-            return Verdict(False, "not possible now")
+            self.message("You cannot do that now.")
+            return Verdict(False, "You cannot do that now.")
         return self.start_entry(entries[0])
 
     def move_selection(self, dst=None, price: Optional[int] = None, skip=()) -> Verdict:
@@ -84,9 +90,8 @@ class HumanPlay:
             self.message("Nothing to move here now.")
             return Verdict(False, "nothing to move")
         if price is not None and price not in set(selection.prices()) | {item.zone.key for item in items}:
-            reason = (f"no ${price} lot for {'these containers' if len(items) > 1 else 'this container'}: "
-                      f"use {_spans(selection.prices())}")
-            self.message(reason[:1].upper() + reason[1:] + ".")
+            reason = f"There is no ${price} lot in this store. Its prices are {_spans(selection.prices())}."
+            self.message(reason)
             return Verdict(False, reason)
         return self.flow_op("group", selection.moves(items, dst, price), skip=skip)
 
@@ -95,6 +100,39 @@ class HumanPlay:
         if self.keys.mode() is Mode.PICK and self.selection.chosen:
             return self.take_selection()
         return self.flow_op("done")
+
+    def tick(self, item: Optional[Item]) -> None:
+        """A container is selected, or let go. One that already lies in the bid, or came aboard just now, is taken back."""
+        if item is None:
+            return
+        if self.selection.returnable(item):
+            self.selection.dropped(item.token, item.zone)
+            if self.flow_op("place", item.token, item.zone, self.session.flow.draft.origins(item.token, item.zone)[0]):
+                self.message(f"Taken back: 1 {item.token.color.value}.")
+            return
+        self.selection.toggle(item)
+        self.selection.set_cursor(item)
+        self.sync_held()
+
+    def step_back(self) -> None:
+        """The right mouse button, like Esc: one step back."""
+        if self.panels.stack:
+            self._key(SimpleNamespace(keysym="Escape", state=0))
+        elif self.session is not None and self.session.flow is not None:
+            self.keys._escape()
+        else:
+            self.drag.select(None)
+
+    @property
+    def done_words(self) -> str:
+        """What Done does with the selection."""
+        chosen, flow = len(self.selection.chosen), self.session.flow
+        if not chosen or self.keys.mode() is not Mode.PICK:
+            return "Done"
+        if self.bidding_containers and flow.taken:         # what is selected joins what lies there already
+            enough = flow.taken + chosen >= flow.step.minimum(flow)
+            return f"Bid {flow.taken + chosen}" if enough else f"Add {chosen}"
+        return f"{TAKES.get(flow.flow.action, 'Take')} {chosen}"
 
     def drop_group(self, dst) -> Verdict:
         """The selection was dragged there, so it does not fly there again."""
@@ -107,7 +145,7 @@ class HumanPlay:
         selection = self.selection
         items = list(selection.chosen)
         minimum = flow.step.minimum(flow) if callable(flow.step.minimum) else flow.step.minimum
-        if not items and flow.taken < minimum and selection.cursor is not None:
+        if not items and flow.taken < minimum and selection.cursor is not None and not selection.returnable(selection.cursor):
             items = [selection.cursor]
         if items:
             verdict = self.flow_op("group", selection.moves(items))
@@ -208,10 +246,11 @@ class HumanPlay:
         """`skip`: the (from, to) places of pieces that the player's own drag has already moved."""
         self.holding = False
         if not verdict:
-            self.message(verdict.reason[:1].upper() + verdict.reason[1:] + ".")
+            self.message(sentence(verdict.reason))
             self.refresh()
             return
-        self.message("")
+        self.message(news(self.session.last_events, self.session.state, self.session.human)
+                     if self.session.moves_played > played and self.session.turn is not None else "")
         self.selection.clear()  # what was selected has moved
         self._hold()                                          # your answer may have moved a rival's turn on
         animate = self.delay.get() > 0
@@ -222,7 +261,9 @@ class HumanPlay:
     def after_drop(self, played: int, token, src, dst) -> None:
         self.selection.dropped(token, dst)
         building = token.piece in (Piece.FACTORY, Piece.WAREHOUSE)
-        self._after_human(Verdict(True), played, {(SUPPLY if building else src, dst)})
+        flow = self.session.flow
+        lies = {g.dst for g in flow.draft.gestures[-1:]} if flow is not None else set()   # (dropped anywhere on the Bank's counter)
+        self._after_human(Verdict(True), played, {(SUPPLY if building else src, zone) for zone in (dst, *lies)})
 
     def undo(self) -> None:
         """Takes back the running action's latest step, or the turn's latest move."""
@@ -231,6 +272,8 @@ class HumanPlay:
         elif self.session and self.session.undo():
             self.message("")
             self.refresh()
+        elif self.session:
+            self.message("There is nothing to undo.")
 
     def _refresh_confirm(self) -> None:
         """Opens the confirm panel at a commit point, and closes it once the turn is confirmed or undone."""
@@ -280,40 +323,48 @@ class HumanPlay:
         sprite = self.renderer.sprites[piece] if piece is not None else None
         item = self.selection.item_at(piece)
         if item is not None and state & (CTRL | SHIFT):
-            if state & CTRL:
-                self.selection.toggle(item)
-                self.selection.set_cursor(item)
-            else:
+            if state & SHIFT:
                 self.selection.range_to(item)
-            self.sync_held()
+                self.sync_held()
+            else:
+                self.tick(item)
             return
         selected = self.drag.selected
         group = len(self.selection.chosen) > 1
+        flow = session.flow
         if selected is not None:
-            self.drag.select(None)
             dst = None
-            if item is not None:                     # another piece: its place, if that is meant, or it is taken instead
+            if item is not None:                     # another piece: its place, if that is meant, or it joins the selection
                 dst = sprite.zone if sprite.zone in selected.targets else None
             elif sprite is None or sprite.zone != selected.src:
                 dst = self.drag._landing(x, y, selected.targets)
             if dst is not None:
+                self.drag.select(None)
                 if group:
                     self.move_selection(dst)
                 else:
                     self.drop(selected.token, selected.src, dst)
                 return
+        if item is not None:
+            self.tick(item)
+            self.message(self.next_click())
+            return
+        if selected is not None:
+            self.drag.select(None)
             self.selection.clear()
             if sprite is not None and (sprite.token, sprite.zone) == (selected.token, selected.src):
                 self.message("")
                 self.show_keys()
                 return
-        flow = session.flow
         if sprite is not None and flow is not None and flow.targets(sprite.token, sprite.zone):
-            self._select(sprite, flow.targets(sprite.token, sprite.zone), item)
+            self._select(sprite, flow.targets(sprite.token, sprite.zone))
             return
         zone = sprite.zone if sprite is not None else self.scene.zone_at(
             x, y, self.drawn_state, list(flow.staged) if flow is not None else ())
         if zone is None:
+            return
+        if flow is not None and flow.can_switch(zone):
+            self.flow_op("switch", zone)
             return
         if flow is not None and isinstance(flow.step, Choose) and not isinstance(flow.options(), range):
             step = flow.step
@@ -322,7 +373,7 @@ class HumanPlay:
                 self.offer([(step.text(flow, v), lambda v=v: self.flow_op("choose", v)) for v in options], (x, y))
                 return
         if flow is not None and flow._history and session.ahead() is None:
-            self.message("Finish or cancel the current action first, or click a piece to place it.")
+            self.message("Finish what you have begun first (Done), or press Cancel.")
             return
         entries = [entry for entry in session.catalog_ahead().at_zone(zone) if not entry.current]
         if not entries and sprite is not None:
@@ -331,12 +382,46 @@ class HumanPlay:
                 self._select(sprite, targets)
                 return
         if not entries:
-            self.message("Nothing to do there now.")
+            self.message(self.why_not(zone, sprite))
             return
         replaces_an_action = flow is not None
         missed_a_piece = sprite is None and entries[0].action is CardAction.REPRICE
         self.offer([(menu_label(entry), lambda e=entry: self._start_with(e, sprite)) for entry in entries], (x, y),
                    force_menu=replaces_an_action or missed_a_piece)
+
+    def next_click(self) -> str:
+        """What to do with what is selected now, for somebody who plays with the mouse."""
+        if not self.selection.chosen:
+            return self.message_text
+        return f"Click where it goes, or {self.done_words}." if self.keys.mode() is Mode.PICK else "Now click where it goes."
+
+    def why_not(self, zone, sprite=None) -> str:
+        """Why nothing can be done at a place, or with a piece there."""
+        session = self.session
+        state = session.state if session.flow is None else session.flow.preview
+        if sprite is not None and sprite.zone == SUPPLY and sprite.token is not None:
+            home = {Piece.FACTORY: ZoneKind.FACTORY_TRACK, Piece.WAREHOUSE: ZoneKind.WAREHOUSE_TRACK,
+                    Piece.CONTAINER: ZoneKind.FACTORY_LOT}.get(sprite.token.piece)
+            return reasons.drop(state, session.human, sprite.token, SUPPLY, ZoneId(home, session.human)) if home else ""
+        return reasons.place(state, session.human, zone)
+
+    def why_here(self, x: float, y: float) -> str:
+        """What the pointer rests on, if it is a place or a piece that refuses: the reason."""
+        session = self.session
+        if (session is None or not session.human_to_move or session.pending_commit or self.scene is None or self.panels.stack
+                or self.scene.controls.contains(x, y) and self.renderer.sprite_at(x, y) is None):
+            return ""
+        flow = session.flow
+        if flow is not None and session.ahead() is None or not isinstance(session.state.pending, ChooseAction):
+            return ""                                    # (in the middle of an action its own places are lit)
+        index = self.renderer.sprite_at(x, y)
+        sprite = self.renderer.sprites[index] if index is not None else None
+        zone = sprite.zone if sprite is not None else self.scene.zone_at(x, y, self.drawn_state)
+        if zone is None or zone.kind in (ZoneKind.DOCK, ZoneKind.PURSE):
+            return ""                                    # (open water says nothing until it is clicked)
+        if sprite is not None and session.drag_targets(sprite.token, sprite.zone) or session.catalog_ahead().at_zone(zone):
+            return ""
+        return self.why_not(zone, sprite)
 
     def _start_with(self, entry: Entry, sprite) -> None:
         """Starts an action from the board. The piece that was clicked is in hand if the action can move it."""
@@ -350,7 +435,7 @@ class HumanPlay:
     def _select(self, sprite, targets, item: Optional[Item] = None) -> None:
         self.selection.only(item)
         self.drag.select(Selected(sprite.token, sprite.zone, tuple(targets)))
-        self.message("Now click where it goes.")
+        self.message(self.next_click() if item is not None else "Now click where it goes.")
         if item is not None:
             self.show_keys()
 

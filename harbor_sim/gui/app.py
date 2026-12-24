@@ -34,6 +34,7 @@ from ..interact.bots import HOUSE_BOT, load_evolved_params
 from ..interact.game_record import GAMES_DIR
 from ..interact.session import GameConfig, GameSession
 from ..state import GameState
+from ..zones import purse
 from .ambient import Ambience
 from .animate import play_events
 from .art_layout import SEATS, SEATS_ONLY
@@ -53,6 +54,7 @@ from .marks import TurnMarks
 from .pacing import Pacing, Thought
 from .panels import Panel, Panels, Words
 from .renderer import Renderer
+from .room import counts
 from .rules_page import rules
 from .select import Selection
 from .settings import Settings
@@ -62,6 +64,7 @@ from .whos_who import whos_who
 
 
 HOUSE_LOOK_MS = 300
+REST_MS = 600                                               # how long the pointer rests before a place says why
 
 
 class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
@@ -87,6 +90,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self.menu_entries: list = []                        # its (label, command) rows, in order
         self.confirm_panel: Optional[Panel] = None
         self.hovered = None
+        self.resting: Optional[str] = None                  # runs while the pointer rests on the table
         self.selection = Selection()
         self.keys = KeyboardController(self)
         self.evolved, self.evolved_note = load_evolved_params()
@@ -149,7 +153,8 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         frame.columnconfigure(0, weight=1)
         self.canvas.bind("<Configure>", self._fit_table)
         self.canvas.bind("<Motion>", self._hover)
-        self.canvas.bind("<Leave>", lambda _: self._show_tip(None))
+        self.canvas.bind("<Leave>", self._leave)
+        self.canvas.bind("<Button-3>", lambda _: self.step_back())
         self.renderer = Renderer(self.canvas)
         self.drag = DragController(self.renderer, self)
         self.animator = self.drag.animator
@@ -347,7 +352,31 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         if self.drag.drag is not None:
             return
         x, y = self.renderer.to_table(event.x, event.y)
-        self._show_tip(self.chrome.hotspot_at(x, y) or self.bubbles.tip(x, y) or self.gauge.tip(x, y) or None, (x, y))
+        found = self.chrome.hotspot_at(x, y) or self._panel_tip(x, y) or self.gauge.tip(x, y) or None
+        self._show_tip(found, (x, y))
+        if self.resting is not None:
+            self.root.after_cancel(self.resting)
+        self.resting = self.root.after(REST_MS, lambda: self._rest(x, y)) if found is None else None
+
+    def _rest(self, x: float, y: float) -> None:
+        """The pointer rests on the table: a place where nothing can be done says why."""
+        self.resting = None
+        if self.drag.drag is None:
+            self._show_tip(self.why_here(x, y) or None, (x, y))
+
+    def _leave(self, event) -> None:
+        if self.resting is not None:
+            self.root.after_cancel(self.resting)
+            self.resting = None
+        self._show_tip(None)
+
+    def _panel_tip(self, x: float, y: float) -> str:
+        """On a company panel: what its counts mean, and that you can talk to a rival there."""
+        said = self.bubbles.tip(x, y)
+        if self.scene is None or self.drawn_state is None or self.session is None:
+            return said
+        seat = next((s for s in self.scene.cell_of if self.scene.rect_of(purse(s), self.drawn_state).contains(x, y)), None)
+        return said if seat is None else f"{counts(self.drawn_state, seat)} {said}".strip()
 
     def _show_tip(self, hotspot, at: tuple[float, float] = (0, 0)) -> None:
         if hotspot is None:
@@ -409,4 +438,5 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         if self.auto_close:
             self.root.destroy()
         else:
-            self.panels.open(message("Something went wrong", str(value) or kind.__name__))
+            self.panels.open(message("Something went wrong", "That was a mistake in the game, not yours. The game goes on from "
+                                     "where it was. If something looks odd, take a step back with Undo."))

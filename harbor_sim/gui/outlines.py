@@ -1,7 +1,7 @@
 """Highlights as pixel art: the one way to mark a place, a piece or a box, on the table's own grid.
 
 `STYLES` is the whole system. What a mark means decides its form as well as its colour: a line along the foot of
-what can be chosen (its sign lights up as well, shapes.py), a thin line round what is chosen, a thick line for the
+what can be chosen (its sign lights up as well, shapes.py), a thick line round what is chosen, a thick line for the
 target under the mouse, brackets for what has the keyboard. `paint` draws all marks together. A line runs on
 the outermost pixels of its shape, with a dark edge just outside. It never covers what it is told to keep in
 sight, nor the line of a stronger mark. What to keep is a number for each pixel: CLEAR of all marks, FAINT, where a
@@ -33,13 +33,15 @@ STYLES = {                                           # the strongest first
     "landing": Style("yellow", weight=2),            # the target the held piece would land on
     "option": Style("white", "brackets", 2),         # the places of the option that has the keyboard
     "cursor": Style("white", "brackets"),            # the piece that has the keyboard
-    "chosen": Style("shallow_lt"),                   # the pieces that are selected
+    "chosen": Style("shallow_lt", weight=2),         # the pieces that are selected: side by side they make one block
+    "meant": Style("shallow_lt"),                    # the lot of the Bank that a bid is for
+    "laid": Style("yellow", "dashes"),               # a piece in a bid that is not made yet
     "open": Style("yellow", "foot", 2),              # where the held piece may go, or what the action can use now
     "band": Style("white", "dashes"),                # a box drawn round pieces
     "tray": Style("grey1", "foot"),                  # a tray that stands on a board's road
     "active": Style("yellow", weight=2),             # whose turn it is
 }
-ON_PIECES = ("cursor", "chosen")
+ON_PIECES = ("cursor", "chosen", "laid")
 RANK = {style: k for k, style in enumerate(STYLES)}
 
 

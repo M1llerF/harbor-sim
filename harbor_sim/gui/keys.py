@@ -2,11 +2,12 @@
 
 `KEYS` is the binding table. Each row names keys, the modes it works in and a command. The mode comes from
 the session and the current flow step alone:
-- IDLE: your decision, no action running: letters start actions,
+- IDLE: your decision, no action running: letters start actions, or the arrows go along the strip and Enter presses,
 - CHOOSE: a Choose step with options (arrows or digits pick, Enter chooses),
 - AMOUNT: a Choose step over a range of amounts (type it, Enter sets it),
 - PRICE: a Place step whose pieces go onto your price lots (a digit is the price),
 - PICK: a Place step whose pieces go to one place each (a digit or Space selects, Enter takes them),
+  In both, Shift+arrows select a range as in a spreadsheet, with Ctrl as well to the end of the row (select.py).
 - WAIT: nothing to choose: a rival's turn (Space goes on to the next move), or yours awaits its
   confirmation in the panel, which takes the keys.
 `KeyboardController.key(event)` finds the row and runs its command on the shared `Selection`
@@ -40,6 +41,7 @@ FLOWING = frozenset({M.CHOOSE, M.AMOUNT, M.PRICE, M.PICK})
 PLACING = frozenset({M.PRICE, M.PICK})
 STARTING = frozenset({M.IDLE, M.CHOOSE}) | PLACING      # an open purchase ends when something else is started
 SHIFT, CONTROL = 0x1, 0x4
+ARROWS = (("Left", (-1, 0)), ("Right", (1, 0)), ("Up", (0, -1)), ("Down", (0, 1)))
 DIGITS = tuple(str(d) for d in range(10)) + tuple(f"KP_{d}" for d in range(10))
 
 
@@ -68,20 +70,28 @@ KEYS: tuple[Key, ...] = (
     Key(DIGITS, frozenset({M.AMOUNT}), "digit"),
     Key(("Up",), frozenset({M.AMOUNT}), "adjust", 1),
     Key(("Down",), frozenset({M.AMOUNT}), "adjust", -1),
+    Key(("Right",), frozenset({M.AMOUNT}), "adjust", 5),
+    Key(("Left",), frozenset({M.AMOUNT}), "adjust", -5),
     Key(("Return", "KP_Enter"), frozenset({M.AMOUNT}), "enter"),
     Key(DIGITS, frozenset({M.PRICE}), "digit"),
     Key(DIGITS, frozenset({M.PICK}), "digit"),
-    Key(("Left",), PLACING, "move", -1),
-    Key(("Right",), PLACING, "move", 1),
-    Key(("Tab", "Down"), PLACING, "jump", 1),
+    *(Key((name,), PLACING, "walk", way) for name, way in ARROWS),
+    *(Key((name,), PLACING, "walk", way, ctrl=True) for name, way in ARROWS),
+    *(Key((name,), PLACING, "extend", way, shift=True) for name, way in ARROWS),
+    *(Key((name,), PLACING, "extend", (*way, True), shift=True, ctrl=True) for name, way in ARROWS),
+    Key(("Tab",), PLACING, "jump", 1),
     Key(("Tab",), PLACING, "jump", -1, shift=True),
-    Key(("Up",), PLACING, "jump", -1),
     Key(("space",), PLACING, "toggle"),
-    Key(("Left",), PLACING, "extend", -1, shift=True),
-    Key(("Right",), PLACING, "extend", 1, shift=True),
+    Key(("space",), PLACING, "toggle", ctrl=True),
+    Key(("Delete",), PLACING, "take_back"),
     Key(("a",), PLACING, "all", ctrl=True),
     Key(("Return", "KP_Enter"), frozenset({M.PICK}), "enter"),
     Key(("Return", "KP_Enter"), frozenset({M.PRICE}), "enter"),
+    Key(("Left", "Up"), frozenset({M.IDLE}), "tool", -1),
+    Key(("Right", "Down", "Tab"), frozenset({M.IDLE}), "tool", 1),
+    Key(("Tab",), frozenset({M.IDLE}), "tool", -1, shift=True),
+    Key(("Return", "KP_Enter"), frozenset({M.IDLE}), "press"),
+    Key(("Escape",), frozenset({M.IDLE}), "tool", 0),
     Key(("BackSpace",), FLOWING, "back"),
     Key(("Escape",), FLOWING, "escape"),
     _letters(A.BUILD, "b"), _letters(A.PRODUCE, "p"), _letters(A.FACTORY_PURCHASE, "f"),
@@ -98,6 +108,7 @@ KEYS: tuple[Key, ...] = (
     Key(("t",), frozenset(M), "bargain"),
     Key(("y",), frozenset(M), "answer", "Y"), Key(("n",), frozenset(M), "answer", "N"), Key(("o",), frozenset(M), "answer", "O"),
 )
+KEY_OF = {row.arg: {"plus": "+", "minus": "-"}.get(row.keys[0], row.keys[0].upper()) for row in KEYS if row.command == "action"}
 
 
 class KeyboardController:
@@ -107,6 +118,7 @@ class KeyboardController:
     def __init__(self, app):
         self.app = app
         self.option = 0      # the highlighted option of a Choose step
+        self.tool = None     # the strip's button that has the keyboard, by its name (none until an arrow is pressed)
         self.amount = ""     # digits typed for an amount
         self._step: Optional[tuple] = None
 
@@ -151,8 +163,10 @@ class KeyboardController:
         name = event.keysym if len(event.keysym) > 1 else event.keysym.lower()
         state = getattr(event, "state", 0)
         shift, ctrl = bool(state & SHIFT), bool(state & CONTROL)
+        if mode is not M.IDLE:
+            self.tool = None
         for row in self.rows(mode):
-            if name in row.keys and row.ctrl == ctrl and (row.shift == shift or not row.shift and name.isalnum()):
+            if name in row.keys and row.ctrl == ctrl and (row.shift == shift or not row.shift and len(name) == 1):
                 getattr(self, "_" + row.command)(row.arg, name)
                 self.app.show_keys()
                 return "break"
@@ -187,24 +201,53 @@ class KeyboardController:
         self.app.chrome.open_menu()
 
     def _move(self, delta: int, name) -> None:
-        if self.mode() is M.CHOOSE:
-            count = len(self._options())
-            self.option = (self.option + delta) % count if count else 0
+        count = len(self._options())
+        self.option = (self.option + delta) % count if count else 0
+
+    def _tool(self, delta: int, name) -> None:
+        """Along the strip's buttons. One that is grey says why."""
+        tools = self.app.chrome.tools()
+        names = [hot.name for hot in tools]
+        if not delta or not tools:                # Esc: lets go of the button, or of a piece in the hand
+            self.tool = None
+            self.app.drag.select(None)
+            self.app.message("")
+            return
+        k = names.index(self.tool) + delta if self.tool in names else 0 if delta > 0 else -1
+        hot = tools[k % len(tools)]
+        self.tool = hot.name
+        self.app.message("" if hot.enabled else hot.tip)
+
+    def _press(self, arg, name) -> None:
+        hot = next((hot for hot in self.app.chrome.tools() if hot.name == self.tool), None)
+        if hot is None:
+            self.app.message("Choose an action first: its letter, or the arrows along the buttons below.")
         else:
-            self.app.selection.step(delta)
+            self.app.chrome.click(hot, ((hot.rect.x0 + hot.rect.x1) / 2, hot.rect.y0))
+
+    def _walk(self, way: tuple, name) -> None:
+        self.app.selection.step(*way)
 
     def _jump(self, delta: int, name) -> None:
         self.app.selection.jump(delta)
 
-    def _extend(self, delta: int, name) -> None:
-        self.app.selection.extend(delta)
+    def _extend(self, way: tuple, name) -> None:
+        self.app.selection.extend(*way)
+        self.app.sync_held()
 
     def _toggle(self, arg, name) -> None:
-        selection = self.app.selection
-        selection.toggle(selection.cursor)
+        self.app.tick(self.app.selection.cursor)
+
+    def _take_back(self, arg, name) -> None:
+        item = self.app.selection.cursor
+        if item is not None and self.app.selection.returnable(item):
+            self.app.tick(item)
+        else:
+            self.app.message("Only what you have just put into a bid or onto your ship can be taken back like this.")
 
     def _all(self, arg, name) -> None:
         self.app.selection.select_all()
+        self.app.sync_held()
 
     def _adjust(self, delta: int, name) -> None:
         options = self.app.session.flow.options()
@@ -235,7 +278,8 @@ class KeyboardController:
         found = selection.by_digit()
         items = found.get(digit)
         if not items:
-            self.app.message(f"Press {_span(sorted(found))}." if found else "Nothing to take here now.")
+            self.app.message((f"There is nothing for ${digit} here. " if found and selection.by_price else "")
+                             + (f"Press {_span(sorted(found))}." if found else "Nothing to take here now."))
             return
         item = next((item for item in items if item not in selection.chosen), None)
         for changed in [item] if item is not None else items:
@@ -257,7 +301,7 @@ class KeyboardController:
                 self.app.flow_op("choose", amount)
             else:
                 self.amount = ""
-                self.app.message(f"Choose ${options[0]} to ${options[-1]}.")
+                self.app.message(f"You can bid ${options[0]} to ${options[-1]}.")
         elif mode is M.PICK:
             self.app.take_selection()
         else:
@@ -267,18 +311,21 @@ class KeyboardController:
         if self.mode() is M.AMOUNT and self.amount:
             self.amount = self.amount[:-1]
             return
+        self._step_back()
+
+    def _step_back(self) -> None:
         flow = self.app.session.flow
         self.app.flow_op("back" if flow is not None and flow._history else "cancel")
 
-    def _escape(self, arg, name) -> None:
-        if self.app.selection.chosen:
+    def _escape(self, arg=None, name="") -> None:
+        """One step back and never more: what is selected, then a typed amount, then the action's last step."""
+        if self.app.selection.chosen or self.app.drag.selected is not None:
             self.app.selection.clear()
             self.app.sync_held()
-            return
-        if self.amount and self.app.must_answer:
+        elif self.amount:
             self.amount = ""
-            return
-        self.app.flow_op("cancel")
+        else:
+            self._step_back()
 
     def _undo(self, arg, name) -> None:
         self.app.undo()
@@ -290,7 +337,7 @@ class KeyboardController:
             if selection.pickable:                    # the same purchase again: on to what is still for sale
                 selection.set_cursor(selection.pickable[0])
             else:
-                self.app.message("Nothing more to take here. Enter finishes.")
+                self.app.message("There is nothing more to take here. Enter finishes.")
             return
         self.app.start_action(action)
 

@@ -179,8 +179,8 @@ class ArtScene(ArtLayout):
             else:
                 cargo = (bidder, auction.lot, colours(held(bank_bid(auction.bidder, Side.FACTORY))),
                          colours(held(bank_bid(auction.bidder, Side.HARBOR))))
-        if cargo is None:
-            cargo = self._staged_bid(state, held, flow)
+        staged = self._staged_bid(state, flow)
+        cargo = staged or cargo                       # (my bid in the making stands in for the one it is to beat)
         bidding = flow is not None and flow.flow.action is CardAction.CALL_BANK
         bank_state = dict(lots_cargo=tuple(colours(held(bank_lot(i))) for i in range(C.BANK_LOT_COUNT)),
                           holding={c: colours(held(holding(i))) for c, i in seated.items()},
@@ -188,7 +188,7 @@ class ArtScene(ArtLayout):
         bidder = {LotKind.CONTAINER: None, LotKind.CASH: None}
         for auction in bank.auctions:
             bidder[auction.kind] = auction.bidder
-        if cargo and bidder[LotKind.CASH] is None:
+        if staged or cargo and bidder[LotKind.CASH] is None:
             bidder[LotKind.CASH] = seated[cargo[0]]
         sprites, ship_pieces = [], []
         for ident, piece in self.table.bank(bank_state, self._docked(ships, "bank")):
@@ -216,17 +216,15 @@ class ArtScene(ArtLayout):
         return sprites + self._with_holds(state, ship_pieces, lambda s: dock(Location.BANK))
 
     @staticmethod
-    def _staged_bid(state: GameState, held, flow):
-        """A container bid a running flow has staged before its auction exists: the counter shows it, and
-        the line marks the cash lot the flow chose."""
-        for p in state.players:
-            factory_side = colours(held(bank_bid(p.index, Side.FACTORY)))
-            harbor_side = colours(held(bank_bid(p.index, Side.HARBOR)))
-            if factory_side or harbor_side:
-                chosen = flow.choices.get("lot") if flow is not None else None
-                lot_index = chosen.key if isinstance(chosen, ZoneId) and chosen.kind is K.BANK_CASH else 0
-                return p.color.value, lot_index, factory_side, harbor_side
-        return None
+    def _staged_bid(state: GameState, flow):
+        """A container bid that a running flow has staged: the counter shows it, and the line marks the cash lot the
+        flow chose."""
+        if flow is None:
+            return None
+        factory_side, harbor_side = (colours(flow.staged.get(bank_bid(flow.me, side), Counter())) for side in (Side.FACTORY, Side.HARBOR))
+        if not factory_side and not harbor_side:
+            return None
+        return state.players[flow.me].color.value, flow.choices["lot"].key, factory_side, harbor_side
 
     def _island(self, state: GameState, held, ships) -> list[Sprite]:
         cargo = {p.color.value: colours(held(island(p.index))) for p in state.players}
