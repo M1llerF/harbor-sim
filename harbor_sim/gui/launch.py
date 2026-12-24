@@ -15,6 +15,7 @@ from .art_layout import SEATS, SEATS_ONLY
 from .dialogs import deal_companies
 from .hours import CHOICES
 from .scenes import SCENES, seating
+from .settings import Settings, users_path
 
 DEMO_DELAY_MS = 15
 
@@ -28,7 +29,7 @@ def parse_args(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     parser.add_argument("--bot", choices=tuple(BOT_KINDS), default="heuristic", help="who plays a --demo game")
     parser.add_argument("--delay", type=int, default=None, help="bot delay in ms (default 450, or 15 with --demo)")
     parser.add_argument("--scene", choices=tuple(SCENES), help="show one of the harbor's small scenes again and again")
-    parser.add_argument("--time", choices=[choice for choice, _ in CHOICES], default="cycle", help="the time of day")
+    parser.add_argument("--time", choices=[choice for choice, _ in CHOICES], help="the time of day")
     args = parser.parse_args(argv)
     if args.players not in SEATS:
         parser.error(SEATS_ONLY)
@@ -52,10 +53,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     use_screen_pixels()
     root = tk.Tk()
     delay = args.delay if args.delay is not None else (DEMO_DELAY_MS if args.demo else 450)
+    given = tuple(name for name, value in (("hours", args.time), ("delay", args.delay)) if value is not None)
     app = HarborApp(root, delay_ms=delay, auto_close=args.auto_close,
-                    stepping="off" if args.demo else "move", lively=True)
+                    stepping="off" if args.demo else "move", lively=True,
+                    settings=None if args.demo else Settings(users_path(), given))
     app.ambience.only = args.scene
-    app.hours.set(args.time)
+    if args.time:
+        app.hours.set(args.time)
     if args.demo:
         rng = random.Random(None if args.seed is None else f"companies {args.seed}")     # a seeded demo looks the same again
         config = GameConfig(players=args.players, human_seat=None, bots=[args.bot] * args.players, seed=args.seed,

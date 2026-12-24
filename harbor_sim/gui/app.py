@@ -44,6 +44,7 @@ from .dialogs import Setup, final_scores, message, question, shortcuts
 from .drag import DragController, Selected
 from .gauge import Gauge
 from .highlights import Highlights
+from .hints import Hints
 from .hours import Hours
 from .human_play import HumanPlay
 from .keys import KeyboardController
@@ -53,6 +54,7 @@ from .panels import Panel, Panels, Words
 from .renderer import Renderer
 from .rules_page import rules
 from .select import Selection
+from .settings import Settings
 from .strip import StripChrome
 from .talk import TalkBubbles
 from .whos_who import whos_who
@@ -63,8 +65,10 @@ HOUSE_LOOK_MS = 300
 
 class HarborApp(HumanPlay, Pacing, Bargaining, Highlights):
     def __init__(self, root: tk.Tk, *, delay_ms: int = 600, auto_close: bool = False,
-                 stepping: str = "off", lively: bool = False):
+                 stepping: str = "off", lively: bool = False, settings: Optional[Settings] = None):
         self.root = root
+        self.settings = settings or Settings()              # what is remembered from one start to the next
+        self.hints = Hints(self)
         self.auto_close = auto_close
         self.errors: list[str] = []
         self.session: Optional[GameSession] = None
@@ -124,6 +128,7 @@ class HarborApp(HumanPlay, Pacing, Bargaining, Highlights):
         root.bind("<Key>", self._key)
         root.bind("<F11>", lambda _: self.toggle_full_screen())
         self.daytime = Hours(self)
+        self.settings.follow(self)
 
     def px(self, pixels: float) -> int:
         return int(pixels * self.ui_zoom)
