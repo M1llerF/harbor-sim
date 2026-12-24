@@ -74,6 +74,7 @@ class GameConfig:
     record_dir: Optional[Path] = None  # where to record the game, with the house bot's reasoning (None: nowhere)
     bargaining: bool = True         # whether players can make each other offers
     colors: Optional[tuple] = None  # each seat's company colour (PlayerColor), by default the first ones in order
+    lesson: Optional[object] = None # the tutorial (lesson.py): it sets the table, plays the rivals and says what may be done
 
     def bot_kind(self, seat: int) -> str:
         return self.bots[seat] if seat < len(self.bots) else "heuristic"
@@ -95,7 +96,10 @@ class GameSession:
             self.config.seed = random.randrange(1_000_000)
         seed = self.config.seed
         self.committed: GameState = setup_game(self.config.players, self.config.length, seed,
-                                               colors=self.config.colors)
+                                               colors=self.config.colors, first_player=0 if self.config.lesson else None)
+        self.lesson = self.config.lesson
+        if self.lesson is not None:
+            self.lesson.prepare(self.committed)
         self.turn: Optional[TurnTransaction] = None
         self.flow: Optional[FlowRun] = None
         self.humans = self.config.humans
@@ -107,6 +111,8 @@ class GameSession:
         self.agents = [None if seat in self.humans else make_bot(
             self.config.bot_kind(seat), seed * 10 + seat, self.evolved, seat, self.config.players, self.config.length,
             PERSONAS[colors[seat]], feelings(seat, colors, self.humans)) for seat in range(self.config.players)]
+        if self.lesson is not None:
+            self.agents = [agent and self.lesson.rival(seat) for seat, agent in enumerate(self.agents)]
         self.names = describe.seat_names(self.committed, None if self.shared else self.human)
         self.log: list[str] = [f"Game start: {self.config.players} players, {self.config.length} length, seed {seed}.",
                                describe.turn_header(self.committed, self.names)]
@@ -281,6 +287,8 @@ class GameSession:
             return Verdict(False, "Confirm or undo your turn first." if self.pending_commit else "It is not your turn to decide.")
         if entry.current and self.flow is not None:
             return Verdict(True)
+        if self.lesson is not None and (held := self.lesson.refuses(self, entry.action)):
+            return Verdict(False, held)
         if isinstance(entry.move, EndTurn):
             return self.request_end_turn()
         if isinstance(entry.move, TakeLoan) and self.ahead() is not None:
@@ -364,6 +372,8 @@ class GameSession:
         for entry in catalog.for_drag(token, src):
             if entry.current or dst not in catalog.run(entry).targets(token, src):
                 continue
+            if self.lesson is not None and (held := self.lesson.refuses(self, entry.action)):
+                return Verdict(False, held)
             settled = self.settle()
             if not settled:
                 return settled
@@ -387,6 +397,8 @@ class GameSession:
         return verdict
 
     def request_end_turn(self) -> Verdict:
+        if self.lesson is not None and (held := self.lesson.refuses(self, CardAction.END_TURN)):
+            return Verdict(False, held)
         settled = self.settle() if self.flow is None or self.flow.staged or self.ahead() is not None else Verdict(
             False, "Finish what you have begun first, or press Cancel.")
         return self._play_human(EndTurn()) if settled and not self.pending_commit else settled
@@ -480,7 +492,9 @@ class GameSession:
         """Applies a human move: actions and free moves go into the open turn, answers are committed at once.
         `flow` is the finished flow that made the move, kept so that `back()` can reopen it."""
         if not self.human_to_move or self.pending_commit:
-            return Verdict(False, "confirm or undo first" if self.pending_commit else "it is not your decision")
+            return Verdict(False, "Confirm or undo your turn first." if self.pending_commit else "It is not your turn to decide.")
+        if self.lesson is not None and (held := self.lesson.objects(self, move)):
+            return Verdict(False, held)
         before = self.state
         note = (len(self.log), self.moves_played, flow)
         try:

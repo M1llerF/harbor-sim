@@ -18,7 +18,7 @@ def open_menu(app, at) -> None:
             menu.close()
             command()
         return go
-    commands = [("New game...", app.new_game), ("Who's who", app.show_who), ("Rules", app.show_rules),
+    commands = [("New game...", app.new_game), ("Who's who", app.show_who), ("Learn to play", app.start_lesson), ("Rules", app.show_rules),
                 ("Keyboard shortcuts", app.show_shortcuts), ("Quit", app.quit)]
     if app.session is not None and app.session.over:
         commands.insert(0, ("Final scores", app.show_scores))

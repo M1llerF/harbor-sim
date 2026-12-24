@@ -249,14 +249,21 @@ class HumanPlay:
             self.message(sentence(verdict.reason))
             self.refresh()
             return
-        self.message(news(self.session.last_events, self.session.state, self.session.human)
-                     if self.session.moves_played > played and self.session.turn is not None else "")
+        self.message(self._outcome() if self.session.moves_played > played and self.session.turn is not None else "")
         self.selection.clear()  # what was selected has moved
         self._hold()                                          # your answer may have moved a rival's turn on
         animate = self.delay.get() > 0
         self.refresh(self.session.last_events if self.session.moves_played > played else (), skip,
                      animation_ms=HUMAN_ANIMATION_MS if animate else 0, ship_ms=HUMAN_SHIP_MS if animate else 0)
         self._go_on()
+
+    def _outcome(self) -> str:
+        """What the move just made has changed, where the table alone does not say it."""
+        session = self.session
+        moves = session.turn_moves()
+        if moves and moves[-1] == Sail(Location.OCEAN) and session.pending_commit is None:
+            return "Your ship is at sea now. To go on to a harbor, the Bank or the island, sail again. That is another action."
+        return news(session.last_events, session.state, session.human)
 
     def after_drop(self, played: int, token, src, dst) -> None:
         self.selection.dropped(token, dst)
@@ -297,6 +304,8 @@ class HumanPlay:
         selection or takes it out. Shift+click selects the run from the highlighted one."""
         session = self.session
         if session is None:
+            return
+        if self.tutorial is not None and self.tutorial.click(x, y):
             return
         hotspot = self.chrome.hotspot_at(x, y)
         on_piece = piece is not None and self.renderer.sprites[piece].token is not None
@@ -372,6 +381,11 @@ class HumanPlay:
             if options:
                 self.offer([(step.text(flow, v), lambda v=v: self.flow_op("choose", v)) for v in options], (x, y))
                 return
+        why = (reasons.beside(flow.preview, session.human, flow.flow.action.value, flow.choices.get("seller"), sprite.token, sprite.zone)
+               if flow is not None and sprite is not None and sprite.token is not None else "")
+        if why:
+            self.message(why)
+            return
         if flow is not None and flow._history and session.ahead() is None:
             self.message("Finish what you have begun first (Done), or press Cancel.")
             return

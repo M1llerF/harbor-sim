@@ -60,6 +60,7 @@ from .select import Selection
 from .settings import Settings
 from .strip import StripChrome
 from .talk import TalkBubbles
+from .tutorial import Tutorial, lesson_config
 from .whos_who import whos_who
 
 
@@ -73,7 +74,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self.root = root
         self.settings = settings or Settings()              # what is remembered from one start to the next
         self.hints = Hints(self)
-        self.tutorial = None                                # the lesson that is running (tutorial.py)
+        self.tutorial: Optional[Tutorial] = None            # the lesson that is running
         self.auto_close = auto_close
         self.errors: list[str] = []
         self.session: Optional[GameSession] = None
@@ -180,6 +181,8 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
             return "break"
         if self.panels.key(event.keysym, bool(getattr(event, "state", 0) & 0x1)):
             return "break"
+        if self.tutorial is not None and self.tutorial.key(event.keysym):
+            return "break"
         if event.keysym == "question":
             self.show_shortcuts()
             return "break"
@@ -226,6 +229,16 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         else:
             self._set_up()
 
+    def learn(self) -> None:
+        """Starts the tutorial."""
+        self.start(lesson_config())
+
+    def start_lesson(self) -> None:
+        if self.session is not None and not self.session.over:
+            self.panels.open(question("Leave the game you are playing?", "Learn to play", self.learn, "Keep playing"))
+        else:
+            self.learn()
+
     def _set_up(self) -> None:
         def begin(config: GameConfig) -> None:
             if config.humans and "house" in config.bots:
@@ -253,7 +266,11 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         for panel in list(self.panels.stack):
             panel.close()
         self.confirm_panel = None
-        self.config = config
+        if config.lesson is None:                 # (the next game starts from the settings of the last real one)
+            self.config = config
+        if self.tutorial is not None:
+            self.tutorial.stop()
+        self.tutorial = Tutorial(self) if config.lesson is not None else None
         config.bargaining = config.bargaining and self.bargaining.get()
         session = GameSession(config, evolved=self.evolved)
         session.asks = True
@@ -314,6 +331,8 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self.bubbles.place()
         self.place_deal_marks()
         self.hints.place()
+        if self.tutorial is not None:
+            self.tutorial.place()
         catalog = None if session.spectating else session.catalog()
         if catalog is not None and flow is not None:
             self.show_places(catalog.flow_zones())

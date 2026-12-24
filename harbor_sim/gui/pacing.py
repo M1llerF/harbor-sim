@@ -51,6 +51,11 @@ class Thought:
 
 
 class Pacing:
+    @property
+    def pausing(self) -> str:
+        """When rivals wait for Next: after each "move" (always in the tutorial), each "turn", or "off"."""
+        return "move" if self.tutorial is not None else self.stepping.get()
+
     def toggle_pause(self) -> None:
         self.paused.set(not self.paused.get())
         self.chrome.refresh()
@@ -88,8 +93,8 @@ class Pacing:
         If rivals play on by themselves every move stays too, long enough to read (`_reading_ms`). Only at a
         very short bot delay is the game being skimmed, and nothing waits."""
         session, last, now = self.session, self.session.recaps.last, self.session.recaps.current
-        skimming = self.stepping.get() == "off" and self.delay.get() < MIN_DELAY
-        by_move = self.stepping.get() != "turn" and not skimming
+        skimming = self.pausing == "off" and self.delay.get() < MIN_DELAY
+        by_move = self.pausing != "turn" and not skimming
         if last is not None and last is not self.told:                     # a turn has just ended
             self.skipping = False
             if last.seat in session.humans or session.over or skimming or by_move and last.steps and not self._news(last):
@@ -118,7 +123,7 @@ class Pacing:
         if not self.holding:
             if session.over or session.bots_may_act:
                 self._schedule_tick(0 if self.rushing else delay if wait is None else wait)
-        elif self.stepping.get() == "off" and not self.paused.get():
+        elif self.pausing == "off" and not self.paused.get():
             self._cancel_tick()
             self.after_id = self.root.after((wait or 0) + self._reading_ms(), self.next)
 

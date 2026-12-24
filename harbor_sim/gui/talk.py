@@ -145,7 +145,7 @@ class TalkBubbles:
         if delivery is None or not delivery.waiting and not mine:
             if any(speech.kind in ABOUT_BIDS for speech, *_ in self.showing.values()):
                 self.silence()
-        if not self.app.talking.get():           # only what is said to you
+        if not self.app.talking.get() or self.app.tutorial is not None:           # only what is said to you
             new = [speech for speech in new if speech.kind in DEALS and speech.to is not None and {speech.seat, speech.to} & set(session.humans)]
         if not new:
             return

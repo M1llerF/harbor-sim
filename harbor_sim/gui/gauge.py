@@ -76,7 +76,7 @@ class Gauge:
     def start(self) -> None:
         """For a new game."""
         self.reviews, self.on, self._levels = {}, False, {}
-        if self.app.judging.get() and self.app.session is not None and not self.app.session.spectating:
+        if self.app.judging.get() and self.app.tutorial is None and self.app.session is not None and not self.app.session.spectating:
             HOUSE_BOT.start()
             self.on = not HOUSE_BOT.problem
         self.look()
