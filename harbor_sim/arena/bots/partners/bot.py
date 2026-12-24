@@ -27,7 +27,7 @@ from harbor_sim.decisions import ChooseAction, ChooseBid
 from harbor_sim.engine import IllegalMove, step
 from harbor_sim.interact.suggest import counter
 from harbor_sim.moves import Bid, FactoryPurchase, HarborPurchase, Produce, Reprice, Sail
-from harbor_sim.parley import COUNTERS, Act, Deed, Message, Term, did
+from harbor_sim.parley import COUNTERS, Act, Deed, Message, Term, did, settled
 from harbor_sim.state import Location, Side, total
 
 OFFER_CHANCE, CLAIM_CHANCE = 0.5, 0.15
@@ -165,7 +165,10 @@ class Partner:
 
     def _answer(self, offer, obs):
         def reply(act, **terms):
-            return Message(obs.seat, act, offer.speaker, about=offer.number, **terms)
+            return Message(obs.seat, act, offer.speaker, about=offer.number, pick=pick if act is Act.ACCEPT else None, **terms)
+        leader = self._leader(obs)
+        pick = leader if leader in offer.choices else next(iter(offer.choices), None)
+        offer = settled(offer, pick)
         if offer.is_open and self.character != "refuser":
             named = counter(offer, obs.view.state)
             return reply(Act.DECLINE) if named is None else named

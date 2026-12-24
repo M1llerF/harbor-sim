@@ -16,7 +16,7 @@ import numpy as np
 from ..components import COLORS, SCORING_CARDS
 from ..feelings import Feelings
 from ..interact.suggest import shorter
-from ..parley import COUNTERS, OPEN as UNNAMED, REFRAINS, Act, Deed, Message, Span, Term, filled
+from ..parley import COUNTERS, OPEN as UNNAMED, REFRAINS, Act, Deed, Message, Span, Term, filled, settled
 from ..state import Side
 from . import bridge
 from .people import Rival, squashes
@@ -282,7 +282,7 @@ class Brain:
                 elif m.act is Act.ACCEPT:
                     self.asked = {key: turn for key, turn in self.asked.items() if key[0] != m.speaker}
             if m.act is Act.ACCEPT and offer is not None:
-                deal = Deal(offer, m.turn, self.lib, state)
+                deal = Deal(settled(offer, m.pick), m.turn, self.lib, state)
                 self.deals.append(deal)
                 if self.seat in deal.sides:
                     self._study(deal, state)
@@ -687,6 +687,14 @@ class Brain:
 
     def answer(self, state, offer, seconds):
         p, r = self.policy, offer.speaker
+        if offer.choices:                                 # one of several companies: the one that suits us best, played out
+            ways = [settled(offer, seat) for seat in offer.choices]
+            half = lambda term, who: NONE if term is None or term.deed is Deed.OPEN else to_native(term, who)  # noqa: E731
+            halves = [sorted((half(way.ask, self.seat), half(way.give, r)), key=lambda t: t[0] < 0) for way in ways]
+            gains = self.judge(state, [pair(*two, state.turn)[0] for two in halves], [r] * len(ways), seconds * .4)
+            k = int(gains[:, 0].argmax())
+            said = self.answer(state, ways[k], seconds * .6)
+            return replace(said, pick=offer.choices[k]) if said.act is Act.ACCEPT else said
         no, yes = (Message(self.seat, act, r, None, None, offer.number) for act in (Act.DECLINE, Act.ACCEPT))
         if offer.is_open:
             return self._fill(state, offer, seconds) or self._for_less(state, offer, seconds)

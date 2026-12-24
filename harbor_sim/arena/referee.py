@@ -27,7 +27,7 @@ from ..engine import IllegalMove, apply_events, final_scores, winners
 from ..movegen import SimplePricing, legal_moves
 from ..decisions import ChooseAction, ChooseBid
 from ..moves import EndTurn, Move
-from ..parley import Act, Pact, Parley, from_json, to_json
+from ..parley import Act, Pact, Parley, from_json, settled, to_json
 from ..state import GameState, setup_game
 from . import sandbox
 from .codec import CodecError, decode_move, dumps, encode_move, loads
@@ -404,7 +404,7 @@ class _Table:
                 talk.counters += said.about is not None
             elif said.act is Act.ACCEPT:
                 talk.accepts += 1
-                self.pacts.append(Pact(self.parley.messages[said.about], said.turn, self.state))
+                self.pacts.append(Pact(settled(self.parley.messages[said.about], said.pick), said.turn, self.state))
                 self.running.append(self.pacts[-1])
             elif said.act is Act.DECLINE:
                 talk.declines += 1

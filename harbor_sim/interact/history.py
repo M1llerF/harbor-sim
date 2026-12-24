@@ -14,7 +14,7 @@ from typing import Iterable, Optional, Sequence
 from ..components import COLORS, Color
 from ..events import BidsRevealed, CashPaid, ContainersMoved
 from ..moves import AcceptBid, BuyOut, EndTurn, FactoryPurchase, HarborPurchase, Produce, Sail
-from ..parley import BROKEN, EXPIRED, KEPT, LAPSED, Act, Deed, Message, Pact, Parley, Term, shades
+from ..parley import BROKEN, EXPIRED, KEPT, LAPSED, Act, Deed, Message, Pact, Parley, Term, settled, shades
 from ..state import GameState
 from ..zones import ZoneKind
 from . import wording
@@ -171,9 +171,11 @@ def _thread(chain: list[Message], deals: dict[int, Pact], waiting: set[int], par
     first, last = chain[0], chain[-1]
     offer = next(message for message in reversed(chain) if message.act is Act.OFFER)
     lines = [Line(m.turn, m.speaker, "counter" if m.act is Act.OFFER and m.about is not None else m.act.value,
-                  wording.sentence(m.ask, m.give, companies) if m.act is Act.OFFER else "Yes." if m.act is Act.ACCEPT else "No.", m.number)
+                  wording.sentence(m.ask, m.give, companies) if m.act is Act.OFFER else "No." if m.act is Act.DECLINE else
+                  "Yes." if m.pick is None else f"Yes, {companies[m.pick]}.", m.number)
              for m in chain]
     pact = deals.get(offer.number) if last.act is Act.ACCEPT else None
+    offer = settled(offer, last.pick)
     sides = {"asked": (offer.to, offer.speaker, offer.ask), "given": (offer.speaker, offer.to, offer.give)}
     fates, status = {}, WAITING if last.number in waiting else REFUSED if last.act is Act.DECLINE else (
         REPLACED if last.act is Act.OFFER and parley.instead_of(last) is not None else UNANSWERED)

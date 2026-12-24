@@ -13,7 +13,7 @@ from typing import Optional, Sequence, Union
 
 from ..components import COLORS, Color
 from ..parley import (AWAITED, BROKEN, EXPIRED, KEPT, OPEN, REFRAINS, Act, Deed, Duty, Message, Pact, Span, Term, at_once, held, on_offer,
-                      possible, shades)
+                      possible, settled, shades)
 from ..state import GameState, Side
 
 PRICE = "{price}"
@@ -39,6 +39,7 @@ ABOUT = {Deed.LOVES: "{who} loves {color}", Deed.HATES: "{who} hates {color}", D
 # Without a price, for the other one to name. All others only lose the words for it.
 UNPRICED = {ASK[Deed.BID]: "Bid on my cargo", GIVE[Deed.BID]: "I bid on yours",
             ASK[Deed.LOWER]: "Lower the prices in your {where}", GIVE[Deed.LOWER]: "I lower the prices in my {where}"}
+PICK_ONE = ", you pick which one"
 NAME_IT = {Deed.BID: ", you say how much", Deed.LOWER: ", you say how low"}      # and otherwise the price
 DEAL = {Deed.SELL: "{n}{color} at {price}", Deed.MAKE: "some {color}", Deed.BUY: "a purchase of {n}{color} at {price}",
         Deed.SHIP: "a trip with {color}", Deed.BID: "a bid of {price}", Deed.PASS: "a quiet Bank",
@@ -63,7 +64,7 @@ def facts(term: Term, companies: Sequence[str]) -> dict[str, str]:
     price = "an open price" if term.price is OPEN else f"${term.price}"
     return {"n": "" if term.count is OPEN or term.count < 2 else f"{term.count} of " if any_color else f"{term.count} ",
             "color": shades(term.colors) if term.colors else "", "price": price, "amount": price,
-            "who": "(nobody yet)" if term.seat == () else " and ".join(companies[seat] for seat in term.seats), "where": term.side.value if term.side else ""}
+            "who": "(nobody yet)" if term.seat == () else (" or " if term.either else " and ").join(companies[seat] for seat in term.seats), "where": term.side.value if term.side else ""}
 
 
 def parts(pattern: str, term: Term, companies: Sequence[str]) -> list[Part]:
@@ -83,6 +84,8 @@ def parts(pattern: str, term: Term, companies: Sequence[str]) -> list[Part]:
         found.append(", you say how many" + " and at what price" * (term.price is OPEN))
     elif term.price is OPEN:
         found.append(NAME_IT.get(term.deed, ", name your price"))
+    elif term.either:
+        found.append(PICK_ONE)
     return found
 
 
@@ -105,13 +108,13 @@ def phrase(ask: Optional[Term], give: Optional[Term], companies: Sequence[str]) 
     if give.deed is Deed.OPEN:
         return _joined(_timed(ask, said, first), ". ", GIVE[Deed.OPEN])
     if give == ask:
-        return _joined([BOTH], parts(WILL[ask.deed], ask, companies), last)
+        return _joined([BOTH], _timed(ask, parts(WILL[ask.deed], ask, companies), last))
     return _joined(_timed(ask, said, first), ", and " if at_once(ask, give) else ", then ", _timed(give, parts(GIVE[give.deed], give, companies), last))
 
 
 def _timed(term: Term, said: list[Part], time: str) -> list[Part]:
     """A phrase with its time, which comes before what the other one is to name."""
-    return [*said[:-1], time, said[-1]] if term.price is OPEN or term.count is OPEN else [*said, time]
+    return [*said[:-1], time, said[-1]] if term.is_open or term.either else [*said, time]
 
 
 def _joined(*pieces) -> list[Part]:
@@ -262,6 +265,7 @@ def record(kept: int, broken: int) -> str:
 def plain(message: Message, offer: Optional[Message], companies: Sequence[str]) -> str:
     """What a person says at the click of a button. `offer`: the one that an answer is about."""
     if message.act in (Act.ACCEPT, Act.DECLINE):
+        offer = settled(offer, message.pick)
         until = timing(offer.ask, "my")
         return f"Deal, I will {will(offer.ask, companies)}{until and ' ' + until}." if message.act is Act.ACCEPT else "No deal."
     return sentence(message.ask, message.give, companies)

@@ -21,7 +21,7 @@ from ..components import LOAN_AMOUNT
 from ..decisions import ChooseAction, ChooseBid
 from ..moves import Bid
 from ..parley import (BROKEN, EXPIRED, KEPT, LAPSED, REFRAINS, Act, Deed, Duty, Message, Pact, Parley, Span, Term, bought, bought_from, breaks,
-                      for_sale, on_offer, shades)
+                      for_sale, on_offer, settled, shades)
 from ..state import GameState, Side
 from . import wording
 from .table_talk import TableTalk
@@ -223,7 +223,7 @@ class Bargains:
         elif said.act is Act.OFFER and said.speaker in self.people and said.to in self.people:
             self._asked.append(said)
         elif said.act is Act.ACCEPT:
-            self.running.append(Pact(offer, said.turn, state))
+            self.running.append(Pact(settled(offer, said.pick), said.turn, state))
             self.pacts.append(self.running[-1])
         self.talk.utter(said, offer, state, lines, self.people)
         if offer is not None and said.to in self.people and not self.present(said.to):
@@ -233,7 +233,7 @@ class Bargains:
     def _answered(self, said: Message, offer: Message, state: GameState) -> None:
         """The answer to an offer, for somebody who made it in an earlier turn of theirs."""
         who, mine = self.talk.companies[said.speaker], self.news[said.to]
-        answer = {Act.ACCEPT: "said yes.", Act.DECLINE: "said no."}.get(
+        answer = {Act.ACCEPT: "said yes." if said.pick is None else f"said yes, and picked {self.talk.companies[said.pick]}.", Act.DECLINE: "said no."}.get(
             said.act, "wants something else for it.")
         part = self.part(self.running[-1], said.to, state) if said.act is Act.ACCEPT else ""
         told = f"{who} {answer}" + (f" Your part: {part}" if part else "")

@@ -34,7 +34,8 @@ from . import lettering
 DIAL = 9                                      # the width of a - or a + beside a price
 FATES = {KEPT: marks.KEPT, BROKEN: marks.BROKEN, EXPIRED: marks.EXPIRED, LAPSED: marks.LAPSED}     # what became of a deal
 OTHERS_SHOWN = 6                              # lines of the others' talk that somebody sees who takes the controls
-TALK_KEYS = frozenset({"t", "d", "y", "n", "o", "question"})     # what the table still does while a panel for talk is open
+PICKS = "YUI"                                                   # a yes to an offer that lets you pick one of several companies
+TALK_KEYS = frozenset({"t", "d", "y", "u", "i", "n", "o", "question"})     # what the table still does while a panel for talk is open
 MARK = (11, 12)                               # where the mark stands on a company panel: at the logo, as the numbers need the rest
 
 
@@ -351,10 +352,12 @@ class Bargaining:
     def answers(self, offer: Message) -> list[tuple[str, str, Callable[[], object]]]:
         """What can be said to an offer: (words, key, what it does). One that leaves something open cannot simply be taken."""
         me, them, number = offer.to, offer.speaker, offer.number
-        found = [("Yes", "Y", lambda: self.say(Message(me, Act.ACCEPT, them, about=number)))] if not offer.is_open else []
+        say = lambda pick=None: self.say(Message(me, Act.ACCEPT, them, about=number, pick=pick))  # noqa: E731
+        found = [] if offer.is_open else [("Yes", "Y", say)] if not offer.choices else [
+            (f"Yes, {self.session.companies[seat]}", key, lambda seat=seat: say(seat)) for key, seat in zip(PICKS, offer.choices)]
         found.append(("No", "N", lambda: self.say(Message(me, Act.DECLINE, them, about=number))))
         if self.session.bargains.parley.depth(offer) < COUNTERS:
-            found.insert(0 if offer.is_open else 2, ("Your offer" if offer.is_open else "Other terms", "O", lambda: self.counter(offer)))
+            found.insert(0 if offer.is_open else len(found), ("Your offer" if offer.is_open else "Other terms", "O", lambda: self.counter(offer)))
         return found
 
     def answer(self, key: str) -> None:

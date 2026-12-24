@@ -5,7 +5,8 @@ hears of it. Everyone at the table hears every message, as around a real board. 
 said: it may be a lie, and it never says more about the game than its speaker chose to.
 
 An offer asks one player for a `Term` and may give one in return ("Sell red for $2 and I buy 2"). The other one takes
-it, turns it down, or answers with another offer. A term may allow several colours, any of which will do, and it may
+it, turns it down, or answers with another offer. A term may allow several colours, any of which will do. A boycott may
+name several companies and let the one who is asked pick one of them, which their yes says (`pick`, `settled`). A term may
 leave its price, its count or the whole return `OPEN` for the other one to name. Then a yes is no answer: they name it in
 an offer of their own (`filled`). The same offer to several players is one message for each, with the same `group`.
 A claim is a remark about cards, money or a rival, the speaker's own or somebody else's.
@@ -52,7 +53,7 @@ class Deed(str, Enum):
     SHIP = "ship"        # takes `color` to Container Island
     BID = "bid"          # bids `price` or more on the next delivery of `seat`
     PASS = "pass"        # places no bid at the Bank
-    SHUN = "shun"        # buys nothing from `seat`, or from any of them
+    SHUN = "shun"        # buys nothing from `seat`, or from any of them, or from `either` one of them
     RUSH = "rush"        # takes `color` out of the supply, to end the game sooner
     LOWER = "lower"      # asks `price` or less for everything in the `side` store
     VISIT = "visit"      # docks at the harbor of `seat`
@@ -101,7 +102,8 @@ KEPT, BROKEN, EXPIRED, LAPSED = "kept", "broken", "expired", "lapsed"        # w
 class Term:
     """`turns` is how many whole turns of its doer it may take, or how many it lasts if it is about not doing something.
     `span` says how they count, or what else ends it. Several colours are a tuple, and any mix of them will do. Several
-    seats are one too, for a boycott of them all. A tuple of one is the same as the one itself."""
+    seats are one too, for a boycott of them all, or if it is `either` of just one, which whoever is asked picks. A tuple of
+    one is the same as the one itself."""
     deed: Deed
     color: Union[Color, tuple[Color, ...], None] = None
     side: Optional[Side] = None
@@ -110,6 +112,7 @@ class Term:
     count: Union[int, Open] = 1
     turns: int = 1
     span: Span = Span.TURNS
+    either: bool = False
 
     def __post_init__(self):
         for name, order in (("color", COLORS.index), ("seat", int)):
@@ -117,6 +120,8 @@ class Term:
             if isinstance(value, tuple):
                 values = tuple(sorted(set(value), key=order))
                 object.__setattr__(self, name, values[0] if len(values) == 1 else values)
+        if self.either and not isinstance(self.seat, tuple):
+            object.__setattr__(self, "either", False)                  # there is nothing to pick
 
     @property
     def colors(self) -> tuple[Color, ...]:
@@ -159,7 +164,8 @@ class Term:
 @dataclass(frozen=True)
 class Message:
     """`to` is None for a remark to everyone. `ask` is what `to` should do, `give` what the speaker promises or claims.
-    `about` is the number of the offer that this answers. `number` and `turn` are filled in by the `Parley`. `group` is
+    `about` is the number of the offer that this answers. `pick` is the company that a yes chooses, where the offer lets
+    it choose. `number` and `turn` are filled in by the `Parley`. `group` is
     for the same offer to several players: give each of its messages one, and the `Parley` makes it the number of the
     first of them."""
     speaker: int
@@ -171,6 +177,7 @@ class Message:
     number: int = -1
     turn: int = 0
     group: Optional[int] = None
+    pick: Optional[int] = None
 
     @property
     def terms(self) -> tuple[Term, ...]:
@@ -182,6 +189,11 @@ class Message:
         return any(term.is_open for term in self.terms)
 
     @property
+    def choices(self) -> tuple[int, ...]:
+        """The companies one of which a yes has to pick. None if there is nothing to pick."""
+        return next((term.seats for term in self.terms if term.either), ())
+
+    @property
     def simple(self) -> bool:
         return all(term.simple for term in self.terms)
 
@@ -189,6 +201,14 @@ class Message:
     def subject(self) -> int:
         """Whom a claim is about."""
         return self.speaker if self.give.seat is None else self.give.seat
+
+
+def settled(offer: Message, pick: Optional[int]) -> Message:
+    """An offer as it was agreed on: a boycott of the company that was picked."""
+    if pick is None or not offer.choices:
+        return offer
+    ask, give = (replace(term, seat=pick, either=False) if term is not None and term.either else term for term in (offer.ask, offer.give))
+    return replace(offer, ask=ask, give=give)
 
 
 def filled(offer: Message, price: Optional[int] = None, count: Optional[int] = None, term: Optional[Term] = None) -> Message:
@@ -227,7 +247,7 @@ class Parley:
             return "it makes no sense"
         if message.act is Act.OFFER and (problem := self._nonsense(message)):
             return problem
-        if message.act is not Act.OFFER and terms:
+        if message.act is not Act.OFFER and terms or message.act is not Act.ACCEPT and message.pick is not None:
             return "it makes no sense"
         if message.about is None:
             if message.act is not Act.OFFER:
@@ -242,6 +262,8 @@ class Parley:
             return "that offer is no longer open"
         if message.act is Act.ACCEPT and offer.is_open:
             return "they want you to name something, so answer with an offer"
+        if message.act is Act.ACCEPT and message.pick not in (offer.choices or (None,)):
+            return "say which company you pick"
         if message.act is Act.OFFER and self.depth(offer) >= COUNTERS:
             return "take it or leave it"
         if message.is_open and (offer.is_open or self.depth(offer) + 1 >= COUNTERS):
@@ -260,6 +282,8 @@ class Parley:
             return "say what you would do for it, or ask what they want"
         if any(term is not None and term.deed is Deed.SHUN and doer in term.seats for term, doer in ((ask, offer.to), (give, offer.speaker))):
             return "nobody can boycott themselves"
+        if len({term.seats for term in offer.terms if term.either}) > 1:
+            return "let them pick from the same companies on both sides"
         return ""
 
     def offers_left(self, who: int, state: GameState) -> int:
@@ -658,10 +682,10 @@ def to_json(message: Message) -> dict:
     def term(value: Optional[Term]):
         if value is None:
             return None
-        said = [value.deed, value.color, value.side, value.price, value.seat, value.count, value.turns, value.span]
-        return [plain(part) for part in said[:8 if value.span is not Span.TURNS else 7 if value.turns > 1 else 6]]
+        said = [value.deed, value.color, value.side, value.price, value.seat, value.count, value.turns, value.span, value.either]
+        return [plain(part) for part in said[:9 if value.either else 8 if value.span is not Span.TURNS else 7 if value.turns > 1 else 6]]
     return {"act": message.act.value, "to": message.to, "ask": term(message.ask), "give": term(message.give), "about": message.about,
-            **({"group": message.group} if message.group is not None else {})}
+            **{name: value for name in ("group", "pick") if (value := getattr(message, name)) is not None}}
 
 
 def from_json(speaker: int, obj) -> Message:
@@ -685,11 +709,13 @@ def from_json(speaker: int, obj) -> Message:
     def term(value) -> Optional[Term]:
         if value is None:
             return None
-        deed, color, side, price, seat, count, turns, span = (*value, *(1, Span.TURNS)[len(value) - 6:]) if len(value) < 8 else value
+        deed, color, side, price, seat, count, turns, span, either = (*value, *(1, Span.TURNS, False)[len(value) - 6:]) if len(value) < 9 else value
+        if type(either) is not bool:
+            raise ValueError("not yes or no")
         return Term(Deed(deed), several(color, Color), None if side is None else Side(side), amount(price),
-                    several(seat, lambda one: number(one, False)), amount(count, False), number(turns, False), Span(span))
+                    several(seat, lambda one: number(one, False)), amount(count, False), number(turns, False), Span(span), either)
     try:
         return Message(speaker, Act(obj["act"]), number(obj["to"]), term(obj["ask"]), term(obj["give"]), number(obj["about"]),
-                       group=number(obj.get("group")))
+                       group=number(obj.get("group")), pick=number(obj.get("pick")))
     except (AttributeError, KeyError, TypeError, ValueError) as error:
         raise ValueError(f"not a message: {error}") from error

@@ -11,7 +11,7 @@ from harbor_sim.engine import apply_events
 from harbor_sim.interact import wording
 from harbor_sim.interact.own_offer import OwnOffer
 from harbor_sim.moves import AcceptBid, Bid, EndTurn, FactoryPurchase, Reprice
-from harbor_sim.parley import (BROKEN, EXPIRED, KEPT, LAPSED, OPEN, Act, Deed, Message, Pact, Parley, Span, Term, filled, from_json,
+from harbor_sim.parley import (BROKEN, EXPIRED, KEPT, LAPSED, OPEN, Act, Deed, Message, Pact, Parley, Span, Term, filled, from_json, settled,
                                to_json)
 from harbor_sim.state import Side
 
@@ -356,3 +356,18 @@ def test_the_house_bot_and_the_simple_ones_say_no_to_what_they_cannot_weigh():
             session.play(EndTurn()) if session.human_to_move else session.bot_step()
         answer = next(m for m in session.bargains.parley.messages if m.about is not None)
         assert answer.act is Act.DECLINE and not session.bargains.mute and not getattr(session.agents[1], "talk_errors", 0)
+
+
+def test_a_boycott_may_let_the_one_who_is_asked_pick_the_company():
+    state, talk = game(5), Parley(5)
+    one = Term(Deed.SHUN, seat=(2, 3), either=True)
+    offer = talk.say(Message(0, Act.OFFER, 1, one, one), state)
+    assert from_json(0, json.loads(json.dumps(to_json(offer)))) == Message(0, Act.OFFER, 1, one, one) and offer.choices == (2, 3)
+    assert wording.sentence(one, one, "ABCDE") == "Let's both buy nothing from C or D, you pick which one."
+    assert talk.refusal(Message(0, Act.OFFER, 2, one), state) == "nobody can boycott themselves"
+    assert "same companies" in talk.refusal(Message(1, Act.OFFER, 0, one, Term(Deed.SHUN, seat=(2, 4), either=True), about=0), state)
+    for pick in (None, 1):
+        assert talk.refusal(Message(1, Act.ACCEPT, 0, about=0, pick=pick), state) == "say which company you pick"
+    yes = from_json(1, to_json(talk.say(Message(1, Act.ACCEPT, 0, about=0, pick=3), state)))
+    pact = Pact(settled(offer, yes.pick), state.turn, state)
+    assert pact.offer.ask == pact.offer.give == Term(Deed.SHUN, seat=3) and Term(Deed.SHUN, seat=(2,), either=True) == Term(Deed.SHUN, seat=2)

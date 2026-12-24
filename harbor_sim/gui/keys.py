@@ -108,7 +108,8 @@ KEYS: tuple[Key, ...] = (
     Key(("F10",), frozenset(M), "menu"),
     Key(("t",), frozenset(M), "bargain"),
     Key(("d",), frozenset(M), "deals"),
-    Key(("y",), frozenset(M), "answer", "Y"), Key(("n",), frozenset(M), "answer", "N"), Key(("o",), frozenset(M), "answer", "O"),
+    Key(("y",), frozenset(M), "answer", "Y"), Key(("u",), frozenset(M), "answer", "U"), Key(("i",), frozenset(M), "answer", "I"),
+    Key(("n",), frozenset(M), "answer", "N"), Key(("o",), frozenset(M), "answer", "O"),
 )
 KEY_OF = {row.arg: {"plus": "+", "minus": "-"}.get(row.keys[0], row.keys[0].upper())      # (the first key named for it)
           for row in reversed(KEYS) if row.command == "action"}

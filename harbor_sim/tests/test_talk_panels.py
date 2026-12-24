@@ -54,7 +54,7 @@ def test_common_offers_can_be_made_with_the_keyboard_alone_and_the_table_stays_a
         assert session.committed.players[0].cash == before and session.turn is None and session.flow is None
     for seat in (1, 2):                                               # two red, name your price. Then a boycott of the two others
         window.bargain(seat)
-        press("0 s Down 2 Down r Down plus Right Return" if seat == 1 else "0 b b b b Down p p Down Right plus minus Right Right Return")
+        press("0 s Down 2 Down r Down plus Right Return" if seat == 1 else "0 b b b b Down p p Down Down Right plus minus Right Right Return")
         assert not window.panels.stack
     red, boycott = said
     assert (red.ask.deed, red.ask.count, red.ask.color, red.ask.price) == (Deed.SELL, 2, Color.RED, OPEN)
@@ -121,3 +121,31 @@ def test_the_pages_of_a_company_show_deals_numbers_and_what_was_said(window):   
     window.panels.top.open_page("profile")
     window.panels.top.refresh()
     assert "hearsay" in words() and "Deals made" in words()
+
+
+def test_whoever_is_asked_can_pick_the_company_of_a_boycott(window):              # noqa: F811
+    session = _quiet(window)
+    talk, said = session.bargains, session.bargains.parley.messages
+    window.bargain(2)
+    window.own_offer()
+    panel = window.panels.top
+
+    def click(row, k):
+        panel.click(*[hot for hot in panel.hot if hot.name == row][k].rect.center)
+    click("ask", 9)
+    click("ask seat", 0)
+    assert not [hot for hot in panel.hot if hot.name == "ask either"]     # with one company there is nothing to pick
+    click("ask seat", 1)
+    click("ask either", 1)
+    click("In return I", 0)
+    click("give", 8)                                                  # not outbid you
+    panel.key("Return")
+    assert said[-1].ask.either and said[-1].ask.seats == (1, 3)
+    talk.say(Message(2, Act.ACCEPT, 0, about=0, pick=3), session.committed, 0)
+    assert talk.running[-1].offer.ask == Term(Deed.SHUN, seat=3)
+    talk.say(Message(1, Act.OFFER, 0, Term(Deed.SHUN, seat=(2, 3), either=True), Term(Deed.YIELD, seat=0)), session.committed, 0)
+    window.refresh()
+    assert [key for _, key, _ in window.answers(said[-1])] == ["Y", "U", "N", "O"]
+    window.keys.key(type("Event", (), {"keysym": "u", "state": 0}))
+    assert (said[-1].act, said[-1].pick) == (Act.ACCEPT, 3) and talk.running[-1].offer.ask.seat == 3
+    assert "Yes, " in session.past.threads[-1].lines[1].words

@@ -18,7 +18,7 @@ from ..decisions import ChooseAction, ChooseBid
 from ..engine import IllegalMove, step
 from ..feelings import Feelings
 from ..moves import (Bid, BuildFactory, FactoryPurchase, HarborPurchase, Move, Produce, Reprice, Sail)
-from ..parley import OPEN, REFRAINS, SHOWN, Act, Deed, Message, Pact, Span, Term, breaks, did, filled, patience
+from ..parley import OPEN, REFRAINS, SHOWN, Act, Deed, Message, Pact, Span, Term, breaks, did, filled, patience, settled
 from ..state import GameState, Location, LotKind, Side, total
 from ..view import determinize
 from .suggest import USUAL, Spot, agreed, counter, ideas, in_stock, shorter, standing
@@ -94,7 +94,7 @@ class SmallTalker:
         if message.act is Act.OFFER and message.to == self.seat:
             self.open[message.number] = message
         elif message.act is Act.ACCEPT:
-            offer = self.heard[message.about]
+            offer = settled(self.heard[message.about], message.pick)
             for seat in (seat for term in offer.terms if term.deed is Deed.SHUN for seat in term.seats):
                 self.shunned[seat] = message.turn + state.num_players * round(self._length(next(t for t in offer.terms if seat in t.seats)) + 1)
             if self.seat in (offer.speaker, offer.to) and offer.number not in self.over:
@@ -125,12 +125,16 @@ class SmallTalker:
             self.word.append(Promise(term, set()))
 
     def _answer(self, offer: Message, state: GameState) -> Message:
+        if offer.choices:                                     # the one that suits me best
+            one = max((settled(offer, seat) for seat in offer.choices), key=lambda o: self._good(o, state))
+            said = self._answer(one, state)
+            return replace(said, pick=next(t for t in one.terms if t.deed is Deed.SHUN).seat) if said.act is Act.ACCEPT else said
         if offer.is_open:
             offer = in_stock(offer, state)
             named = next(filter(None, (self._name(one, state) for one in (offer, *shorter(offer)))), None)
             return named or Message(self.seat, Act.DECLINE, offer.speaker, about=offer.number)
         price = self._cost(offer.ask, state)
-        gain = 0.0 if offer.give is None else self._trust(offer.speaker) * self._gain(offer.give, offer.speaker, state)
+        gain = self._hope(offer, state)
         yes = Message(self.seat, Act.ACCEPT, offer.speaker, about=offer.number)
         if price is not None and gain - price + self.rng.uniform(-0.4, 0.4) >= 0:
             self._promise(offer.ask, offer.speaker)
@@ -146,6 +150,14 @@ class SmallTalker:
                 if worse is not None and self._gain(better.ask, offer.speaker, state) - worse >= -0.2:
                     return better
         return Message(self.seat, Act.DECLINE, offer.speaker, about=offer.number)
+
+    def _hope(self, offer: Message, state: GameState) -> float:
+        """What the other half brings, as far as they are believed."""
+        return 0.0 if offer.give is None else self._trust(offer.speaker) * self._gain(offer.give, offer.speaker, state)
+
+    def _good(self, offer: Message, state: GameState) -> float:
+        cost = self._cost(offer.ask, state)
+        return self._hope(offer, state) - (99.0 if cost is None else cost)
 
     def _name(self, offer: Message, state: GameState) -> Optional[Message]:
         """An offer that leaves something to me, with what I want for it: good for me, but not too good to be taken."""

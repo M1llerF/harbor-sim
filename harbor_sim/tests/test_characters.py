@@ -2,7 +2,11 @@
 
 from types import SimpleNamespace
 
+import numpy as np
+import pytest
+
 from harbor_sim.agents import HeuristicAgent
+from harbor_sim.ai import bridge
 from harbor_sim.ai.brain import LOYAL
 from harbor_sim.components import PlayerColor
 from harbor_sim.gui.dialogs import Setup
@@ -52,7 +56,7 @@ def test_characters_like_each_other_and_the_strong_one_bargains(monkeypatch):
     for _ in range(3):
         duchess.feelings.settled(1, True)
     assert "Mr. Crane" in session.likes(0)[0]
-    for _ in range(120):
+    while not session.over and session.moves_played < 120:
         while session.talker is not None:
             session.words_play(session.talker, session.words_choice()())
         session.bot_step()
@@ -109,3 +113,26 @@ def test_what_is_agreed_and_still_to_do_is_not_offered_again():
     again = Term(Deed.SELL, R, Side.HARBOR, 2)
     assert agreed(sale, again, None, 0) and not agreed(sale, again, None, 1)
     assert agreed(sale, None, again, 1) and not agreed(sale, Term(Deed.MAKE, R), None, 0)
+
+
+@pytest.mark.parametrize("give", [Term(Deed.LOWER, side=Side.FACTORY, price=1), Term(Deed.OPEN)])
+def test_a_simple_bot_that_may_pick_whom_to_boycott_says_whom(give):
+    for leader in (2, 3):
+        session = GameSession(GameConfig(players=4, human_seat=0, bots=["heuristic"] * 4, seed=1))
+        session.committed.players[leader].cash += 25
+        assert session.say(Message(0, Act.OFFER, 1, Term(Deed.SHUN, seat=(2, 3), either=True), give))
+        said = session.words_play(1, session.words_choice()())[0]
+        assert said.pick == leader if said.act is Act.ACCEPT else said.give == Term(Deed.SHUN, seat=leader)
+
+
+@needs_house_bot
+def test_the_strong_bot_picks_the_company_it_gains_most_from(monkeypatch):
+    monkeypatch.setattr(bots, "HOUSE_SECONDS", 0.02)
+    session = GameSession(GameConfig(players=4, human_seat=0, bots=["house"] * 4, seed=1))
+    brain, state = session.agents[1].brain, bridge.to_native(session.committed)
+    brain.begin(state)
+    monkeypatch.setattr(type(brain), "judge", lambda self, state, pairs, others, seconds: np.array(
+        [[9.0 if row[0].t.seat == 1 << 3 else 1.0, 0.0, 0.3, 0.3] for row in pairs]))
+    one = Message(0, Act.OFFER, 1, Term(Deed.SHUN, seat=(2, 3), either=True), number=0)
+    said = brain.answer(state, one, 0.0)
+    assert (said.act, said.pick) == (Act.ACCEPT, 3)

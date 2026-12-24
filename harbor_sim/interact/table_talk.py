@@ -27,7 +27,7 @@ from ..events import AuctionOutbid, AuctionWon, BidsRevealed, LoanChanged
 from ..feelings import Feelings
 from ..moves import (AcceptBid, BuildFactory, BuildWarehouse, BuyOut, CashBid, EndTurn, FactoryPurchase, HarborPurchase,
                      Move, RaiseBankBid, Sail, StartBankAuction)
-from ..parley import BROKEN, KEPT, OPEN, REFRAINS, Act, Deed, Message, Term, held
+from ..parley import BROKEN, KEPT, OPEN, REFRAINS, Act, Deed, Message, Term, held, settled
 from ..state import GameState, Location, LotKind, total
 from . import voice_lines, wording
 
@@ -402,6 +402,7 @@ class TableTalk:
 
     def _voiced(self, message: Message, offer: Optional[Message], state: GameState) -> str:
         seat, ask, give = message.speaker, message.ask, message.give
+        offer = offer and settled(offer, message.pick)
         if message.act in (Act.ACCEPT, Act.DECLINE):
             special = f"{message.act.value}_{offer.ask.deed.value}"            # (what has no short name has lines of its own)
             said = self._line(seat, special if special in voice_lines.KINDS else message.act.value, {"deal": wording.deal(offer.ask, self.companies),
@@ -433,7 +434,7 @@ class TableTalk:
 
     def _half(self, seat: int, side: str, term: Term) -> str:
         """What is asked for or given, in the speaker's own way. What the other one has to name is asked for plainly."""
-        if not term.is_open:
+        if not term.is_open and not term.either:
             return self._line(seat, f"{side}_{term.deed.value}", self._facts(term))
         return wording.words(wording.parts((wording.ASK if side == "ask" else wording.GIVE)[term.deed], term, self.companies)) + "."
 

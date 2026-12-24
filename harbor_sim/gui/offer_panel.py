@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 from ..components import COLORS
 from ..interact import wording
-from ..interact.own_offer import CHOICES, Half, OwnOffer
+from ..interact.own_offer import ALL_OF, CHOICES, ONE_OF, Half, OwnOffer
 from ..interact.recap import Who
 from ..parley import OPEN, Deed, Pact, Span
 from ..state import Side
@@ -21,8 +21,9 @@ from .tools.pixel.art.deal_marks import ANY_CRATE, EVERYONE
 
 ANY, ALL = Picture.of(ANY_CRATE), Picture.of(EVERYONE)
 SIDES = {Side.FACTORY: "factory", Side.HARBOR: "harbor"}
-LABELS = {"count": "How many", "color": "Colour", "price": "Price", "side": "Store", "seat": "Company", "time": "Time"}
+LABELS = {"count": "How many", "either": "Which", "color": "Colour", "price": "Price", "side": "Store", "seat": "Company", "time": "Time"}
 LABEL_W = 48
+WHICH = {ONE_OF: "one, they pick", ALL_OF: "all of them"}
 OPENS = {"count": "you choose", "price": "name your price"}
 
 
@@ -80,7 +81,7 @@ def offer_panel(app, offer: OwnOffer, send: Callable[[], object], back: Callable
     def face(part: str, value) -> Any:
         if value is OPEN:
             return OPENS[part]
-        return SIDES[value] if part == "side" else (Who(value), companies[value]) if part == "seat" else value if part == "color" else str(value)
+        return WHICH[value] if part == "either" else SIDES[value] if part == "side" else (Who(value), companies[value]) if part == "seat" else value if part == "color" else str(value)
 
     def choice(half: Half, part: str) -> list[Choose]:
         """The faces of one part. What is several has an extra one for all, a price one for leaving it open."""
@@ -106,7 +107,7 @@ def offer_panel(app, offer: OwnOffer, send: Callable[[], object], back: Callable
         return [Choose(key, [(v, face(part, v)) for v in options], value, lambda v: put(half, part, v))]
 
     def details(half: Half) -> list[Row]:
-        return [InLine(choice(half, part), colour_of, LABELS[part], LABEL_W) for part in half.parts]
+        return [InLine(choice(half, part), colour_of, LABELS[part], LABEL_W) for part in half.parts if offer.options(half, part)]
 
     def opened(name: str) -> list[Row]:
         half = halves[name]
@@ -126,7 +127,8 @@ def offer_panel(app, offer: OwnOffer, send: Callable[[], object], back: Callable
                 colors = value if isinstance(value, tuple) else (value,)
                 found += [ANY] if len(colors) == len(COLORS) else colors
             elif part == "seat":
-                found += map(Who, value) if value else ["?"]
+                whom = [Who(seat) for seat in value] or ["?"]
+                found += [piece for seat in whom for piece in ("or", seat)][1:] if half.values["either"] and len(whom) > 1 else whom
             elif part == "price" or part == "count" and value != 1:
                 found.append("?" if value is OPEN else f"${value}" if part == "price" else str(value))
         return Fold(label(name), tuple(found), lambda: unfold(name), colour_of)

@@ -22,7 +22,7 @@ from ..events import BidsRevealed
 from ..movegen import PricingPolicy, SimplePricing, legal_moves
 from ..moves import Bid, Move
 from ..interact.history import History, history
-from ..parley import Act, Message, Pact
+from ..parley import Act, Message, Pact, settled
 from ..state import GameState
 from ..view import determinize
 from .observation import GameInfo, Observation, Record, SealedBid
@@ -72,7 +72,7 @@ class Follower:
             if message.act is Act.OFFER:
                 self.offers[message.number] = message
             elif message.act is Act.ACCEPT:
-                self.pacts.append(Pact(self.offers[message.about], message.turn))
+                self.pacts.append(Pact(settled(self.offers[message.about], message.pick), message.turn))
         if self.state is None:
             self.state = obs.view.state.clone()
             self.queue = [r for r in obs.history if r.turn == self.state.turn and isinstance(r.move, SealedBid)

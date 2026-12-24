@@ -29,6 +29,7 @@ PRICES = {Side.FACTORY: C.FACTORY_LOT_PRICES, Side.HARBOR: C.HARBOR_LOT_PRICES}
 ANY_PRICE = tuple(sorted({*C.FACTORY_LOT_PRICES, *C.HARBOR_LOT_PRICES}))
 ANSWERS = {Deed.SELL: Deed.BUY, Deed.BUY: Deed.SELL, Deed.MAKE: Deed.BUY, Deed.OPEN: Deed.YIELD}      # what one gives for it at first
 SEVERAL = ("color", "seat")            # parts that can have more than one value
+ALL_OF, ONE_OF = False, True           # whether several companies are all boycotted, or one that the others pick
 
 
 @dataclass(frozen=True)
@@ -50,7 +51,7 @@ CHOICES = (
     Choice(Deed.SHIP, "bring to the island", "bring to the island", ("color", "time")),
     Choice(Deed.BID, "bid", "bid", ("price",)),
     Choice(Deed.YIELD, "not outbid me", "not outbid you", ("time",)),
-    Choice(Deed.SHUN, "boycott", "boycott", ("seat", "time")),
+    Choice(Deed.SHUN, "boycott", "boycott", ("seat", "either", "time")),
     Choice(Deed.PASS, "skip the Bank", "skip the Bank", ("time",)),
     Choice(Deed.RUSH, "use up the supply", "use up the supply", ("color", "time")),
 )
@@ -111,6 +112,8 @@ class OwnOffer:
             if value is not OPEN:
                 half.values[part] = (value if isinstance(value, tuple) else (value,)) if part in SEVERAL else value
                 half.own.add(part)
+        if term.either:                          # they let me pick, so I say which one
+            half.values.update(seat=(), either=ALL_OF)
 
     # --- to whom -------------------------------------------------------------------------------------
     @property
@@ -194,7 +197,15 @@ class OwnOffer:
             self._put(self.give, Deed.OPEN)
         if self._priced and self.give.deed is Deed.OPEN:
             self._put(self.give, ANSWERS[self.ask.deed])
+        if part == "either" or part == "seat":
+            self._same_pick(half)
         self._match(half)
+
+    def _same_pick(self, half: Half) -> None:
+        """They pick one company, not two: where both sides leave it to them, it is from the same ones."""
+        other = self.give if half is self.ask else self.ask
+        if half.deed is other.deed is Deed.SHUN and half.values["either"] and other.values["either"]:
+            other.values["seat"] = half.values["seat"]
 
     def toggle(self, half: Half, part: str, value: Any) -> None:
         """One value more or less. A colour that was only a suggestion gives way to the first choice, and so do all colours."""
@@ -232,6 +243,8 @@ class OwnOffer:
                 return tuple(Side)
             case "seat":
                 return tuple(seat for seat in self.rivals if seat not in self.to)
+            case "either":
+                return (ALL_OF, ONE_OF) if len(half.values["seat"]) > 1 else ()
             case "time":
                 return self._times(half)
         if half.deed is Deed.BID:
@@ -253,6 +266,8 @@ class OwnOffer:
             case "seat":
                 left = self.options(half, "seat")
                 return left if len(left) == 1 else ()
+            case "either":
+                return ALL_OF
             case "color":
                 cargo = self.state.players[doer].ship.cargo
                 if deed is Deed.SHIP and total(cargo):
