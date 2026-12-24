@@ -46,9 +46,9 @@ def _ask_next(state: GameState) -> None:
 
 
 def _fund(state: GameState, player: Player, amount: int, loans: int) -> None:
-    require(amount >= 0, "bid cannot be negative")
-    require(can_take_loans(state, player.index, loans), "those loans are not available")
-    require(amount <= player.cash + C.LOAN_AMOUNT * loans, "not enough cash")
+    require(amount >= 0, "a bid cannot be less than $0")
+    require(can_take_loans(state, player.index, loans), "you cannot take that many loans")
+    require(amount <= player.cash + C.LOAN_AMOUNT * loans, "you do not have that much money")
 
 
 @handle.register
@@ -76,7 +76,7 @@ def _settle(state: GameState, recipient: int, refunded: list[int]) -> None:
 
 @handle.register
 def _accept(move: AcceptBid, state: GameState, decision: ChooseDeliveryOutcome) -> None:
-    require(move.winner in decision.candidates, "that player does not hold the highest bid")
+    require(move.winner in decision.candidates, "they did not make the highest bid")
     auction = state.delivery
     winning_bid = auction.bids[move.winner]
     # The deliverer gets the winning bid and the same again from the Bank.

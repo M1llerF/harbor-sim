@@ -68,13 +68,13 @@ def _place_in_bank(move: PlaceInBank, state: GameState, decision: ChooseBankPlac
 
 @handle.register
 def _take_loan(move: TakeLoan, state: GameState, decision) -> None:
-    require(can_take_loans(state, decision.actor), "no loan available")
+    require(can_take_loans(state, decision.actor), "you cannot take another loan")
     ledger.borrow(state, decision.actor, 1)
 
 
 @handle.register
 def _repay_loan(move: RepayLoan, state: GameState, decision) -> None:
-    require(can_repay(state, decision.actor), "no loan to repay or not enough cash")
+    require(can_repay(state, decision.actor), "you have no loan to repay, or not enough money for it")
     ledger.repay(state, decision.actor)
 
 
@@ -191,10 +191,10 @@ def _return_bid(state: GameState, auction: Auction) -> None:
 def _start_auction(move: StartBankAuction, state: GameState, decision) -> None:
     bank, player = state.bank, state.players[decision.actor]
     kind = move.bid.kind
-    require(can_call_bank(state), "cannot call the Bank this turn")
-    require(bank.auction_tokens > 0 and bank.auction_on(kind) is None, f"cannot start a {kind.value} auction")
-    require(0 <= move.lot < C.BANK_LOT_COUNT, "no such lot")
-    require(bid_is_affordable(player, move.bid, 1), "bid is not available")
+    require(can_call_bank(state), "you cannot call the Bank this turn")
+    require(bank.auction_tokens > 0 and bank.auction_on(kind) is None, "no auction can start there now")
+    require(0 <= move.lot < C.BANK_LOT_COUNT, "the Bank has no such lot")
+    require(bid_is_affordable(player, move.bid, 1), "you do not have what you bid")
 
     ledger.open_auction(state, kind, move.lot, player.index)
     _place_bid(state, player.index, move.bid)
@@ -205,9 +205,9 @@ def _start_auction(move: StartBankAuction, state: GameState, decision) -> None:
 def _raise_bid(move: RaiseBankBid, state: GameState, decision) -> None:
     player = state.players[decision.actor]
     auction = state.bank.auction_on(move.bid.kind)
-    require(can_call_bank(state), "cannot call the Bank this turn")
-    require(auction is not None and auction.bidder != player.index, "no opponent's auction to outbid")
-    require(bid_is_affordable(player, move.bid, auction.bid_size + 1), "bid is too low or not available")
+    require(can_call_bank(state), "you cannot call the Bank this turn")
+    require(auction is not None and auction.bidder != player.index, "there is no rival's bid to beat")
+    require(bid_is_affordable(player, move.bid, auction.bid_size + 1), "the bid is too low, or you do not have what you bid")
 
     outbid = auction.bidder
     returning = (Bag.of(auction.factory_bid), Bag.of(auction.harbor_bid))

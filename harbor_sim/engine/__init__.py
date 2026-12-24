@@ -34,7 +34,7 @@ def apply(state: GameState, move: Move) -> GameState:
             f"{type(move).__name__} does not answer {type(decision).__name__}")
     is_action = isinstance(move, ACTIONS)
     if is_action:
-        require(state.turn_state.actions_used < C.ACTIONS_PER_TURN, "no actions left this turn")
+        require(state.turn_state.actions_used < C.ACTIONS_PER_TURN, "both actions are used, end your turn")
 
     state.pending = None
     try:

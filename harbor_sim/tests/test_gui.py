@@ -63,7 +63,7 @@ def test_human_moves_go_through_the_engine():
     owned = session.state.players[session.human].board.factories[0]
     before = repr(session.state)
     reason = refusal(session, BuildFactory(owned))
-    assert reason == "already own a factory of that colour"
+    assert reason == "you have a factory of that colour already"
     assert repr(session.state) == before
     with pytest.raises(IllegalMove):
         session.play(Bid(3))

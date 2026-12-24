@@ -125,7 +125,7 @@ def arrange(state: GameState, owner: int, side: Side, layout: Lots, incoming: In
     sources = [_source(state, src, bag) for src, bag in incoming]
     require(_conserves(district.lots, layout, [bag for _, bag in incoming]),
             "layout must hold exactly the district's containers and those arriving")
-    require(len(layout) + district.reserve_tokens <= board.limit(side), "not enough storage")
+    require(len(layout) + district.reserve_tokens <= board.limit(side), "the store has no room for that")
     if state.journal is not None:
         state.journal.extend(_arrangement_events(owner, side, district.lots, layout, incoming))
     for source, (_, bag) in zip(sources, incoming):
@@ -175,7 +175,7 @@ def pay(state: GameState, payer: ZoneId, payee: ZoneId, amount: int) -> None:
         return
     _require_accepts(payee, Piece.CASH)
     payer_account, payee_account = ZONE_KINDS[payer.kind].cash, ZONE_KINDS[payee.kind].cash
-    require(payer_account.balance(state, payer) >= amount, "not enough cash")
+    require(payer_account.balance(state, payer) >= amount, "there is not enough money for that")
     payer_account.credit(state, payer, -amount)
     payee_account.credit(state, payee, amount)
     if state.journal is not None:
@@ -185,7 +185,7 @@ def pay(state: GameState, payer: ZoneId, payee: ZoneId, amount: int) -> None:
 def borrow(state: GameState, player: int, count: int = 1) -> None:
     if count == 0:
         return
-    require(can_take_loans(state, player, count), "those loans are not available")
+    require(can_take_loans(state, player, count), "no more loans can be taken")
     state.players[player].loans += count
     state.supply.loan_cards -= count
     pay(state, SUPPLY, purse(player), C.LOAN_AMOUNT * count)
@@ -194,7 +194,7 @@ def borrow(state: GameState, player: int, count: int = 1) -> None:
 
 
 def repay(state: GameState, player: int) -> None:
-    require(can_repay(state, player), "no loan to repay or not enough cash")
+    require(can_repay(state, player), "there is no loan to repay, or not enough money for it")
     pay(state, purse(player), SUPPLY, C.LOAN_AMOUNT)
     state.players[player].loans -= 1
     state.supply.loan_cards += 1
@@ -246,7 +246,7 @@ def release_storage(state: GameState, owner: int) -> None:
 def open_auction(state: GameState, kind: LotKind, lot_index: int, bidder: int) -> Auction:
     """Puts an auction token from the supply on a Bank lot. The bid is placed separately."""
     bank = state.bank
-    require(bank.auction_tokens > 0, "no auction token left")
+    require(bank.auction_tokens > 0, "the auction tokens are all in use")
     auction = Auction(kind, lot_index, bidder)
     bank.auctions.append(auction)
     bank.auction_tokens -= 1
