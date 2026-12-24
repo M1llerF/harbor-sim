@@ -14,21 +14,22 @@ python -m harbor_sim.gui --demo --scene robot # one small scene of the harbor ag
 
 `--time` sets the time of day, which the menu can change later. `--scene` takes the name of a scene, in quotes if it has a space ("fish thief", "zapped gull"). A demo then deals the companies that the scene needs. `--help` lists the names and the other options.
 
-The New game panel comes first. Change a line with its arrows (Up, Down, Left and Right on the keyboard) and press Enter to start. You pick:
+The New game panel comes first. Change a line with its arrows (Up, Down, Left and Right on the keyboard) and press **Start**, which Enter does as the panel opens. You pick:
 - 3 or 4 **players**,
 - how many **people** sit at this screen (see [Several players](#several-players-at-one-computer)). With 0 you watch the bots,
 - your **company**, one of five,
+- the **game length**: short, standard or extended,
 - your **rivals**: who they are, and how well they play. Each new game deals them at random, and the most cunning character at the table plays best (Mr. Crane, or else The Duchess). What you choose by hand stays for the next game, and changing one seat leaves the bots of the others alone.
   - **Strongest**: the house bot. It searches ahead and thinks for about half a second per decision. It is only offered where its engine can be compiled (it needs `g++`) or already has been. Your games against it are recorded in `harbor_sim/runs/ai/human_games/`, with what the bot was thinking, so its play can be reviewed. More than one at a table can stall a game.
   - **Strong**: the simple bot with the parameters found by the strategy search, kept in `harbor_sim/agents/evolved/best_params.json`. To play against the result of a new search, copy its `best_params.json` there.
   - **Good**: the same bot, tuned by hand.
   - **Plays at random**: picks any legal move.
-- under **More settings**: the game length (short, standard or extended), your seat, and a seed to replay the same deal (type its digits).
+- under **More settings**: your seat, and a seed to replay the same deal (type its digits).
 
 Who goes first is drawn at random.
 
 ## New to the game?
-Press **L** in the New game panel, or pick **Learn to play** in the menu. It is a short game of a few minutes against two easy rivals, on the real table. A box says one thing at a time: make goods, buy, build, make a deal, sail, bid, sell. It goes on when you did it, and **X** leaves it at any time.
+Press **L** in the New game panel, or pick **Learn to play** in the menu. It is a short game of a few minutes against two easy rivals, on the real table. A box says one thing at a time: make goods, buy, build, make a deal, sail, bid, sell. It goes on when you did it, and **X** leaves it at any time. At its end you can play a real game, or do it again.
 
 In your first real games, a line and a blinking frame show the button you need when you hesitate. Each hint goes for good once you know it. **Hints for new players**, in the menu, turns them off, or brings them all back.
 
@@ -84,10 +85,10 @@ They speak in bubbles from their ships, one conversation at a time. A bubble goe
 **Deals.** You can bargain with your rivals, as at a real table. It is only talk: no deal is binding, nobody pays for breaking one, and a rival may lie to you as you may lie to them.
 - **Click a rival's company panel** (or press **T**) for a short list of what you could say to them now, such as "Sell me blue at $1 from your factory". One click, or its number, says it. The **-** and **+** change the price, and a click on a crate with a small arrow changes its colour. You can do this at any time, also in a rival's turn.
 - **An offer to you** is a bubble with buttons: **Yes** (Y), **No** (N) and often a third one (O) that asks for a better price or for the same in return. You need not answer. The game goes on, and the offer lapses by itself after one round.
-- **A small balloon on a rival's company panel** means that you have a deal with them. Click the panel to see what was agreed. A yellow balloon means that an offer of theirs still waits: click the panel to see it again.
+- **The small balloon on a rival's company panel** says that you can click it to talk. It is grey, and white while you have a deal with them. Click the panel to see what was agreed. A yellow balloon means that an offer of theirs still waits: click the panel to see it again.
 - A deal does nothing by itself, each side has to do its part. Who agreed to buy still has to go there and buy. Who agreed to sell at a price still has to move the goods to that price (with **PRICE**, for example) and leave them there until the end of their turn.
 - If somebody else buys the goods first, the deal lapses and nobody broke it.
-- Each side has until the end of its next whole turn. Then the balloon goes, whether the deal was kept or not. The LOG tells what became of it, and the rivals remember who kept their word to them.
+- Each side has until the end of its next whole turn. Then the balloon is grey again, whether the deal was kept or not. The LOG tells what became of it, and the rivals remember who kept their word to them.
 - What is said stands in the LOG in light blue and in quotation marks. Moves are not in quotation marks: a rival's are grey, yours are orange.
 - **Offers and deals**, in the menu, turns all of it off.
 
@@ -123,7 +124,7 @@ They speak in bubbles from their ships, one conversation at a time. A bubble goe
   - the hints for new players,
   - Time of day: Cycle (a day of about ten minutes), Always day or Always night. It is only for show.
 
-  What you set stays for the next start. Below it are New game, Who's who, Learn to play, the rules (also **F1**), the keyboard shortcuts (also **?**) and Quit. Click one or press its number.
+  What you set stays for the next start. Below it are New game, Who's who, Learn to play, the rules (also **F1**), the keyboard shortcuts (also **?**) and Quit. Click one or press its number. The menu button closes the menu again. While a game runs, New game, Learn to play, Quit and closing the window ask first, as a game is not saved: Enter stays.
 
 When something is refused, a note above the strip says why, for example "Your harbor store is full (3 of 3)". It goes away after a few seconds.
 
@@ -198,7 +199,7 @@ You can play a whole game without the mouse. The keys follow the action that is 
 | **Ctrl+A** | Select everything in the highlighted place. Press again for everything that can move |
 | **Enter** | Choose the highlighted option, set the amount, take the selection in a picking step, or **Done** |
 | **V** | Look at your scoring card, or cover it (with several players) |
-| **T** | Talk to a rival, again for the next one. **1** to **9** or **Enter** says a line, **Left** and **Right** change its price, **C** its colour |
+| **T** | Talk to a rival, first to one whose offer waits, again for the next one. **1** to **9** or **Enter** says a line, **Left** and **Right** change its price, **C** its colour |
 | **Y**, **N**, **O** | Answer an offer: yes, no, or the third button |
 | **Backspace** | Take back the last choice or placement (a group move counts as one). With no action running, **Undo** |
 | **Esc** | One step back and never more: close a panel or the log, else clear the selection, else take back the last step of the action. The **right mouse button** does the same |
@@ -216,7 +217,7 @@ The highlighted container has white brackets round it, a selected one a light bl
 3. The containers wait on your road: press **5**, **5**, **6** to price them, then **Enter**.
 4. That was your second action: the confirm panel opens. **Enter** confirms.
 
-A delivery bid takes the amount and two Enters: for example **3**, **Enter** (the bid), **Enter** (no loans). It cannot be taken back, so it never counts before the second one.
+A delivery bid takes the amount and two Enters: for example **3**, **Enter** (the bid), **Enter** (seal it). It cannot be taken back, so it never counts before the second one.
 
 ### Several players at one computer
 Set **People at this screen** in the New game panel. Everyone uses the same screen and takes over when it is their turn.

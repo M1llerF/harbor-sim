@@ -46,6 +46,12 @@ def _own_turn(app) -> bool:
         session.state.pending, ChooseAction)
 
 
+def _opening(app) -> bool:
+    """At the start of an own turn, but not of the very first one."""
+    session = app.session
+    return _own_turn(app) and session.turn is None and session.committed.turn > session.config.players
+
+
 def _rival(app) -> Rect:
     session = app.session
     return app.scene.rect_of(purse((session.human + 1) % session.config.players), app.drawn_state)
@@ -61,6 +67,8 @@ def _island(app) -> Rect:
 
 HINTS = (
     Hint("next", "Press Space or click NEXT to see the next move.", lambda app: app.holding, _block("end"), 6),
+    Hint("talk", "You can make deals with your rivals. Click a rival's name, or press T.",
+         lambda app: _opening(app) and app.session.bargains.on, _rival, once=True),
     Hint("action", lambda app: f"You are {_colour(app)}. You have two actions a turn: pick one here, or click your board.",
          lambda app: _own_turn(app) and app.session.turn is None, _block("toolbar"), 4),
     Hint("end", "Nothing more to do? Press E or click END TURN.",
@@ -69,8 +77,6 @@ HINTS = (
          lambda app: _own_turn(app) and app.session.card_covered, _block("score")),
     Hint("money", "A container makes money on its way: factory, harbor store, ship, and Container Island, where all bid for it.",
          lambda app: _own_turn(app) and app.session.turn is not None, _island, once=True),
-    Hint("talk", "You can make deals. Press T or click a rival's name.",
-         lambda app: _own_turn(app) and app.session.turn is not None and app.session.bargains.on, _rival),
     Hint("win", "This bar shows how likely you are to win, and what your last action changed.",
          lambda app: _own_turn(app) and app.gauge.told, lambda app: place_of(app.scene, app.session.human)[0], once=True),
 )

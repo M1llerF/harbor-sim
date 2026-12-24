@@ -47,6 +47,23 @@ def test_a_hint_goes_once_the_player_knows_the_control(window):
     assert hints.on and not hints.learnt("next")
 
 
+def test_a_new_player_soon_hears_about_deals(window):
+    session, hints = window.session, window.hints
+    for _ in range(60):
+        if session.human_to_move and session.committed.turn > 1:
+            break
+        session.play(EndTurn()) if session.human_to_move else window._tick()
+        window._cancel_tick()
+        window.refresh()
+    hints.look()
+    assert hints.now.name == "talk" and session.turn is None
+    for _ in range(4):
+        hints._blink()
+    assert "rival's name" in hints.words
+    hints._stop()
+    assert hints.learnt("talk")
+
+
 def test_settings_are_kept_and_a_broken_file_does_no_harm(tmp_path):
     path = tmp_path / "deeper" / "settings.json"
     kept = Settings(path)
