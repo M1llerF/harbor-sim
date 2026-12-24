@@ -360,6 +360,22 @@ def test_the_win_bar_judges_an_action_and_can_be_turned_off(window):
     assert not window.canvas.find_withtag("gauge") and window.gauge.tip(210, 300) == ""
 
 
+@pytest.mark.parametrize("players", (3, 4))
+def test_the_win_bar_stands_at_the_board_of_whom_it_is_about(players):
+    from harbor_sim.gui.art_layout import ArtLayout
+    from harbor_sim.gui.gauge import place_of
+    from harbor_sim.zones import purse
+    state = setup_game(players, "standard", 1)
+    for focus in range(players):
+        layout = ArtLayout(players, focus)
+        boards = {seat: layout.rect_of(purse(seat), state) for seat in range(players)}
+        for seat in range(players):
+            spot, _ = place_of(layout, seat)
+            x, y = spot.center
+            nearest = min(boards, key=lambda other: abs(boards[other].center[0] - x) + abs(boards[other].center[1] - y))
+            assert nearest == seat and boards[seat].x0 - 12 < x < boards[seat].x1 + 12
+
+
 def test_people_at_one_screen_never_see_each_others_cards_or_sealed_bids():
     session = GameSession(GameConfig(players=3, human_seat=0, bots=[PERSON] * 3, seed=0))
     session.state = delivering_game()

@@ -1,5 +1,5 @@
-"""The win bar beside the human's board: how full it is shows the chance of winning, as in chess programs, and
-the plate on top says what the last action changed it by. On a shared screen it shows only while the scoring
+"""The win bar beside the board of the person it is about: how full it is shows the chance of winning, as in chess programs, and
+its plate says what the last action changed it by. On a shared screen it shows only while the scoring
 card is open, for it knows the card. interact/review.py does the judging."""
 
 from __future__ import annotations
@@ -14,22 +14,35 @@ from . import lettering
 from .geometry import Rect
 from .pixels import photo
 from .talk import PLATE
+from .tools.pixel.art import table as at
 from .tools.pixel.art.master import MASTER
 
-BAR = Rect(208, 212, 214, 328)                # in the gap between the board and Container Island
-PLATE_Y, PLATE_H, PLATE_W = 200, 12, 22
-LEFT = 200                                    # of the whole picture
+PLATE_W, PLATE_H, BAR_H = 22, 12, 116         # the plate stands at the board's quay, the bar behind it
+BAR_X = (8, 14)                               # the bar's columns in the picture
+SHORE = 16                                    # from the strait to the plate
+BESIDE = {True: 200, False: -10}              # from a cell's left edge to the picture, by whether it is a left one
 POLL_MS = 60
 
 
-def paint(chance: Optional[float], change: Optional[float], even: float, colour: str, waiting: bool = False) -> np.ndarray:
+def place_of(scene, seat: int) -> tuple[Rect, bool]:
+    """The picture's place in the gap between a seat's board and the islands, and whether its plate is on top."""
+    cell = scene.cell_of[seat]
+    (x, y), high = at.CELLS[cell], at.QUAY[cell] == "top"
+    x += BESIDE[x < scene.size[0] / 2]
+    y0 = y + SHORE if high else y + at.ROW_H - SHORE - PLATE_H - BAR_H
+    return Rect(x, y0, x + PLATE_W, y0 + PLATE_H + BAR_H), high
+
+
+def paint(chance: Optional[float], change: Optional[float], even: float, colour: str, waiting: bool = False,
+          high: bool = True) -> np.ndarray:
     """The bar and its plate, 1x. `even` is where the bar stands when all have the same chance, `waiting`: an
-    action is still being judged."""
-    a = np.zeros((int(BAR.y1) - PLATE_Y, PLATE_W, 4), np.uint8)
+    action is still being judged, `high`: the plate is on top."""
+    a = np.zeros((PLATE_H + BAR_H, PLATE_W, 4), np.uint8)
 
     def box(x0, y0, x1, y1, name) -> None:
         a[y0:y1, x0:x1] = (*MASTER[name], 255)
-    x0, y0, x1, y1 = int(BAR.x0) - LEFT, int(BAR.y0) - PLATE_Y, int(BAR.x1) - LEFT, int(BAR.y1) - PLATE_Y
+    (x0, x1), y0 = BAR_X, PLATE_H if high else 0
+    y1, plate = y0 + BAR_H, 0 if high else BAR_H
     box(x0, y0, x1, y1, "ink")
     box(x0 + 1, y0, x1 - 1, y1 - 1, "asphalt")
     room = y1 - 1 - y0
@@ -44,10 +57,10 @@ def paint(chance: Optional[float], change: Optional[float], even: float, colour:
         ground = "green_dk" if points > 0 else "red" if points else "asphalt"
     elif chance is not None and not waiting:
         words = f"{round(100 * chance)}%"
-    box(1, 0, PLATE_W - 1, PLATE_H, "ink")
-    box(0, 1, PLATE_W, PLATE_H - 1, "ink")
-    box(1, 1, PLATE_W - 1, PLATE_H - 1, ground)
-    lettering.stamp(a, words, (PLATE_W - lettering.width(words) + 1) // 2, 2, MASTER["white"])
+    box(1, plate, PLATE_W - 1, plate + PLATE_H, "ink")
+    box(0, plate + 1, PLATE_W, plate + PLATE_H - 1, "ink")
+    box(1, plate + 1, PLATE_W - 1, plate + PLATE_H - 1, ground)
+    lettering.stamp(a, words, (PLATE_W - lettering.width(words) + 1) // 2, plate + 2, MASTER["white"])
     return a
 
 
@@ -57,6 +70,7 @@ class Gauge:
         self.reviews: dict[int, MoveReview] = {}  # by seat: one for each person
         self.on = False
         self._item = self._image = self._after = None
+        self.high = True                          # whether the plate is on top of the bar
         self._levels: dict[int, float] = {}       # by seat: the last known chance, on show until the next one is known
 
     def start(self) -> None:
@@ -111,7 +125,8 @@ class Gauge:
         self.app.canvas.delete("gauge")
         self._item = None
         if self.shown and self.app.scene is not None:
-            self._item = self.app.canvas.create_image(*self.app.renderer.to_canvas(LEFT, PLATE_Y), anchor="nw", tags=("gauge",))
+            spot, self.high = place_of(self.app.scene, self.app.session.human)
+            self._item = self.app.canvas.create_image(*self.app.renderer.to_canvas(spot.x0, spot.y0), anchor="nw", tags=("gauge",))
             self._show()
 
     def _show(self) -> None:
@@ -124,14 +139,18 @@ class Gauge:
         session, chance, change = self.app.session, self.review.chance, self.review.change
         if chance is not None:
             self._levels[session.human] = chance
-        picture = paint(self._levels.get(session.human), change, 1 / session.config.players, session.committed.players[session.human].color.value,
-                        waiting=self.review.judging)
+        picture = paint(self._levels.get(session.human), change, 1 / session.config.players,
+                        session.committed.players[session.human].color.value, self.review.judging, self.high)
         self._image = photo(self.app.root, picture, int(self.app.renderer.scale))
         self.app.canvas.itemconfigure(self._item, image=self._image)
 
     def tip(self, x: float, y: float) -> str:
         """What it says in words, with the pointer on it."""
-        if not self.shown or not (LEFT <= x < LEFT + PLATE_W and PLATE_Y <= y < BAR.y1) or y >= BAR.y0 and not BAR.contains(x, y):
+        if not self.shown or self.app.scene is None:
+            return ""
+        spot, high = place_of(self.app.scene, self.app.session.human)
+        on_plate = y < spot.y0 + PLATE_H if high else y >= spot.y1 - PLATE_H
+        if not spot.contains(x, y) or not on_plate and not BAR_X[0] <= x - spot.x0 < BAR_X[1]:
             return ""
         chance, change = self.review.chance, self.review.change
         if chance is None:
