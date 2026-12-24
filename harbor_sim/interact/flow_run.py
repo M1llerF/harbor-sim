@@ -29,7 +29,7 @@ from ..zones import Piece, ZoneId, ZoneKind
 from .describe import count_text
 from .draft import Draft, Gesture, Verdict, full
 from .pieces import Token, count_in
-from .reasons import dear
+from .reasons import crates, dear
 from .specs import FlowError, Pattern
 
 K = ZoneKind
@@ -46,7 +46,7 @@ class CardAction(str, Enum):
     SAIL = "Sail"
     REPRICE = "Reprice"
     CALL_BANK = "Call Bank"
-    LOAD = "Load from holding"
+    LOAD = "Load"
     TAKE_LOAN = "Request loan"
     REPAY_LOAN = "Repay loan"
     END_TURN = "End turn"
@@ -82,6 +82,7 @@ class Choose:
     also: Callable[[FlowRun], Iterable[ZoneId]] = lambda run: ()    # places of no single option that a drop may land on
     carries: Optional[Callable[[FlowRun, ZoneId], ZoneId]] = None   # where a dropped container goes in the next step
     asked: bool = False                                        # asked even with one option: a last word before it counts
+    missing: Callable[[FlowRun], Sequence[tuple[str, str]]] = lambda run: ()    # options that are not open now, each with the reason
     when: Optional[Callable[[FlowRun], bool]] = None
 
 
@@ -100,6 +101,7 @@ class Place:
     also: Callable[[FlowRun], Iterable[ZoneId]] = lambda run: ()    # places that mean the same as the step's own
     onto: Optional[Callable[[FlowRun, ZoneId, ZoneId], ZoneId]] = None   # (from, dropped on) to the place it goes to
     lacks: Callable[[FlowRun, int], str] = lambda run, need: "Take at least one container first."  # "Done" came too early
+    idle: Callable[[FlowRun], str] = lambda run: ""            # why "Done" would be an action for nothing
 
 
 Step = Union[Auto, Choose, Place]
@@ -180,6 +182,10 @@ class FlowRun:
         if step.options is not None:
             return step.options(self)
         return list(dict.fromkeys(v for m in self.moves() if (v := step.value(m, self)) is not None))
+
+    def missing(self) -> Sequence[tuple[str, str]]:
+        """What the current choice does not offer now, though a player would look for it: (a word, the reason)."""
+        return self.step.missing(self) if isinstance(self.step, Choose) else ()
 
     def short(self, value: Any) -> str:
         """An option of the current choice in a word or two."""
@@ -345,7 +351,7 @@ class FlowRun:
                     found = list(dict.fromkeys(self._onto(self.step, src, zone) for zone in self.targets(token, src)))
                     found = [zone for zone in found if zone.kind is K.IN_HAND] or found
                     if len(found) > 1 or not found and to is None:
-                        return Verdict(False, "Choose where they go." if found else "There is no room for more.")
+                        return Verdict(False, "Choose where they go." if found else self._enough())
                     to = found[0] if found else to  # nowhere left: the last place gives the reason
                 verdict = self._place(token, src, to, 1 if dst is None else count)
                 if not verdict:
@@ -356,8 +362,12 @@ class FlowRun:
                     return Verdict(False, full(before, self.me, to, trays, whole) or verdict.reason)
         return OK
 
+    def _enough(self) -> str:
+        limit = self.step.limit(self) if isinstance(self.step, Place) and self.step.limit is not None else 0
+        return f"You take {crates(limit)} here, not more." if limit else "There is no room for more."
+
     def _full(self, dst: ZoneId, count: int = 1) -> str:
-        return full(self.draft.preview, self.me, dst, self.draft.trays, count) or "There is no room for more."
+        return full(self.draft.preview, self.me, dst, self.draft.trays, count) or self._enough()
 
     def _onto(self, step: Place, src: ZoneId, dst: ZoneId) -> ZoneId:
         """The place of the step that a drop there means."""
@@ -417,6 +427,8 @@ class FlowRun:
         minimum = step.minimum(self) if callable(step.minimum) else step.minimum
         if self.taken < minimum:
             return Verdict(False, step.lacks(self, minimum))
+        if step.idle(self):
+            return Verdict(False, step.idle(self))
         self._next()
         return OK
 

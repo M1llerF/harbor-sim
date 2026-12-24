@@ -196,7 +196,8 @@ class StripPainter(Sheet):
             self.cv.paint(rect(self.cv, x0 + 38 + k, 5 + k, x0 + 40 + k, 12 - k), ink)
         lettering.stamp(self.a, "Space", x0 + 5, 14, M[ink])
         self.spot(x0, 2, x1, 26, "Next", command="next",
-                  tip="On to the next move (Space). Shift+Space: to the end of this turn" if ready else "Skip ahead (Space)")
+                  tip="The rivals play by themselves. NEXT goes on to what they do next (Space). Shift+Space: to the end of this turn"
+                  if ready else "A rival is thinking. NEXT skips the wait (Space)")
 
     def toolbar(self, states: dict, reasons: dict, going_on: Optional[CardAction] = None):
         """The actions. `going_on`: the purchase under way, lit, with everything else ready to follow it."""
@@ -209,7 +210,7 @@ class StripPainter(Sheet):
                 continue
             state = states.get(action, "on")
             self.tool(bx, bx + 32, label, icon, state)
-            tip = f"{SAYS[action]} ({KEY_OF[action]})." if state != "off" else reasons.get(action, "You cannot do that now.")
+            tip = reasons.get(action) or f"{SAYS[action]} ({KEY_OF[action]})."
             self.words(KEY_OF[action], bx + 3, 4, "grey2" if state != "off" else "steel")
             self.spot(bx, 2, bx + 32, 26, action.value, action=action, tip=tip, enabled=state != "off")
 
@@ -295,7 +296,7 @@ class StripPainter(Sheet):
         self.tool(x0, x1, "LOG", state="hot" if log_open else "on", y0=2, y1=14)
         self.spot(x0, 2, x1, 14, "Log", command="log", tip="The game log (G)")
         self.tool(x0, x1, icon=[r.ljust(7) for r in MENU], state="on", y0=15, y1=26)
-        self.spot(x0, 15, x1, 26, "Menu", command="menu", tip="Turn by turn or not, bot delay, new game, rules, shortcuts")
+        self.spot(x0, 15, x1, 26, "Menu", command="menu", tip="Menu (Esc or F10): new game, rules, shortcuts, and how fast the bots play")
 
     def flow(self, icon, title, prompt, extra, players, buttons, keys=""):
         """The flow bar over the toolbar and context: the action's badge, the prompt with its figures (`extra`,

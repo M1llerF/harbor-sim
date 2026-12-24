@@ -132,7 +132,7 @@ class Highlights:
                 renderer.highlight(laid, "keys-laid", "laid", now=False)
         elif mode is Mode.CHOOSE:
             options = list(flow.options())
-            if options:
+            if options and self.keys.missed is None:
                 zones = set(flow.step.zones(flow, options[min(self.keys.option, len(options) - 1)]))
                 renderer.highlight(joined(self._shapes(zones)), "keys", "option", now=False)
         renderer.show_marks()

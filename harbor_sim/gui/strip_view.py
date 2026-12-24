@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, Optional
 
 from .. import components as C
 from ..decisions import ChooseAction
 from ..interact.describe import money
 from ..interact.flow_run import Choose
 from ..interact.recap import Goods, Who
-from ..state import GameState, Stage
+from ..state import GameState, Location, Stage
 from .offers import menu_label
 from .room import adds
 from .strip_painter import BLOCKS, BUTTON_GAP, CONTEXT, FLOW_TITLE, FLOW_X, TOOLBAR, A, StripPainter, fits
@@ -38,7 +38,10 @@ def show(p: StripPainter, app, state: GameState, log_open: bool) -> None:
     if ahead is not None and ahead.turn != state.turn:
         actions_left = 0
     recap = app.recap
-    if recap is not None:
+    if session.pending_commit:                   # still the turn that is to be confirmed, not the next one
+        done = session.turn.checkpoint
+        p.turn(done.players[session.human].color.value, done.turn, STAGE_STEP[Stage.ACTIONS], 0, named=session.shared)
+    elif recap is not None:
         p.rival(state.players[recap.seat].color.value, f"turn {recap.turn}")
     elif session.shared and not session.over and human != state.current:         # an answer in somebody else's turn
         p.rival(state.players[human].color.value, "answers")
@@ -57,12 +60,13 @@ def show(p: StripPainter, app, state: GameState, log_open: bool) -> None:
         p.raised(x0, 2, x1, 26, "asphalt", "ink")
     open_turn = (session.turn is not None or session.flow is not None) and not app.must_answer
     can_end = (session.human_to_move and not session.pending_commit and (session.flow is None or ahead is not None)
-               and isinstance(session.state.pending, ChooseAction))
+               and isinstance(session.state.pending, ChooseAction) and app.beginning is None)
     if app.watching:
         p.next(ready=app.holding)
     else:
         p.end(can_undo=open_turn and not session.pending_commit, can_end=can_end,
-              why="Finish what you have begun first, or press Cancel." if session.flow is not None else "Your turn is over.")
+              why="Your turn has just begun." if app.beginning is not None else
+              "Finish what you have begun first, or press Cancel." if session.flow is not None else "Your turn is over.")
     p.menu(log_open)
     if app.keys.tool is not None:
         p.focus(app.keys.tool)
@@ -108,6 +112,8 @@ def _middle(p: StripPainter, app, state: GameState) -> None:
         found = by_action.get(action)
         states[action] = "on" if found is not None and found.available else "off"
         reasons[action] = found.reason if found is not None else "You cannot do that now."
+    if states[A.SAIL] == "on" and session.state.players[session.human].ship.location is not Location.OCEAN:
+        reasons[A.SAIL] = "Sail out to the open sea (S). A harbor, the Bank or Container Island takes a second sail."
     p.toolbar(states, reasons, going_on=flow.flow.action if flow is not None else None)
     chips = [(action, label, colour, None) for action, label, colour in CONTEXT
              if by_action.get(action) is not None and by_action[action].available]
@@ -133,7 +139,7 @@ def _flow_bar(p: StripPainter, app, flow) -> None:
     done = app.done_words
     fixed = ([done] if not isinstance(step, Choose) else []) + (["Back"] if flow._history else []) + ["Cancel"]
     if isinstance(step, Choose):
-        buttons += _choices(app, flow, FLOW_ROOM - sum(p.button_width(label) + BUTTON_GAP for label in fixed))
+        buttons += _choices(p, app, flow, FLOW_ROOM - sum(p.button_width(label) + BUTTON_GAP for label in fixed))
     if done in fixed:
         buttons.append((done, "go", "done", None, f"{done} (Enter)"))
     if "Back" in fixed:
@@ -150,26 +156,30 @@ def _flow_bar(p: StripPainter, app, flow) -> None:
     p.flow(icon, title, prompt, extra, app.drawn_state.players, buttons, app.keys.digits_text())
 
 
-def _choices(app, flow, room: int) -> list[tuple]:
+def _choices(p: StripPainter, app, flow, room: int) -> list[tuple]:
     """The step's options as buttons, in full or in short, or one button for a menu of them."""
     keys, step, options = app.keys, flow.step, flow.options()
     if isinstance(options, range):
         value = int(keys.amount) if keys.amount else options[0]
-        return [("-", "on", "amount", -1, "Less (Down, Left: 5 less)"), (flow.amount_text(value), "go", "choose", value, "Set it (Enter)"),
-                ("+", "on", "amount", 1, "More (Up, Right: 5 more)")]
+        less = [("-5", "on", "amount", -5, "5 less (Left)"), ("-", "on", "amount", -1, "Less (Down)")]
+        more = [("+", "on", "amount", 1, "More (Up)"), ("+5", "on", "amount", 5, "5 more (Right)")]
+        return [*less, (flow.amount_text(value), "go", "choose", value, "Set it (Enter)"), *more]
     options = list(options)
     cursor = min(keys.option, len(options) - 1) if options else 0
+    missing = [(word, "off", "missing", why, why) for word, why in flow.missing()]
+    room -= sum(p.button_width(word) + BUTTON_GAP for word, *_ in missing)
+    lit = cursor if keys.missed is None else None
     full = [step.text(flow, value) for value in options]
     for labels in ([text[:1].upper() + text[1:] for text in full], [flow.short(value) for value in options]):
         if fits(labels, room):
-            return [_option(k, labels[k], options[k], full[k], cursor) for k in range(len(options))]
+            return [_option(k, labels[k], options[k], full[k], lit) for k in range(len(options))] + missing
     everything = f"All {len(options)}"
     page = page_of(cursor, len(options), lambda a, b: fits([*labels[a:b], everything], room))
-    return [*(_option(k, labels[k], options[k], full[k], cursor) for k in page),
-            (everything, "on", "options", None, "All the options (arrows go on to them)")]
+    return [*(_option(k, labels[k], options[k], full[k], lit) for k in page),
+            (everything, "on", "options", None, "All the options (arrows go on to them)"), *missing]
 
 
-def _option(k: int, label: str, value, text: str, cursor: int) -> tuple:
+def _option(k: int, label: str, value, text: str, cursor: Optional[int]) -> tuple:
     chosen = k == cursor
     return label, "go" if chosen else "on", "choose", value, f"{k + 1}: {text}" + (" (Enter)" if chosen else "")
 

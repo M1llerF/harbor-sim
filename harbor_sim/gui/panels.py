@@ -538,12 +538,14 @@ class Panels:
             panel.widget.destroy()
             panel.host = panel.widget = None
 
-    def dismiss(self) -> bool:
-        """A click beside the panels: closes a menu. True if the click ends there."""
+    def dismiss(self, x: float, y: float) -> bool:
+        """A click beside the panels: closes a menu. True if the click ends there. One on another button of the controls
+        goes on to it."""
         popup = next((p for p in self.stack if p.popup), None)
         if popup is not None:
             self.close(popup)
-            return True
+            hot = self.app.chrome.hotspot_at(x, y)
+            return self.modal or hot is None or hot.command in ("menu", "options", "entries")
         return self.modal
 
     def key(self, name: str, shift: bool = False) -> bool:

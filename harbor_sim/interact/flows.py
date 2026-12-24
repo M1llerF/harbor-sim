@@ -8,7 +8,7 @@ from dataclasses import replace
 from typing import Any, Callable
 
 from .. import components as C
-from ..containers import Bag
+from ..containers import Bag, Lots
 from ..decisions import ChooseBankPlacement, ChooseReshelving
 from ..engine import ledger
 from ..engine.delivery import top_bid
@@ -22,7 +22,7 @@ from ..zones import SUPPLY, Piece, ZoneId, ZoneKind, bank_bid, bank_cash, bank_l
 from . import specs as P
 from .flow_run import ActionFlow, Auto, CardAction, Choose, FlowRun, Place
 from .pieces import Token, container
-from .reasons import crates
+from .reasons import crates, place
 from .specs import Pattern, bag_from, bid_half, dealt, layout, lots_from, seized, tray
 
 K = ZoneKind
@@ -163,6 +163,20 @@ def _dock_word(run: FlowRun, zone: ZoneId) -> str:
     if zone.key is Location.HARBOR:
         return _name(run, zone.owner)
     return {Location.OCEAN: "Sea", Location.BANK: "Bank", Location.CONTAINER_ISLAND: "Island"}[zone.key]
+
+
+def _no_docks(run: FlowRun) -> list[tuple[str, str]]:
+    """Container Island is where the game is won, so an empty ship is told why it cannot go there."""
+    if any(zone.key is Location.CONTAINER_ISLAND for zone in run.options()):
+        return []
+    return [("Island", place(run.view.state, run.me, dock(Location.CONTAINER_ISLAND)))]
+
+
+def _same_prices(run: FlowRun) -> str:
+    side = run.choices["side"]
+    if layout(run.draft, side) != Lots.of(run.view.me.board.district(side).lots):
+        return ""
+    return "Nothing has a new price yet. Move a container to another price first, or press Cancel."
 
 
 def _sailing_to(location: Location, anchor: type) -> Callable[[FlowRun], bool]:
@@ -355,12 +369,12 @@ FLOWS: tuple[ActionFlow, ...] = (
     ActionFlow("Harbor Purchase", CardAction.HARBOR_PURCHASE, _is(HarborPurchase), (
         Place("bought", "Buy onto your ship", (P.BUY_FROM_HARBOR,), minimum=1, goes_on=True),
     ), lambda run: HarborPurchase(lots_from(run.draft, K.HARBOR_LOT))),
-    ActionFlow("Load from holding", CardAction.LOAD, _is(LoadFromBank), (
-        Place("loaded", "Load from your holding area", (P.LOAD,), minimum=1, goes_on=True),
+    ActionFlow("Load", CardAction.LOAD, _is(LoadFromBank), (
+        Place("loaded", "Load what you won at the Bank", (P.LOAD,), minimum=1, goes_on=True),
     ), lambda run: LoadFromBank(bag_from(run.draft, K.BANK_HOLDING))),
     ActionFlow("Sail", CardAction.SAIL, _is(Sail), (
         Choose("to", "Sail to", _dock_of, text=_dock_text, short=_dock_word, zones=lambda run, zone: (zone,), drag=P.SAIL, picks=_dst,
-               effect=lambda run, zone: ledger.move_ship(run.preview, run.me, zone.key, zone.owner)),
+               effect=lambda run, zone: ledger.move_ship(run.preview, run.me, zone.key, zone.owner), missing=_no_docks),
         Place("bought", "Buy here too, in the same action",
               (P.BUY_FROM_HARBOR,), when=_sailing_to(Location.HARBOR, HarborPurchase), goes_on=True),
         Place("loaded", "Load here too, in the same action",
@@ -369,7 +383,7 @@ FLOWS: tuple[ActionFlow, ...] = (
     ActionFlow("Reprice", CardAction.REPRICE, _is(Reprice), (
         Choose("side", "Reprice which store", lambda m, run: m.side, text=lambda run, side: f"{side.value} store", short=lambda run, side: side.value.title(),
                zones=lambda run, side: [lot(side, run.me, p) for p in _me(run).board.district(side).prices]),
-        Place("prices", "Move containers to their new prices", lambda run: (P.SHUFFLE[run.choices["side"]],)),
+        Place("prices", "Move containers to their new prices", lambda run: (P.SHUFFLE[run.choices["side"]],), idle=_same_prices),
     ), lambda run: Reprice(run.choices["side"], layout(run.draft, run.choices["side"]))),
     ActionFlow("Call Bank", CardAction.CALL_BANK, _is(StartBankAuction, RaiseBankBid), (
         Choose("lot", "Choose a Bank lot to bid for", _bank_lot_of, text=_lot_text, short=_lot_word,
@@ -383,7 +397,7 @@ FLOWS: tuple[ActionFlow, ...] = (
     ), _bank_call),
     ActionFlow("Delivery bid", CardAction.BID, _is(Bid), (
         Choose("amount", "Sealed bid for", lambda m, run: m.amount, options=_bid_amounts, text=_bid_text, cargo=True,
-               asks=lambda run: "Sealed bid for" if run.tied_at is None else f"Tied at ${run.tied_at}: add more for"),
+               asks=lambda run: "Sealed bid for" if run.tied_at is None else f"Tied at ${run.tied_at}. Add for"),
         Choose("loans", "Loans to take for the bid", lambda m, run: m.loans, options=_bid_loans,
                default=lambda run: _bid_loans(run)[0], asked=True,
                text=lambda run, k: f"{k or 'no'} loan{'s' if k > 1 else ''}"),
@@ -405,6 +419,7 @@ FLOWS: tuple[ActionFlow, ...] = (
     ), lambda run: PlaceInBank(dealt(run.draft, lambda g: g.token.color))),
     ActionFlow("Seize", CardAction.SEIZE, _is(Seize), (
         Place("seized", "Seize containers for the Bank", _dealing(_seized_from), fill=_fill_bank,
-              minimum=lambda run: run.view.pending.count, limit=lambda run: run.view.pending.count, lacks=_seizure_lacks),
+              minimum=lambda run: run.view.pending.count, limit=lambda run: run.view.pending.count, lacks=_seizure_lacks,
+              asks=lambda run: f"{_name(run, run.view.pending.victim)} cannot pay interest: take {run.view.pending.count} for the Bank"),
     ), _seize),
 )

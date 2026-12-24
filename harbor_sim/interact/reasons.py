@@ -3,6 +3,7 @@
 - `action(state, me, action)`: an action of the turn that is not on offer,
 - `place(state, me, zone)`: a place on the table where nothing can be done now,
 - `drop(state, me, token, src, dst)`: a piece on its way to where it can never go, or not yet,
+- `beside(...)`: a container that has no part in the action under way,
 - `full(state, me, dst)`: a store or ship without room.
 All read only what everybody at the table can see. The rules themselves are the engine's."""
 
@@ -146,7 +147,7 @@ ACTIONS: dict[str, tuple[tuple[Test, Words], ...]] = {
     "Harbor Purchase": ((lambda s, me: _ship(s, me).location is not Location.HARBOR,
                          "Your ship must be in a rival's harbor to buy there. Sail to one first."),
                         A_SHIP, (lambda s, me: True, _harbor_purchase)),
-    "Load from holding": ((lambda s, me: _ship(s, me).location is not Location.BANK,
+    "Load": ((lambda s, me: _ship(s, me).location is not Location.BANK,
                            "Your ship must be at the Off-Shore Bank to load. Sail there first."),
                           (lambda s, me: total(s.bank.holding[me]) == 0,
                            "Nothing of yours waits at the Bank. You get containers there by winning a container lot."),
@@ -249,7 +250,7 @@ def place(state: GameState, me: int, zone: ZoneId) -> str:
     if kind is K.BANK_BID:
         return action(state, me, "Call Bank")
     if kind is K.BANK_HOLDING:
-        return action(state, me, "Load from holding") if mine else f"What {owner} wins at the Bank waits here for {owner}'s ship."
+        return action(state, me, "Load") if mine else f"What {owner} wins at the Bank waits here for {owner}'s ship."
     if kind is K.DOCK:
         return _dock(state, me, zone)
     if kind is K.SHIP:
@@ -286,7 +287,8 @@ def _container_drop(state: GameState, me: int, token: Token, src: ZoneId, dst: Z
         if dst.owner not in (None, me) or dst.kind not in (*LOT_SIDES, K.SHIP, K.IN_HAND):
             return "You buy for your own harbor store or your own ship."
         if src.kind is K.HARBOR_LOT:
-            return ("Containers from a harbor go onto your ship." if dst.kind is not K.SHIP else _rivals_lot(state, me, src))
+            return ("Only a ship docked at that harbor can buy this, and takes it aboard." if dst.kind is not K.SHIP else
+                    _rivals_lot(state, me, src))
         if dst.kind is K.SHIP:
             return "Containers from a factory go to your harbor store. Ships buy from harbors."
         if dst.kind is K.FACTORY_LOT:
@@ -300,6 +302,28 @@ def _container_drop(state: GameState, me: int, token: Token, src: ZoneId, dst: Z
     if src.kind is K.BANK_BID:
         return "These are in a bid that is already made."
     return None
+
+
+def beside(state: GameState, me: int, action_: str, seller: Optional[int], token: Token, src: ZoneId) -> str:
+    """Why a container has no part in the action under way, or nothing where only the action itself is in the way."""
+    if token.piece is not Piece.CONTAINER or src.kind not in LOT_SIDES or "Purchase" not in action_ and action_ not in ("Sail", "Load"):
+        return ""
+    if src.owner == me:
+        return "This one is yours already."
+    vessel, owner = _ship(state, me), name(state, src.owner)
+    if action_ == "Factory Purchase":
+        if src.kind is K.HARBOR_LOT:
+            here = (vessel.location, vessel.harbor_owner) == (Location.HARBOR, src.owner)
+            return (f"This one lies in {owner}'s harbor store. Only a ship docked there can buy it"
+                    + (", as yours is: finish here, then buy it with BUY-H." if here else ". Yours has to sail there first."))
+        if seller is not None and src.owner != seller:
+            return f"You are buying from {name(state, seller)} now. One purchase takes from one factory only."
+        return full(state, me, ZoneId(K.HARBOR_LOT, me)) or dear(src.key, state.players[me].cash)
+    if src.kind is K.FACTORY_LOT:
+        return f"This one lies in {owner}'s factory store. Your ship buys from harbor stores. BUY-F buys this for your own harbor."
+    if (vessel.location, vessel.harbor_owner) != (Location.HARBOR, src.owner):
+        return f"This one lies in {owner}'s harbor store, and your ship is not there."
+    return full(state, me, ZoneId(K.SHIP, me)) or dear(src.key, state.players[me].cash)
 
 
 def drop(state: GameState, me: int, token: Token, src: ZoneId, dst: ZoneId) -> str:

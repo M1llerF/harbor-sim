@@ -91,24 +91,26 @@ KEYS: tuple[Key, ...] = (
     Key(("Right", "Down", "Tab"), frozenset({M.IDLE}), "tool", 1),
     Key(("Tab",), frozenset({M.IDLE}), "tool", -1, shift=True),
     Key(("Return", "KP_Enter"), frozenset({M.IDLE}), "press"),
-    Key(("Escape",), frozenset({M.IDLE}), "tool", 0),
+    Key(("Escape",), frozenset({M.IDLE}), "let_go"),
+    Key(("Escape",), frozenset({M.WAIT}), "menu"),
     Key(("BackSpace",), FLOWING, "back"),
     Key(("Escape",), FLOWING, "escape"),
-    _letters(A.BUILD, "b"), _letters(A.PRODUCE, "p"), _letters(A.FACTORY_PURCHASE, "f"),
+    _letters(A.BUILD, "b"), _letters(A.PRODUCE, "m"), _letters(A.PRODUCE, "p"), _letters(A.FACTORY_PURCHASE, "f"),
     _letters(A.HARBOR_PURCHASE, "h"), _letters(A.SAIL, "s"), _letters(A.REPRICE, "r"), _letters(A.CALL_BANK, "c"),
     _letters(A.LOAD, "l"),
-    Key(("b", "p", "f", "h", "s", "r", "c", "l"), frozenset({M.IDLE}), "noop"),
+    Key(("b", "m", "p", "f", "h", "s", "r", "c", "l"), frozenset({M.IDLE}), "noop"),
     Key(("plus", "equal", "KP_Add"), STARTING, "action", A.TAKE_LOAN),
     Key(("minus", "KP_Subtract"), STARTING, "action", A.REPAY_LOAN),
     Key(("e",), STARTING, "action", A.END_TURN),
     Key(("BackSpace",), frozenset({M.IDLE}), "undo"),
     Key(("g",), frozenset(M), "log"),
     Key(("v",), frozenset(M), "card"),
-    Key(("m",), frozenset(M), "menu"),
+    Key(("F10",), frozenset(M), "menu"),
     Key(("t",), frozenset(M), "bargain"),
     Key(("y",), frozenset(M), "answer", "Y"), Key(("n",), frozenset(M), "answer", "N"), Key(("o",), frozenset(M), "answer", "O"),
 )
-KEY_OF = {row.arg: {"plus": "+", "minus": "-"}.get(row.keys[0], row.keys[0].upper()) for row in KEYS if row.command == "action"}
+KEY_OF = {row.arg: {"plus": "+", "minus": "-"}.get(row.keys[0], row.keys[0].upper())      # (the first key named for it)
+          for row in reversed(KEYS) if row.command == "action"}
 
 
 class KeyboardController:
@@ -120,6 +122,7 @@ class KeyboardController:
         self.option = 0      # the highlighted option of a Choose step
         self.tool = None     # the strip's button that has the keyboard, by its name (none until an arrow is pressed)
         self.amount = ""     # digits typed for an amount
+        self.mouse = False   # whether the mouse was used last: the hints then speak of clicks
         self._step: Optional[tuple] = None
 
     def mode(self) -> Mode:
@@ -146,10 +149,14 @@ class KeyboardController:
         return [row for row in KEYS if mode in row.modes]
 
     def digits_text(self) -> str:
-        """What the digits do in a placing step, or which option Enter takes, for the flow bar."""
+        """What the digits do in a placing step, or which option Enter takes, for the flow bar. The same for
+        the mouse, if that was used last."""
         mode, selection = self.mode(), self.app.selection
         options = self._options()
-        if options:
+        if self.mouse:
+            return ("Click a container, then a price" if mode is M.PRICE and selection.prices() else
+                    "Click the ones you want" if mode is M.PICK and selection.pickable else "")
+        if options and self.missed is None:
             return f"Enter: {self.app.session.flow.short(options[min(self.option, len(options) - 1)])}"
         if mode is M.PRICE and selection.prices():
             return f"{_span(selection.prices())} set the price"
@@ -159,6 +166,7 @@ class KeyboardController:
 
     def key(self, event) -> Optional[str]:
         """The window's key handler: runs the matching row, and returns "break" when one matched."""
+        self.mouse = False
         mode = self.mode()
         name = event.keysym if len(event.keysym) > 1 else event.keysym.lower()
         state = getattr(event, "state", 0)
@@ -178,6 +186,13 @@ class KeyboardController:
             return []
         options = flow.options()
         return [] if isinstance(options, range) else list(options)
+
+    @property
+    def missed(self) -> Optional[tuple[str, str]]:
+        """What the highlight stands on, if the choice does not offer it now: its word and the reason."""
+        flow = self.app.session.flow if self.app.session else None
+        k = self.option - len(self._options())
+        return flow.missing()[k] if flow is not None and 0 <= k < len(flow.missing()) else None
 
     def _next(self, arg, name) -> None:
         self.app.next(whole_turn=arg)
@@ -202,21 +217,28 @@ class KeyboardController:
 
     def _move(self, delta: int, name) -> None:
         count = len(self._options())
-        self.option = (self.option + delta) % count if count else 0
+        self.option = (self.option + delta) % (count + len(self.app.session.flow.missing())) if count else 0
+        self.app.message(self.missed[1] if self.missed is not None else "")
 
     def _tool(self, delta: int, name) -> None:
         """Along the strip's buttons. One that is grey says why."""
         tools = self.app.chrome.tools()
         names = [hot.name for hot in tools]
-        if not delta or not tools:                # Esc: lets go of the button, or of a piece in the hand
-            self.tool = None
-            self.app.drag.select(None)
-            self.app.message("")
+        if not tools:
             return
         k = names.index(self.tool) + delta if self.tool in names else 0 if delta > 0 else -1
         hot = tools[k % len(tools)]
         self.tool = hot.name
         self.app.message("" if hot.enabled else hot.tip)
+
+    def _let_go(self, arg, name) -> None:
+        """Lets go of the button, or of a piece in the hand. With nothing left to let go it opens the menu."""
+        if self.tool is None and self.app.drag.selected is None:
+            self._menu(arg, name)
+            return
+        self.tool = None
+        self.app.drag.select(None)
+        self.app.message("")
 
     def _press(self, arg, name) -> None:
         hot = next((hot for hot in self.app.chrome.tools() if hot.name == self.tool), None)
@@ -292,7 +314,9 @@ class KeyboardController:
         flow = self.app.session.flow
         if mode is M.CHOOSE:
             options = self._options()
-            if options:
+            if self.missed is not None:
+                self.app.message(self.missed[1])
+            elif options:
                 self.app.flow_op("choose", options[min(self.option, len(options) - 1)])
         elif mode is M.AMOUNT:
             options = flow.options()

@@ -14,7 +14,8 @@ from ..interact.draft import Verdict
 from ..interact import reasons
 from ..interact.flow_run import CardAction, Choose, Place
 from ..interact.reasons import sentence
-from ..moves import EndTurn
+from ..moves import EndTurn, Sail
+from ..state import Location
 from ..zones import SUPPLY, Piece, ZoneId, ZoneKind
 from .animate import HUMAN_ANIMATION_MS, HUMAN_SHIP_MS
 from .dialogs import confirm_turn
@@ -140,12 +141,13 @@ class HumanPlay:
 
     def take_selection(self) -> Verdict:
         """Enter in a picking step: takes the selected containers (or, if nothing is selected and
-        the step still needs one, the highlighted one) to where they go, then finishes the step."""
+        the step still needs one, or some are in your hand yet, the highlighted one) to where they go, then finishes the step."""
         flow = self.session.flow
         selection = self.selection
         items = list(selection.chosen)
         minimum = flow.step.minimum(flow) if callable(flow.step.minimum) else flow.step.minimum
-        if not items and flow.taken < minimum and selection.cursor is not None and not selection.returnable(selection.cursor):
+        dealing = bool(flow.draft.gestures) and any(z.kind is ZoneKind.IN_HAND and +held for z, held in flow.staged.items())
+        if not items and (flow.taken < minimum or dealing) and selection.cursor is not None and not selection.returnable(selection.cursor):
             items = [selection.cursor]
         if items:
             verdict = self.flow_op("group", selection.moves(items))
@@ -195,6 +197,9 @@ class HumanPlay:
         """End turn: always confirmed in the panel that follows."""
         if self.must_answer:
             return self._answer_first()
+        if self.beginning is not None:
+            self.message("Your turn has just begun. Press END TURN again to end it.")
+            return Verdict(False, "your turn has just begun")
         played = self.session.moves_played
         self.hints.did("end")
         verdict = self.session.request_end_turn()
@@ -337,6 +342,7 @@ class HumanPlay:
                 self.sync_held()
             else:
                 self.tick(item)
+            self.message(self.next_click())
             return
         selected = self.drag.selected
         group = len(self.selection.chosen) > 1
@@ -383,11 +389,8 @@ class HumanPlay:
                 return
         why = (reasons.beside(flow.preview, session.human, flow.flow.action.value, flow.choices.get("seller"), sprite.token, sprite.zone)
                if flow is not None and sprite is not None and sprite.token is not None else "")
-        if why:
-            self.message(why)
-            return
-        if flow is not None and flow._history and session.ahead() is None:
-            self.message("Finish what you have begun first (Done), or press Cancel.")
+        if flow is not None and (why or flow._history) and session.ahead() is None:
+            self.message(why or "Finish what you have begun first (Done), or press Cancel.")
             return
         entries = [entry for entry in session.catalog_ahead().at_zone(zone) if not entry.current]
         if not entries and sprite is not None:
@@ -396,7 +399,7 @@ class HumanPlay:
                 self._select(sprite, targets)
                 return
         if not entries:
-            self.message(self.why_not(zone, sprite))
+            self.message(why or self.why_not(zone, sprite))
             return
         replaces_an_action = flow is not None
         missed_a_piece = sprite is None and entries[0].action is CardAction.REPRICE
@@ -407,7 +410,8 @@ class HumanPlay:
         """What to do with what is selected now, for somebody who plays with the mouse."""
         if not self.selection.chosen:
             return self.message_text
-        return f"Click where it goes, or {self.done_words}." if self.keys.mode() is Mode.PICK else "Now click where it goes."
+        goes = "it goes" if len(self.selection.chosen) == 1 else "they go"
+        return f"Click where {goes}, or press {self.done_words}." if self.keys.mode() is Mode.PICK else f"Now click where {goes}."
 
     def why_not(self, zone, sprite=None) -> str:
         """Why nothing can be done at a place, or with a piece there."""
@@ -449,7 +453,8 @@ class HumanPlay:
     def _select(self, sprite, targets, item: Optional[Item] = None) -> None:
         self.selection.only(item)
         self.drag.select(Selected(sprite.token, sprite.zone, tuple(targets)))
-        self.message(self.next_click() if item is not None else "Now click where it goes.")
+        self.message(self.next_click() if item is not None else "Now click the Bank lot that you want to bid for."
+                     if sprite.token.piece is Piece.AUCTION_TOKEN else "Now click where it goes.")
         if item is not None:
             self.show_keys()
 

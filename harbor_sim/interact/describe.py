@@ -76,7 +76,7 @@ def _verb_phrase(move: Move, state: GameState, actor: int, names: Sequence[str],
             owner = player.ship.harbor_owner
             return f"buys {lots_text(bought)} from {names[owner]}'s harbor for {cost_text(bought)}"
         case LoadFromBank(containers):
-            return f"loads {count_text(containers)} from the Bank holding area onto the ship"
+            return f"loads {count_text(containers)} from the Bank onto the ship"
         case Sail():
             return _sail_phrase(move, state, actor, names)
         case Reprice(side, layout):

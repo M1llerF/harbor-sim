@@ -12,14 +12,15 @@ from harbor_sim.engine import apply
 from harbor_sim.gui.panels import Table
 from harbor_sim.interact.pieces import container
 from harbor_sim.interact.session import GameConfig, GameSession
+from harbor_sim.interact.flow_run import CardAction
 from harbor_sim.interact.specs import tray
 from harbor_sim.moves import (Bid, ContainerBid, EndTurn, FactoryPurchase, HarborPurchase, Produce, RaiseBankBid, Reprice,
                               Sail, StartBankAuction)
 from harbor_sim.state import Location, Side
-from harbor_sim.zones import lot
+from harbor_sim.zones import bank_bid, bank_cash, lot
 
 from .builders import B, G, R, W, Y, begin_turn, delivering_game, game, stock
-from .test_gui import Pointer, seat_session, window  # noqa: F401  (a fixture)
+from .test_gui import Pointer, seat_session, strip_point, window  # noqa: F401  (a fixture)
 
 CTRL = 0x4
 MODIFIERS = {"Shift": 0x1, "Control": CTRL}
@@ -230,3 +231,71 @@ def test_a_refused_group_move_changes_nothing(window):
     press(app, "Return")
     assert app.message_text == "You cannot afford all 3: $8, you have $7." and app.session.flow is not None
     assert (repr(app.session.state), app.session.flow.moved, app.session.flow.choices) == before
+
+
+def test_selecting_works_like_a_spreadsheet_and_esc_goes_back_one_step(window):
+    app = window
+    seat(app, docked())
+    press(app, "h", "Control-Shift-Left")
+    assert len(app.selection.chosen) == 3                    # to the end of the row
+    press(app, "Shift-Right")
+    assert len(app.selection.chosen) == 2                    # and back again by one
+    press(app, "Escape")
+    assert not app.selection.chosen and app.session.flow is not None
+    press(app, "Control-space", "Return")
+    assert len(app.session.turn_moves()) == 1
+    press(app, "BackSpace", "Escape")
+    assert app.menu is not None and app.menu.open            # nothing left to let go: the menu
+
+
+def raising():
+    """Player 1 leads for $3 with two red. Player 0 has five containers, which are three more than it takes."""
+    state = stocked()
+    stock(state, state.players[0].board.factory_district.lots[2], R, 2)
+    state.players[1].board.warehouses = 4
+    stock(state, state.players[1].board.harbor_district.lots[2], R, 2)
+    begin_turn(state, 1)
+    apply(state, StartBankAuction(2, ContainerBid(Lots.of({}), lots((2, R, 2)))))
+    begin_turn(state, 0)
+    return state
+
+
+def test_a_bid_is_raised_by_dropping_containers_on_the_counter(window):
+    app, pointer = window, Pointer(window)
+    seat(app, raising())
+    pointer.drag(pointer.sprite(lot(Side.HARBOR, 0, 3), container(B)), pointer.region(bank_bid(0, Side.HARBOR)))
+    assert app.session.flow.taken == 1
+    press(app, "Return")                                     # refused: two more are needed
+    assert app.session.flow.taken == 1 and "Add 2 more" in app.message_text
+    pointer.click(pointer.sprite(bank_bid(0, Side.HARBOR), container(B)))
+    assert app.session.flow is None                          # a click takes it back, and it was the only one
+    press(app, "c", "Control-a", "Return")
+    assert app.session.pending_commit
+
+
+def test_a_first_bid_can_change_its_lot(window):
+    app, pointer = window, Pointer(window)
+    seat(app, stocked())
+    pointer.drag(pointer.sprite(lot(Side.HARBOR, 0, 3), container(B)), pointer.region(bank_bid(0, Side.HARBOR)))
+    assert app.session.flow.choices["lot"] == bank_cash(2)   # dropped on the counter: the richest lot
+    pointer.click(pointer.region(bank_cash(0)))
+    press(app, "Return")
+    assert app.session.turn_moves() == [StartBankAuction(0, ContainerBid(Lots.of({}), lots((3, B))))]
+
+
+def test_what_cannot_be_done_says_why(window):
+    app, pointer = window, Pointer(window)
+    state = raising()
+    seat(app, state)
+    press(app, "h")
+    assert app.message_text == "Your ship must be in a rival's harbor to buy there. Sail to one first."
+    press(app, "s", "Up")
+    assert "Your ship is empty" in app.message_text          # Container Island is on the list, grey
+    press(app, "Escape", "f", "Return")
+    pointer.click(pointer.sprite(lot(Side.HARBOR, 2, 3), container(G)))
+    assert "Only a ship docked there can buy it" in app.message_text
+    press(app, "Escape", "Escape", "r", "2", "3")
+    press(app, "Escape", "Escape", "Escape")
+    pointer.click(strip_point(app, action=CardAction.BUILD))
+    pointer.click(strip_point(app, action=CardAction.END_TURN))      # with the menu open: closes it, and ends the turn
+    assert app.session.pending_commit == "you end your turn"

@@ -138,7 +138,9 @@ class StripChrome:
             self._action(hot, at)
             return
         flow = session.flow
-        if hot.command == "choose":
+        if hot.command == "missing":
+            app.message(hot.value)
+        elif hot.command == "choose":
             app.flow_op("choose", hot.value)
         elif hot.command == "amount":
             options = flow.options()
