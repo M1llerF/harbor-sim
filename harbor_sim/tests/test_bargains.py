@@ -6,6 +6,7 @@ from harbor_sim.components import Color
 from harbor_sim.gui.talk import OFFER, WIDTH
 from harbor_sim.interact.bots import PERSON
 from harbor_sim.interact.session import GameConfig, GameSession
+from harbor_sim.interact.suggest import ideas
 from harbor_sim.parley import Act, Deed, Message, Term
 from harbor_sim.state import Side
 from harbor_sim.tests.test_gui import Pointer, window     # noqa: F401 (the fixture)
@@ -27,6 +28,18 @@ def test_words_are_kept_but_move_nothing(tmp_path):
     assert [row["speaker"] for row in said] == [0]
     session.bargains.on = False
     assert not session.say(offer(0, 2)) and session.offers() == []
+
+
+def test_every_line_of_the_menu_can_be_turned():
+    session, seen = GameSession(GameConfig(players=4, human_seat=None, bots=["heuristic"] * 4, seed=4)), set()
+    while not session.over:
+        for idea in ideas(session.committed, 0, 1):
+            seen.add(idea.kind)
+            for price, color in ((1, 0), (-1, 0), (0, 1)):
+                turned = idea.turned(price, color)
+                assert turned is None or turned.price is None or turned.price in turned.prices
+        session.bot_step()
+    assert {"make", "sell", "buy factory", "bid"} <= seen
 
 
 def test_an_offer_waits_for_its_own_person():

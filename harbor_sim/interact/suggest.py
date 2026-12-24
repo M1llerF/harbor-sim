@@ -92,9 +92,14 @@ class Idea:
     def term(self) -> Term:
         return self.ask or self.give
 
+    @property
+    def price(self) -> Optional[int]:
+        """The sum of the offer, on whichever side it is named."""
+        return next((term.price for term in (self.ask, self.give) if term is not None and term.price is not None), None)
+
     def turned(self, price: int = 0, color: int = 0) -> "Idea":
         """The same with the price or the colour so many steps on. A price stops at its ends, colours go round."""
-        now, shade = self.term.price, self.term.color
+        now, shade = self.price, self.term.color
         if self.prices:
             k = self.prices.index(now) + price
             now = self.prices[max(0, min(len(self.prices) - 1, k))]
