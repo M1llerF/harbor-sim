@@ -20,7 +20,7 @@ from .panels import Button, Entry, Panel, Pick, Row, Table, Told, Two, Words
 STORE = {ZoneKind.FACTORY_LOT: "factory store", ZoneKind.HARBOR_LOT: "harbor store"}
 LENGTHS = tuple(C.CONTAINERS_PER_COLOR)
 # The brains at a new table, for the most cunning character first: one house bot, as several of them can stall a game.
-BRAINS = ("house", "evolved", "heuristic", "heuristic")
+BRAINS = {3: ("house", "heuristic", "heuristic"), 4: ("house", "evolved", "heuristic", "heuristic")}     # by players
 SHORTCUTS = (
     ("Space", "Next: on to the rivals' next move"),
     ("Shift+Space", "On to the end of this rival's turn"),
@@ -105,7 +105,7 @@ class Setup:
         people = {other for other in range(self.players) if other == self.human or self.bots.get(other) == PERSON}
         rivals = [colour for colour in PERSONAS if colour in self.companies[:self.players]
                   and self.companies.index(colour) not in people - {seat}]
-        usual = BRAINS[rivals.index(self.companies[seat])]
+        usual = BRAINS[self.players][rivals.index(self.companies[seat])]
         usual = usual if usual in self.kinds else "heuristic"
         kind = self.bots.get(seat, usual)
         return usual if kind == PERSON and self.human is None else kind

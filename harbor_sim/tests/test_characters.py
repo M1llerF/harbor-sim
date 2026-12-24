@@ -19,6 +19,9 @@ def test_the_most_cunning_character_gets_the_strongest_brain(monkeypatch):
     for seat, color in enumerate((ORANGE, TEAL, BLACK, PURPLE)):
         setup.set_company(seat, color)
     assert setup.config().bots[1:] == ["heuristic", "house", "evolved"]
+    setup.set_players(3)
+    assert setup.config().bots[1:] == ["heuristic", "house"]
+    setup.set_players(4)
     setup.set_company(0, BLACK)                    # the person is Mr. Crane now
     assert setup.config().bots[1:] == ["evolved", "heuristic", "house"]
 
