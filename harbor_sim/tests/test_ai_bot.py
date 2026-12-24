@@ -52,7 +52,7 @@ def test_hidden_cards_cannot_change_the_move():
             lib.house_memory_init(memory)
             best, report = bridge.NMove(), np.zeros(4)
             lib.house_search(ct.byref(state), rivals, memory, pointer(population), len(population), pointer(config),
-                             ct.c_uint64(seed), ct.byref(best), pointer(report), 0, None, None)
+                             ct.c_uint64(seed), ct.byref(best), pointer(report), 0, None, None, None, 0, None)
             moves.add((bytes(best), report[1]))
         assert len(moves) == 1
 

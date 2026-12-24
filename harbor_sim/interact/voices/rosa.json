@@ -182,7 +182,7 @@
   "I make {color}!"
  ],
  "give_buy": [
-  "I buy {count} at {amount}!"
+  "I buy {crates} at {amount}!"
  ],
  "give_ship": [
   "I ship the {color}!"

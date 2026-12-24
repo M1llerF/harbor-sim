@@ -9,6 +9,8 @@ from typing import Optional
 
 from ..agents import HeuristicAgent, HeuristicParams, RandomAgent
 from ..arena.observation import GameInfo
+from ..feelings import Feelings
+from .small_talker import SmallTalker
 
 EVOLVED_DIR = Path(__file__).resolve().parents[1] / "agents" / "evolved"   # what the strategy search found, unrounded
 BOT_KINDS = {"house": "House bot (strongest)", "heuristic": "Heuristic", "evolved": "Evolved", "random": "Random"}
@@ -69,16 +71,27 @@ HOUSE_BOT = HouseBotCheck()   # one for the whole program, as the engine is
 
 
 def make_bot(kind: str, seed: int, evolved: Optional[HeuristicParams], seat: int = 0, players: int = 4,
-             length: str = "standard"):
+             length: str = "standard", persona=None, feelings: Optional[Feelings] = None):
+    """A bot that can bargain in the manner of its character, or the silent one without a `persona`."""
     if kind == "house":
-        from ..ai.bot import HouseBot
-        return HouseBot(seed, GameInfo(seat, players, length, 0.0, 0.0, {"seconds": HOUSE_SECONDS}))
+        info = GameInfo(seat, players, length, 0.0, 0.0, {"seconds": HOUSE_SECONDS})
+        if persona is None:
+            from ..ai.bot import HouseBot
+            return HouseBot(seed, info)
+        from ..ai.brain import Policy
+        from ..ai.talker import TalkingBot
+        manner = Policy(trust=persona.word, lie=1 - persona.honest, claim=0.3 * persona.chatty)
+        return TalkingBot(seed, info, manner, feelings)
     if kind == "random":
         return RandomAgent(seed)
     if kind == "evolved":
         if evolved is None:
             raise ValueError("evolved parameters are not available")
-        return HeuristicAgent(evolved, seed)
+        return _voiced(HeuristicAgent(evolved, seed), seat, seed, persona, feelings)
     if kind == "heuristic":
-        return HeuristicAgent(HeuristicParams(), seed)
+        return _voiced(HeuristicAgent(HeuristicParams(), seed), seat, seed, persona, feelings)
     raise ValueError(f"unknown bot kind {kind!r}")
+
+
+def _voiced(agent: HeuristicAgent, seat: int, seed: int, persona, feelings: Optional[Feelings]):
+    return agent if persona is None else SmallTalker(agent, seat, persona, seed, feelings)

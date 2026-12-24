@@ -24,6 +24,7 @@ from typing import Callable, Iterable, Mapping, Optional, Sequence
 
 from ..components import COLORS, LOAN_AMOUNT, Color, PlayerColor
 from ..events import AuctionOutbid, AuctionWon, BidsRevealed, LoanChanged
+from ..feelings import Feelings
 from ..moves import (AcceptBid, BuildFactory, BuildWarehouse, BuyOut, CashBid, EndTurn, FactoryPurchase, HarborPurchase,
                      Move, RaiseBankBid, Sail, StartBankAuction)
 from ..parley import Act, Deed, Message, Term
@@ -49,6 +50,9 @@ class Persona:
     names_bid: float                  # how much they like to name a number when bidding
     honest: float                     # chance that the number is the real bid, and that a promise is meant
     bluff: tuple[int, int]            # otherwise: from ... to dollars per container on offer
+    trusts: float = 0.7               # how readily they believe a stranger's promise
+    grudge: float = 1.0               # how hard they take a broken word
+    word: float = 10.0                # what the strong brain gives to be believed, in points of win chance
 
     @property
     def lines(self) -> dict[str, tuple[str, ...]]:
@@ -60,18 +64,37 @@ def _lines(key: str) -> dict[str, tuple[str, ...]]:
     return voice_lines.load(key)
 
 
+# In order of cunning: the first at the table gets the strongest brain (gui/dialogs.py). They differ in how they deal,
+# never in how well they play with the brain they have, so no table is easier than another.
 PERSONAS: dict[PlayerColor, Persona] = {
-    PlayerColor.ORANGE: Persona("rosa", "Rosa", "Big talker. Names big numbers all the time, and rarely means them.",
-                                0.6, 0.6, 0.15, (3, 6)),
-    PlayerColor.PURPLE: Persona("duchess", "The Duchess", "Polite and proud. Seldom names a price, but usually keeps her word.",
-                                0.45, 0.25, 0.7, (1, 4)),
+    PlayerColor.BLACK: Persona("crane", "Mr. Crane", "Quietly ruthless. Keeps his word as long as it pays.",
+                               0.4, 0.3, 0.3, (2, 5), trusts=0.6, word=3.0),
+    PlayerColor.PURPLE: Persona("duchess", "The Duchess", "Polite and proud. Keeps her word, and never forgets who broke theirs.",
+                                0.45, 0.25, 0.85, (1, 4), grudge=1.5, word=40.0),
     PlayerColor.TEAL: Persona("finn", "Old Finn", "Says little. When he names a number it is often low, to lull you.",
-                              0.3, 0.2, 0.4, (0, 2)),
-    PlayerColor.PINK: Persona("pip", "Pip", "New and excitable. Blurts out the truth more often than not.",
-                              0.7, 0.5, 0.6, (0, 5)),
-    PlayerColor.BLACK: Persona("crane", "Mr. Crane", "Quietly ruthless. Bluffs when you least expect it.",
-                               0.4, 0.3, 0.45, (2, 5)),
+                              0.3, 0.2, 0.6, (0, 2), word=15.0),
+    PlayerColor.ORANGE: Persona("rosa", "Rosa", "Big talker. Names big numbers all the time, and rarely means them.",
+                                0.6, 0.6, 0.15, (3, 6), word=2.0),
+    PlayerColor.PINK: Persona("pip", "Pip", "New and excitable. Mostly honest, and believes nearly anything.",
+                              0.7, 0.5, 0.8, (0, 5), trusts=0.95, grudge=0.6, word=30.0),
 }
+
+# Who likes whom at the start: 1 for a friend, -1 for an enemy, nothing for a stranger. People are strangers to all.
+LIKES: dict[PlayerColor, dict[PlayerColor, float]] = {
+    PlayerColor.BLACK: {PlayerColor.PURPLE: -0.7},
+    PlayerColor.PURPLE: {PlayerColor.BLACK: -0.7, PlayerColor.TEAL: 0.7},
+    PlayerColor.TEAL: {PlayerColor.PURPLE: 0.7, PlayerColor.ORANGE: -0.6},
+    PlayerColor.ORANGE: {PlayerColor.PINK: 0.5, PlayerColor.TEAL: -0.3},
+    PlayerColor.PINK: {PlayerColor.ORANGE: 0.7, PlayerColor.BLACK: 0.3},
+}
+
+
+def feelings(seat: int, colors: Sequence[PlayerColor], people: Iterable[int] = ()) -> Feelings:
+    """Where a character stands with the others at this table when the game starts."""
+    likes = LIKES[colors[seat]]
+    return Feelings({other: likes.get(color, 0.0) for other, color in enumerate(colors) if other not in (seat, *people)},
+                    PERSONAS[colors[seat]].grudge)
+
 
 DEALS = {"offer", "answer", "word_kept", "word_broke", "wronged"}       # what is said about deals
 BIG = {"bid_won", "sold_rich", "sold_poor", "bank_won", "hello", "bluffed", "honest", "called"} | DEALS   # said whatever the gap

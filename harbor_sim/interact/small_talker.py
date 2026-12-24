@@ -16,6 +16,7 @@ from ..agents.heuristic import HeuristicAgent, counts, marginal_points
 from ..containers import Lots
 from ..decisions import ChooseAction, ChooseBid
 from ..engine import IllegalMove, step
+from ..feelings import Feelings
 from ..moves import (Bid, BuildFactory, FactoryPurchase, HarborPurchase, Move, Produce, Reprice, Sail)
 from ..parley import Act, Deed, Message, Pact, Term, did
 from ..state import GameState, Location, LotKind, Side, total
@@ -25,6 +26,8 @@ from .suggest import USUAL, Spot, counter, ideas, standing
 OPENS = 0.6           # how often a chatty character opens a talk at the start of a turn
 AGAIN = 12             # turns before the same thing is asked of the same player again
 WORTH_ASKING = 0.7     # dollars from which an offer is worth making
+LOYAL = 0.3            # how much likelier a promise to a friend is meant
+FRIENDS_FIRST = 1.0    # dollars by which a friend is asked before others
 REMARK = 0.04          # chance of a remark about a colour or a leader instead
 WORD = 2               # own turns in which a promise is tried
 MOVES = {Deed.MAKE: (Produce, BuildFactory), Deed.RUSH: (Produce,), Deed.BUY: (FactoryPurchase, HarborPurchase, Sail),
@@ -38,14 +41,14 @@ class Promise:
 
 
 class SmallTalker:
-    def __init__(self, agent: HeuristicAgent, seat: int, persona, seed: int):
+    def __init__(self, agent: HeuristicAgent, seat: int, persona, seed: int, feelings: Optional[Feelings] = None):
         self.agent, self.seat, self.persona = agent, seat, persona
+        self.feelings = feelings or Feelings()
         self.pricing = agent.pricing
         self.rng = random.Random(f"small talk {seed}")
         self.heard: dict[int, Message] = {}
         self.open: dict[int, Message] = {}      # offers to me without an answer
         self.word: list[Promise] = []
-        self.trust: dict[int, float] = {}
         self.asked: dict[tuple, int] = {}
         self.opened = -1
 
@@ -73,27 +76,30 @@ class SmallTalker:
         if message.act is Act.OFFER and message.to == self.seat:
             self.open[message.number] = message
         elif message.act is Act.ACCEPT and message.to == self.seat:
-            self._promise(self.heard[message.about].give)
+            self._promise(self.heard[message.about].give, message.speaker)
 
     def settled(self, pact: Pact) -> None:
         """A deal with me is over: whoever kept it is believed a little more, whoever broke it much less."""
         offer = pact.offer
         other, kept = (offer.speaker, pact.given) if offer.to == self.seat else (offer.to, pact.asked)
         if kept is not None:
-            self.trust[other] = min(1.0, max(0.1, self.trust.get(other, 0.7) + (0.15 if kept else -0.3)))
+            self.feelings.settled(other, kept)
 
-    def _promise(self, term: Optional[Term]) -> None:
-        if term is not None and self.rng.random() < 0.6 + 0.4 * self.persona.honest:
+    def _trust(self, seat: int) -> float:
+        return min(1.0, max(0.1, self.persona.trusts + 0.4 * self.feelings[seat]))
+
+    def _promise(self, term: Optional[Term], to: int) -> None:
+        if term is not None and self.rng.random() < 0.6 + 0.4 * self.persona.honest + LOYAL * self.feelings[to]:
             self.word.append(Promise(term, set()))
 
     def _answer(self, offer: Message, state: GameState) -> Message:
         price = self._cost(offer.ask, state)
-        gain = 0.0 if offer.give is None else self.trust.get(offer.speaker, 0.7) * self._gain(offer.give, offer.speaker, state)
+        gain = 0.0 if offer.give is None else self._trust(offer.speaker) * self._gain(offer.give, offer.speaker, state)
         yes = Message(self.seat, Act.ACCEPT, offer.speaker, about=offer.number)
         if price is not None and gain - price + self.rng.uniform(-0.4, 0.4) >= 0:
-            self._promise(offer.ask)
+            self._promise(offer.ask, offer.speaker)
             return yes
-        if self.rng.random() < 0.3 * (1 - self.persona.honest):       # yes, and never thought of again
+        if self.rng.random() < 0.3 * (1 - self.persona.honest) * (1 - self.feelings[offer.speaker]):   # yes, and forgotten
             return yes
         depth, back = 0, offer
         while back.about is not None:
@@ -118,8 +124,9 @@ class SmallTalker:
                 mine = 0.0 if idea.give is None else self._cost(idea.give, state)
                 if mine is not None:
                     found.append((self._gain(idea.ask, to, state) - mine + self.rng.random(), to, idea))
-        best = max(found, key=lambda f: f[0], default=None)
-        if best is None or best[0] < WORTH_ASKING + 0.5:
+        found = [f for f in found if f[0] >= WORTH_ASKING + 0.5]
+        best = max(found, key=lambda f: f[0] + FRIENDS_FIRST * self.feelings[f[1]], default=None)
+        if best is None:
             return []
         _, to, idea = best
         self.asked[to, idea.ask.deed] = state.turn

@@ -160,7 +160,8 @@ class Pact:
     """An offer that was taken. `asked` and `given` say whether each side did it: None as long as it is open, or for
     good if it never came to that. The one asked goes first, except that goods have to be for sale before anybody can buy
     them. The first has until the end of their next whole turn, the second until the end of their next whole turn after
-    that. Whoever listens calls `follow` after every move."""
+    that. If what somebody was to buy is not there any more, the deal lapses and nobody broke it. Whoever listens calls
+    `follow` after every move."""
 
     def __init__(self, offer: Message, turn: int):
         self.offer, self.turn = offer, turn
@@ -190,9 +191,18 @@ class Pact:
             return
         side, term, who = self._due[0]
         kept = self._judge(term, who, self._since, turn, actor, move, events, after)
-        if kept is not None:
+        if kept is False and term.deed is Deed.BUY and not self._there(term, after):
+            self._due = []
+        elif kept is not None:
             setattr(self, side, kept)
             self._due, self._since = self._due[1:] if kept else [], turn
+
+    @staticmethod
+    def _there(term: Term, after: GameState) -> bool:
+        """Whether the goods of a sale can still be bought at the price that was agreed."""
+        board = after.players[term.seat].board
+        return any(sum(lot[term.color] for price, lot in board.district(side).lots.items() if price <= term.price) >= term.count
+                   for side in Side)
 
     @staticmethod
     def _judge(term: Term, who: int, since: int, turn: int, actor: int, move, events, after: GameState) -> Optional[bool]:

@@ -374,7 +374,8 @@ def test_people_at_one_screen_never_see_each_others_cards_or_sealed_bids():
     assert "$3" not in session.log[-1] and all(event.visible_to is None for event in session.last_events)
 
 
-def test_another_player_can_be_picked_and_a_click_turns_the_card_over(window):
+def test_another_player_can_be_picked_and_a_click_turns_the_card_over(window, monkeypatch):
+    monkeypatch.setattr("harbor_sim.gui.dialogs.BRAINS", ("house",) * 4)     # whoever sits there
     window.new_game()
     panel = window.panels.top
     for key in (*["Tab"] * 9, "Left", "Return"):            # seat 2's bot: the last choice, Start

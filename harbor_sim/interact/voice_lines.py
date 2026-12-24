@@ -38,7 +38,7 @@ LONGEST = {                     # the placeholders and the longest words each ma
     "mine": "3 crates", "offer": "4 crates", "price": "3 crates",       # at the Bank: dollars, or crates for cash
     "color": "yellow",
     "place": "Container Island",
-    "crates": "2 yellow", "count": "2", "where": "factory", "deal": "a sale of 2 yellow at $2",      # in deals
+    "crates": "2 yellow", "where": "factory", "deal": "a sale of 2 yellow at $2",      # in deals
 }
 
 
@@ -94,7 +94,7 @@ KINDS: dict[str, Kind] = {
     "ask_rush": _kind(2, "color", "They should use up the {color}, to end the game.", room=ASK),
     "give_sell": _kind(1, "crates amount", "You sell them {crates} at {amount}.", room=GIVE),
     "give_make": _kind(1, "color", "You make {color}.", room=GIVE),
-    "give_buy": _kind(1, "count amount", "You buy {count} of it at {amount} each.", room=GIVE),
+    "give_buy": _kind(1, "crates amount", "You buy {crates} at {amount} each.", room=GIVE),
     "give_ship": _kind(1, "color", "You take {color} to Container Island.", room=GIVE),
     "give_bid": _kind(1, "amount", "You bid {amount} or more on their cargo.", room=GIVE),
     "give_pass": _kind(1, "", "You place no bids at the Bank.", room=GIVE),

@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
-from ..agents import HeuristicAgent, HeuristicParams
+from ..agents import HeuristicParams
 from ..arena.observation import Observation, PublicLog, build_observation
 from ..decisions import ChooseAction
 from ..engine import IllegalMove, Score, apply_events, final_scores, winners
@@ -48,13 +48,13 @@ from .game_record import GameRecord
 from .pieces import Token
 from .recap import Recap, Recaps
 from .rival_reading import Reading, read_rival
-from .small_talker import SmallTalker
 from .specs import FlowError
 from .suggest import Idea, ideas
-from .table_talk import PERSONAS, TableTalk
+from .table_talk import PERSONAS, TableTalk, feelings
 from .turn import TurnTransaction
 
 DEFAULT_MAX_TURNS = 400
+CLEAR = 0.3     # how strong a feeling must be to show
 EVERYONE = -1   # a viewer without a seat: sees only what is open to all
 # Where the containers of each store come from.
 COMES_FROM = {ZoneKind.HARBOR_LOT: (ZoneKind.FACTORY_LOT,), Side.HARBOR: (ZoneKind.FACTORY_LOT,),
@@ -100,12 +100,10 @@ class GameSession:
         self.humans = self.config.humans
         self.human = self.humans[0] if self.humans else None
         self.card_open = False                         # whether a shared screen shows the scoring card
-        self.agents = [None if seat in self.humans else make_bot(self.config.bot_kind(seat), seed * 10 + seat, self.evolved,
-                                                                seat, self.config.players, self.config.length)
-                       for seat in range(self.config.players)]
-        for seat, agent in enumerate(self.agents):
-            if isinstance(agent, HeuristicAgent):      # it has no words of its own
-                self.agents[seat] = SmallTalker(agent, seat, PERSONAS[self.committed.players[seat].color], seed * 10 + seat)
+        colors = [player.color for player in self.committed.players]
+        self.agents = [None if seat in self.humans else make_bot(
+            self.config.bot_kind(seat), seed * 10 + seat, self.evolved, seat, self.config.players, self.config.length,
+            PERSONAS[colors[seat]], feelings(seat, colors, self.humans)) for seat in range(self.config.players)]
         self.names = describe.seat_names(self.committed, None if self.shared else self.human)
         self.log: list[str] = [f"Game start: {self.config.players} players, {self.config.length} length, seed {seed}.",
                                describe.turn_header(self.committed, self.names)]
@@ -614,6 +612,15 @@ class GameSession:
     def reading(self, seat: int) -> Reading:
         """What a seat seems to be up to, from the public record and the open position."""
         return read_rival(self.display_state(), self.history.entries, seat)
+
+    def likes(self, seat: int) -> tuple[list[str], list[str]]:
+        """Whom a bot likes, and whom it does not trust: from who they are, and how their deals with it went."""
+        feeling = getattr(self.agents[seat], "feelings", None)
+        others = [other for other in range(self.config.players) if other != seat and feeling is not None]
+        name = lambda other: ("you" if other == self.human and not self.shared else  # noqa: E731
+                              self.talk.personas[other].name if other not in self.humans else self.names[other])
+        return ([name(other) for other in others if feeling[other] >= CLEAR],
+                [name(other) for other in others if feeling[other] <= -CLEAR])
 
     def _may_see(self, event: Event) -> bool:
         """Spectators and a shared screen see only public events: sealed bids stay sealed in the log until revealed."""

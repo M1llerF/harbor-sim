@@ -20,7 +20,7 @@ ASK = {Deed.SELL: "Sell me {n}{color} at {price} from your {where}", Deed.MAKE: 
        Deed.BUY: "Buy my {n}{color} at {price}", Deed.SHIP: "Bring {color} to the island",
        Deed.BID: "Bid {price} on my cargo", Deed.PASS: "Stay out of the Bank", Deed.SHUN: "Buy nothing from {who}",
        Deed.RUSH: "Use up the {color}"}
-GIVE = {Deed.SELL: "I sell you {n}{color} at {price}", Deed.MAKE: "I make {color}", Deed.BUY: "I buy {count} at {price}",
+GIVE = {Deed.SELL: "I sell you {n}{color} at {price}", Deed.MAKE: "I make {color}", Deed.BUY: "I buy {n}{color} at {price}",
         Deed.SHIP: "I ship {color}", Deed.BID: "I bid {price} on yours", Deed.PASS: "I stay out of the Bank",
         Deed.SHUN: "I buy nothing from {who}", Deed.RUSH: "I use up {color}",
         Deed.LOVES: "I love {color}", Deed.HATES: "I hate {color}", Deed.PURSE: "I can pay {price}",
@@ -35,7 +35,7 @@ BOTH = "Let's both "                   # the same thing asked and promised
 
 
 def facts(term: Term, companies: Sequence[str]) -> dict[str, str]:
-    return {"n": f"{term.count} " if term.count > 1 else "", "count": str(term.count),
+    return {"n": f"{term.count} " if term.count > 1 else "",
             "color": term.color.value if term.color else "", "price": f"${term.price}", "amount": f"${term.price}",
             "who": companies[term.seat] if term.seat is not None else "", "where": term.side.value if term.side else ""}
 

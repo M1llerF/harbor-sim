@@ -4,6 +4,7 @@
 #include "policy.hpp"
 #include "net.hpp"
 #include "rivals.hpp"
+#include "talk.hpp"
 #include <chrono>
 #include <vector>
 
@@ -96,14 +97,20 @@ inline double outcome(const State& s, int me, float marginWeight) {
 }
 
 // Plays on until the game ends or, with a network, until a turn starts `horizon` turns after `from`.
-inline double rollout(State& s, Table& t, Rng& rng, int from, const SearchConfig& cfg, int me) {
+struct Pacts { Duty d[MAX_DUTIES]; bool live[MAX_DUTIES]; int n = 0; };   // the deals of one playout, and who means to keep theirs
+inline void playMove(State& s, Table& t, Rng& rng, Pacts* p) {
+  if (!p || !p->n) { Move m = policyMove(s, t, rng); apply(s, m); return; }
+  Move m = honestMove(s, t, rng, p->d, p->n, p->live); const int turn = s.turn, pend = s.pend, actor = s.actor;
+  apply(s, m); follow(p->d, p->n, turn, pend, actor, m, s);
+}
+inline double rollout(State& s, Table& t, Rng& rng, int from, const SearchConfig& cfg, int me, Pacts* pacts = nullptr) {
   const bool cut = cfg.horizon > 0 && NETS[cfg.net][s.n].ready();
   while (!s.over && s.turn <= from + cfg.maxExtraTurns) {
     if (cut && s.turn >= from + cfg.horizon && s.pend == P_ACTION && s.used == 0) {
       float win[MAXP], margin[MAXP]; NETS[cfg.net][s.n].eval(s, win, margin);
       return win[me] + cfg.marginWeight * margin[me];
     }
-    Move m = policyMove(s, t, rng); apply(s, m);
+    playMove(s, t, rng, pacts);
   }
   return outcome(s, me, cfg.marginWeight);
 }
@@ -136,13 +143,49 @@ inline std::vector<Arm> screen(const State& s, Table& t, int me, int keep, int b
   return out;
 }
 
+// 1 if the move keeps the promise, -1 if it breaks one not to do something.
+inline int keeps(const State& s, const Move& m, const Term& t) {
+  if (t.deed == D_BID) return s.pend == P_BID && s.deliverer == t.seat && m.type == M_BID && m.amt >= t.price;
+  if (s.pend != P_ACTION) return 0;
+  State a = s; apply(a, m); const bool done = did(t, s.pend, s.actor, m, a) == 1;
+  return t.deed == D_PASS || t.deed == D_SHUN ? -done : done;
+}
+// The best moves that keep our promises are always studied, whatever the one-ply opinion of them.
+inline void addDutyArms(const State& s, Table& t, int me, const Duty* d, int nd, std::vector<Arm>& arms) {
+  if (s.pend != P_ACTION || s.used >= ACTIONS) return;
+  Mind mind(s, t, me); Rng rng(1);
+  for (int k = 0; k < nd; k++) {
+    const Term& x = d[k].t;
+    if (x.who != me || !due(d, k) || x.deed == D_BID || x.deed == D_PASS || x.deed == D_SHUN || (x.deed == D_SELL && onShow(s, x))) continue;
+    MoveList list; list.add(M_END); Move opener; bool can;
+    if (!dutyMoves(s, mind, x, list, &opener, &can)) { if (!can) continue; list.m[list.n++] = opener; }
+    float v[160]; valueMoves(s, mind, list, v, rng);
+    for (int take = 0; take < 2; take++) {
+      int b = 0; for (int j = 1; j < list.n; j++) if (v[j] > -1e5f && (b == 0 || v[j] > v[b])) b = j;
+      if (!b) break;
+      v[b] = -1e9f; bool there = false; for (const Arm& a : arms) there |= sameMove(a.m, list.m[b]);
+      if (!there) arms.push_back({list.m[b], -8.f});
+    }
+  }
+}
+
 inline SearchResult search(const State& s, const Rivals& rivals, const Table& base, const Population& pop,
-                           const SearchConfig& cfg, Rng& rng) {
+                           const SearchConfig& cfg, Rng& rng, const Duty* duties = nullptr, int nd = 0, const float* trust = nullptr) {
   SearchResult r; const int me = s.actor; const double start = now();
   Table t = base; rivals.cards.marginals(t.bel[me]); t.par[me] = pop.sets[0];
   for (int i = 0; i < s.n; i++) if (i != me) t.mem[i] = rivals.mem[i];   // what they have publicly lived through, never their own notes
   remember(s, t.mem[me], me);
   r.arms = screen(s, t, me, cfg.arms, cfg.bidRoom, rng);
+  if (nd) addDutyArms(s, t, me, duties, nd, r.arms);
+  std::vector<uint32_t> atOnce(r.arms.size(), 0);
+  std::vector<float> bonus(r.arms.size(), 0.f);      // what a kept promise is worth to us beyond this position
+  for (int k = 0; k < nd; k++) if (duties[k].t.who == me && due(duties, k) && trust[k] != 0)
+    for (size_t j = 0; j < r.arms.size(); j++) { const int does = keeps(s, r.arms[j].m, duties[k].t); bonus[j] += does * trust[k]; if (does) atOnce[j] |= 1u << k; }
+  auto later = [&](const Pacts& p, int j) {          // and one that is kept further on, so a move that makes it impossible costs that
+    double v = 0;
+    for (int k = 0; k < nd; k++) if (duties[k].t.who == me && duties[k].t.deed != D_PASS && duties[k].t.deed != D_SHUN && !(atOnce[j] >> k & 1) && p.d[k].state == KEPT) v += trust[k];
+    return v;
+  };
   if (r.arms.size() == 1) return r;
   const int plans = std::max(1, std::min({cfg.plans, pop.count, MAX_PLANS}));
   const int keep = (int)r.arms.size();
@@ -152,7 +195,7 @@ inline SearchResult search(const State& s, const Rivals& rivals, const Table& ba
     double centre = 0; int c = 0; for (int j : live) { centre += r.arms[j].sum; c += r.arms[j].n; }
     centre = c ? centre / c : 0;
     const Arm& a = r.arms[k];
-    return (a.n * a.best() + cfg.priorWeight * (centre + cfg.priorSlope * a.prior)) / (a.n + cfg.priorWeight) - (a.m.type == M_REPRICE ? cfg.idleCost : 0);
+    return (a.n * a.best() + cfg.priorWeight * (centre + cfg.priorSlope * a.prior)) / (a.n + cfg.priorWeight) - (a.m.type == M_REPRICE && bonus[k] <= 0 ? cfg.idleCost : 0) + bonus[k];
   };
   for (int round = 0; round < rounds; round++) {
     int target = cfg.sims > 0 ? std::max(1, cfg.sims / rounds / (int)live.size()) : 1 << 30;
@@ -163,11 +206,15 @@ inline SearchResult search(const State& s, const Rivals& rivals, const Table& ba
       State world = s; for (int i = 0; i < s.n; i++) world.p[i].card = cards[i];
       Table wt = t;
       for (int i = 0; i < s.n; i++) if (i != me) { uniformBelief(world, i, wt.bel[i]); wt.par[i] = pop.sets[rivals.style(i, w)]; }
+      Pacts pacts; pacts.n = nd;
+      if (nd) { Rng pw(seed ^ 0x5EED); for (int k = 0; k < nd; k++) { pacts.d[k] = duties[k]; pacts.live[k] = pw.uni() < duties[k].chance; } }
       for (int j : live) {
         State g = world; Table gt = wt; Rng pr(seed ^ 0xABCDEF); Arm& a = r.arms[j];
         const int plan = a.pick(plans, cfg.explore);
         gt.par[me] = pop.sets[plan]; noteLoan(gt.mem[me], s, a.m); apply(g, a.m);
-        a.add(plan, rollout(g, gt, pr, s.turn, cfg, me)); r.sims++;
+        if (nd) { Pacts p = pacts; follow(p.d, nd, s.turn, s.pend, me, a.m, g); const double v = rollout(g, gt, pr, s.turn, cfg, me, &p); a.add(plan, v + later(p, j)); }
+        else a.add(plan, rollout(g, gt, pr, s.turn, cfg, me));
+        r.sims++;
       }
       if (cfg.sims <= 0 && now() > stop) break;
     }
@@ -200,6 +247,53 @@ inline double judge(const State& s, const Rivals& rivals, const Table& base, con
     Rng pr(own ^ 0xABCDEF); sum += rollout(g, gt, pr, until - cfg.horizon, cfg, me);
   }
   return sum / sims;
+}
+
+// What deals are worth: every seat's chance to win with each deal, in the same imagined games. Row 0 is no deal.
+// A deal is two duties, the asked one first (deed < 0: none). A row holds the mean gain over no deal of each seat, its
+// standard error, then how often each half was kept, and how often it would have been without a deal.
+constexpr int DEAL_ROW = 2 * MAXP + 4;
+inline int weighDeals(const State& s, const Rivals& rivals, const Table& base, const Population& pop, int me, const Duty* standing, int ns,
+                      const Duty* deals, int count, int until, int sims, double seconds, uint64_t seed, double* out) {
+  Table t = base; rivals.cards.marginals(t.bel[me]); const double start = now();
+  for (int i = 0; i < s.n; i++) if (i != me) t.mem[i] = rivals.mem[i];
+  Rng rng(seed); std::vector<double> sum((count + 1) * DEAL_ROW, 0.0); int k = 0;
+  for (; k < sims && (seconds <= 0 || k < 3 || now() - start < seconds); k++) {
+    uint64_t own = rng.next(); Rng w(own); const uint8_t* cards = rivals.cards.sample(w);
+    State world = s; for (int i = 0; i < s.n; i++) if (i != me) world.p[i].card = cards[i];
+    Table wt = t;
+    for (int i = 0; i < s.n; i++) if (i != me) { uniformBelief(world, i, wt.bel[i]); wt.par[i] = pop.sets[rivals.style(i, w)]; }
+    float none[MAXP] = {};
+    for (int j = 0; j <= count; j++) {
+      State g = world; Table gt = wt; Rng pr(own ^ 0xABCDEF); Pacts p; Rng pw(own ^ 0x5EED);
+      for (int i = 0; i < ns; i++) { p.d[p.n] = standing[i]; p.live[p.n++] = pw.uni() < standing[i].chance; }
+      const int first = p.n;
+      if (j) for (int h = 0; h < 2; h++) { Duty d = deals[2 * (j - 1) + h]; if (d.t.deed < 0) break; if (h) d.after = first; p.d[p.n] = d; p.live[p.n++] = pw.uni() < d.chance; }
+      std::vector<Duty> all; if (!j) all.assign(deals, deals + 2 * count);     // without a deal: who does it all the same
+      while (!g.over && g.turn < s.turn + 300 && !(g.turn >= until && g.pend == P_ACTION && g.used == 0)) {
+        if (j || !count) { playMove(g, gt, pr, &p); continue; }
+        Move m = honestMove(g, gt, pr, p.d, p.n, p.live); const int turn = g.turn, pend = g.pend, actor = g.actor;
+        apply(g, m); if (p.n) follow(p.d, p.n, turn, pend, actor, m, g);
+        for (int i = 0; i < count; i++) follow(&all[2 * i], all[2 * i + 1].t.deed < 0 ? 1 : 2, turn, pend, actor, m, g);
+      }
+      if (!j) for (int i = 0; i < count; i++) for (int h = 0; h < 2; h++) sum[(i + 1) * DEAL_ROW + 2 * MAXP + 2 + h] += all[2 * i + h].state == KEPT;
+      float win[MAXP] = {}, margin[MAXP];
+      if (g.over) { double x[MAXP]; winShares(g, x); for (int i = 0; i < s.n; i++) win[i] = (float)x[i]; }
+      else NETS[0][s.n].eval(g, win, margin);
+      double* o = &sum[j * DEAL_ROW];
+      if (!j) for (int i = 0; i < s.n; i++) { none[i] = win[i]; o[i] += win[i]; }
+      else {
+        for (int i = 0; i < s.n; i++) { double v = win[i] - none[i]; o[i] += v; o[MAXP + i] += v * v; }
+        for (int h = first; h < p.n; h++) o[2 * MAXP + h - first] += p.d[h].state == KEPT;
+      }
+    }
+  }
+  for (int j = 0; j <= count; j++) for (int i = 0; i < DEAL_ROW; i++) {
+    double m = sum[j * DEAL_ROW + i] / k;
+    if (i >= MAXP && i < 2 * MAXP) { double a = out[j * DEAL_ROW + i - MAXP]; m = std::sqrt(std::max(0.0, m - a * a) / k); }
+    out[j * DEAL_ROW + i] = m;
+  }
+  return k;
 }
 
 // Takes back other seats' sealed bids, as the Python view does, so a searcher sees only its own.

@@ -179,7 +179,8 @@ class HouseBot:
         best, report, top, stats = bridge.NMove(), np.zeros(4), (bridge.NMove * TOP)(), np.zeros((TOP, 2))
         self.lib.house_search(ct.byref(state), self.replay.rivals, self.memory, self.population.ctypes.data_as(ct.c_void_p),
                               len(self.population), cfg.ctypes.data_as(ct.c_void_p), ct.c_uint64(self.rng.getrandbits(63)),
-                              ct.byref(best), report.ctypes.data_as(ct.c_void_p), TOP, top, stats.ctypes.data_as(ct.c_void_p))
+                              ct.byref(best), report.ctypes.data_as(ct.c_void_p), TOP, top, stats.ctypes.data_as(ct.c_void_p),
+                              None, 0, None)
         self.last = {"playouts": int(report[0]), "win": round(float(report[1]), 3), "arms": int(report[2]),
                      "top": [(bridge.move_from_native(m), round(float(v), 3), int(n)) for m, (v, n) in zip(top, stats) if n],
                      "seconds": round(time.perf_counter() - started, 2)}

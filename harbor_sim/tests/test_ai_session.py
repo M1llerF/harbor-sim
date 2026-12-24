@@ -33,7 +33,7 @@ def test_house_bots_follow_a_human_game(tmp_path, monkeypatch):
     assert played > 20 and undone > 0
     assert all(bot.fallbacks == 0 and bot.replay.resyncs == 0 for bot in bots), [bot.last for bot in bots]
 
-    header, *rows = [json.loads(line) for line in next(tmp_path.iterdir()).read_text().splitlines()]
+    header, *rows = [row for line in next(tmp_path.iterdir()).read_text().splitlines() if "said" not in (row := json.loads(line))]
     assert header["seed"] == 3 and header["human"] == 1
     assert len(rows) == len(session.history.entries)
     assert [decode_move(row["move"]) for row in rows] == [entry.move for entry in session.history.entries]

@@ -17,6 +17,7 @@ You build factories and warehouses, set the prices of your goods, buy from your 
 - 3 or 4 players. You can play with friends at one computer, fill the seats with bots, or watch the bots play.
 - Play with the mouse (drag or click) or with the keyboard only.
 - A hand drawn pixel table with small scenes, a day and a night.
+- Rivals with a character of their own. You can bargain with them, make promises and break them, and so can they.
 - A win bar like in chess programs, with a + or - for each of your moves.
 - Four kinds of bot. The strongest one searches ahead with its own C++ engine.
 - The rules engine works without the window, so you can also use it for experiments with your own bots.

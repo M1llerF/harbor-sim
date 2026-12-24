@@ -18,7 +18,7 @@ The New game panel comes first. Change a line with its arrows (Up, Down, Left an
 - 3 or 4 players and the game length (short, standard or extended: more containers per colour means a longer game),
 - your seat, or "None" to watch the bots,
 - your colour, any of the five companies (each new game deals the bots companies at random from the others, and you can change any of them: a company chosen by hand stays for the next game),
-- a bot for every other seat, or **Another player** for a friend at the same computer (see [Several players](#several-players-at-one-computer)). As usual one of them is the house bot and the others are Heuristic or Evolved, for several house bots at one table can stall a game:
+- a bot for every other seat, or **Another player** for a friend at the same computer (see [Several players](#several-players-at-one-computer)). As usual the most cunning character at the table is the house bot (Mr. Crane, or else The Duchess) and the others are Heuristic or Evolved, for several house bots at one table can stall a game:
   - **House bot (strongest)**: it searches ahead and thinks for about half a second per decision. It is only offered where its engine can be compiled (it needs `g++`) or already has been. Your games against it are recorded in `harbor_sim/runs/ai/human_games/`, with what the bot was thinking, so its play can be reviewed.
   - **Heuristic**: the hand-tuned rule-based bot.
   - **Evolved**: the same bot with the parameters found by the strategy search. They are kept in `harbor_sim/agents/evolved/best_params.json`, and the panel says so if they are missing. To play against the result of a new search, copy its `best_params.json` there.
@@ -55,11 +55,20 @@ The table is pixel art on a 640 x 360 grid, shown full screen at a whole-number 
 - The strip tells the turn in numbered steps, with the new one bright. A turn too long for the strip starts with a button such as **2 earlier**, which opens the log at that turn (or press **G**). The same number stands on the board beside the dotted trail of what moved. The plates by the money show what each company gained or paid. The yellow frame marks whose turn it is.
 - **Wait for Next**, in the menu, chooses between a stop after each move, a stop after each turn, or none. With none, each move still stays long enough to read. **Time to read** makes that shorter or longer.
 
-**Your rivals talk.** Each company has a character: Rosa (orange), The Duchess (purple), Old Finn (teal), Pip (pink) and Mr. Crane (black). They speak in bubbles from their ships, one conversation at a time. A bubble goes once you have had time to read it, or when its turn is over. The LOG keeps every word.
+**Your rivals talk.** Each company has a character:
+- **Mr. Crane** (black) is quietly ruthless. He keeps his word as long as it pays.
+- **The Duchess** (purple) keeps her word, and never forgets who broke theirs.
+- **Old Finn** (teal) says little, and the numbers he names are often low.
+- **Rosa** (orange) talks big and rarely means it.
+- **Pip** (pink) is mostly honest and believes nearly anything.
+
+They also have friends and enemies. The Duchess and Old Finn trust each other, Pip adores Rosa, and The Duchess and Mr. Crane can't stand each other. Friends believe each other sooner and keep their word more often, but nobody takes a bad deal for a friend. You start as a stranger to all of them, and what they think of you depends on how you keep your deals.
+
+They speak in bubbles from their ships, one conversation at a time. A bubble goes once you have had time to read it, or when its turn is over. The LOG keeps every word.
 - When they name a sum before a sealed bid, it is sometimes true and sometimes a bluff. Some keep their word far more often than others.
 - "I suspect your best colour is red" is a real suspicion, and it can be wrong. The house bot says what it actually believes about the scoring cards. The simpler bots guess from the bids everyone has seen.
 - Plain remarks never change how a bot plays. Offers do, see below. Nobody's scoring card is ever given away.
-- **Who's who**, in the menu, shows what each rival seems to be up to and how they have been bidding. The menu also hides the bubbles.
+- **Who's who**, in the menu, shows what each rival seems to be up to, how they have been bidding, and whom they like or don't trust. The menu also hides the bubbles.
 - To add or change lines, edit the files in `interact/voices/`, then run `python -m harbor_sim.interact.voice_lines` to check them.
 
 **Deals.** You can bargain with your rivals, as at a real table. It is only talk: no deal is binding, nobody pays for breaking one, and a rival may lie to you as you may lie to them.
@@ -67,6 +76,7 @@ The table is pixel art on a 640 x 360 grid, shown full screen at a whole-number 
 - **An offer to you** is a bubble with buttons: **Yes** (Y), **No** (N) and often a third one (O) that asks for a better price or for the same in return. You need not answer. The game goes on, and the offer lapses by itself after one round.
 - **A small balloon on a rival's company panel** means that you have a deal with them. Click the panel to see what was agreed. A yellow balloon means that an offer of theirs still waits: click the panel to see it again.
 - A deal does nothing by itself, each side has to do its part. Who agreed to buy still has to go there and buy. Who agreed to sell at a price still has to move the goods to that price (with **PRICE**, for example) and leave them there until the end of their turn.
+- If somebody else buys the goods first, the deal lapses and nobody broke it.
 - Each side has until the end of its next whole turn. Then the balloon goes, whether the deal was kept or not. The LOG tells what became of it, and the rivals remember who kept their word to them.
 - What is said stands in the LOG in light blue and in quotation marks. Moves are not in quotation marks: a rival's are grey, yours are orange.
 - **Offers and deals**, in the menu, turns all of it off.

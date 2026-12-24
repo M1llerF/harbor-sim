@@ -75,3 +75,14 @@ def test_goods_are_for_sale_before_anybody_has_to_buy_them(at_once):
     assert pact.given is (None if at_once else True) and not pact.over
     play(FactoryPurchase(1, Lots(((2, Color.RED, 1),)), Lots(((3, Color.RED, 1),))))
     assert pact.asked and pact.given and pact.over
+
+
+def test_a_sale_lapses_when_the_goods_are_gone():
+    """Seat 1 is to buy the red of seat 0, and somebody else was faster."""
+    state = game(3, first=1)
+    for lot in state.players[0].board.factory_district.lots.values():
+        lot.clear()
+    pact = Pact(Message(0, Act.OFFER, 1, ask=Term(Deed.BUY, Color.RED, price=2, seat=0)), state.turn - 1)
+    turn = state.turn
+    pact.follow(turn, 1, EndTurn(), apply_events(state, EndTurn()), state)
+    assert pact.over and pact.asked is None

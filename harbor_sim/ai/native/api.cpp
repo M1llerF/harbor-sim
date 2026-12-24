@@ -130,11 +130,12 @@ API void house_rivals_read(const Rivals* r, float* cards, float* styles) {
 // report: playouts, estimated win probability of the chosen move, candidates. top: the moves studied most,
 // with (estimate, playouts) each, unused rows have 0 playouts.
 API void house_search(const State* s, const Rivals* b, Memory* memory, const float* popSets, int popCount, const double* config,
-                      uint64_t seed, Move* out, double* report, int nTop, Move* top, double* topStats) {
+                      uint64_t seed, Move* out, double* report, int nTop, Move* top, double* topStats,
+                      const Duty* duties, int nd, const float* trust) {
   Table t; Population pop{reinterpret_cast<const Params*>(popSets), popCount};
   for (int i = 0; i < s->n; i++) { t.par[i] = pop.sets[0]; uniformBelief(*s, i, t.bel[i]); }
   int me = s->actor; remember(*s, *memory, me); t.mem[me] = *memory;
-  Rng rng(seed); SearchResult r = search(*s, *b, t, pop, readConfig(config), rng);
+  Rng rng(seed); SearchResult r = search(*s, *b, t, pop, readConfig(config), rng, duties, nd, trust);
   *out = r.arms[r.best].m;
   if (out->type == M_LOAN || out->type == M_REPAY) { memory->loanTurn = s->turn; memory->loanMove = out->type; }
   std::vector<const Arm*> order; for (const Arm& a : r.arms) order.push_back(&a);
@@ -193,3 +194,31 @@ API int house_generate(const State* starts, int games, const float* params, cons
   }
   return rows;
 }
+
+#include "dealnet.hpp"
+DealNet DEALS;
+API int house_deal_features() { return DEAL_F; }
+static void describe(const State& s, const Rivals& b, int me, const Duty* deals, const int* others, int count, float* x, float* out) {
+  Table t; t.par[me] = Params(); t.par[me].horizon = .3f; t.mem[me] = Memory(); b.cards.marginals(t.bel[me]); Mind mind(s, t, me);
+  float win[MAXP] = {}, row[DEAL_F]; chances(s, win);
+  for (int k = 0; k < count; k++) { float* f = x ? x + (size_t)k * DEAL_F : row; dealFeatures(s, mind, win, deals + 2 * k, others[k], f); if (out) DEALS.eval(f, out + (size_t)k * DEAL_OUT); }
+}
+API void house_deal_describe(const State* s, const Rivals* b, int me, const Duty* deals, const int* others, int count, float* x) { describe(*s, *b, me, deals, others, count, x, nullptr); }
+API void house_deal_guess(const State* s, const Rivals* b, int me, const Duty* deals, const int* others, int count, float* out) { describe(*s, *b, me, deals, others, count, nullptr, out); }
+API void house_deal_net(int h1, int h2, const float* w) {
+  DEALS.h1 = h1; DEALS.h2 = h2; auto take = [&](std::vector<float>& v, size_t k) { v.assign(w, w + k); w += k; };
+  take(DEALS.w1, (size_t)DEAL_F * h1); take(DEALS.b1, h1); take(DEALS.w2, (size_t)h1 * h2); take(DEALS.b2, h2); take(DEALS.w3, (size_t)h2 * DEAL_OUT); take(DEALS.b3, DEAL_OUT);
+}
+// Talk (talk.hpp).
+API int house_duty_size() { return sizeof(Duty); }
+API void house_follow(Duty* d, int nd, int turn, int pendBefore, int actor, const Move* m, const State* after) { follow(d, nd, turn, pendBefore, actor, *m, *after); }
+API int house_keeps(const State* s, const Move* m, const Term* t) { return keeps(*s, *m, *t); }
+API int house_deals(const State* s, const Rivals* b, const Memory* memory, const float* popSets, int popCount, int me, const Duty* standing, int ns,
+                    const Duty* deals, int count, int until, int sims, double seconds, uint64_t seed, double* out) {
+  Table t; Population pop{reinterpret_cast<const Params*>(popSets), popCount};
+  for (int i = 0; i < s->n; i++) { t.par[i] = pop.sets[0]; uniformBelief(*s, i, t.bel[i]); }
+  t.mem[me] = *memory; return weighDeals(*s, *b, t, pop, me, standing, ns, deals, count, until, sims, seconds, seed, out);
+}
+// What a claim about a card tells: like[card] is how likely they would say it with that card.
+API void house_rivals_hint(Rivals* r, int seat, const double* like) { r->cards.update(seat, like); }
+API void house_withdraw(State* s, int viewer) { withdrawSealed(*s, viewer); }

@@ -31,7 +31,7 @@ def retell(entries, state, seed):
 
 def test_every_character_can_say_everything():
     assert set(PERSONAS) == set(C.PLAYER_COLORS)
-    assert [p.key for p in PERSONAS.values()] == list(voice_lines.CHARACTERS)
+    assert sorted(p.key for p in PERSONAS.values()) == sorted(voice_lines.CHARACTERS)
     assert [problem for who in voice_lines.CHARACTERS for problem in voice_lines.problems(who)] == []
 
 

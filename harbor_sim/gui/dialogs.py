@@ -11,6 +11,7 @@ from ..interact import describe
 from ..interact.bots import BOT_KINDS, HOUSE_BOT, PERSON
 from ..interact.recap import Goods, Recap
 from ..interact.session import GameConfig, GameSession
+from ..interact.table_talk import PERSONAS
 from ..moves import EndTurn
 from ..zones import ZoneKind
 from .art_layout import SEATS
@@ -18,8 +19,8 @@ from .panels import Button, Entry, Panel, Pick, Row, Table, Told, Two, Words
 
 STORE = {ZoneKind.FACTORY_LOT: "factory store", ZoneKind.HARBOR_LOT: "harbor store"}
 LENGTHS = tuple(C.CONTAINERS_PER_COLOR)
-# Who sits at a new table, seat by seat after yours: one house bot, as several of them can stall a game.
-TABLE = ("heuristic", "house", "heuristic", "evolved")
+# The brains at a new table, for the most cunning character first: one house bot, as several of them can stall a game.
+BRAINS = ("house", "evolved", "heuristic", "heuristic")
 SHORTCUTS = (
     ("Space", "Next: on to the rivals' next move"),
     ("Shift+Space", "On to the end of this rival's turn"),
@@ -101,7 +102,10 @@ class Setup:
             self.set_human(min(self.human, count - 1))
 
     def bot(self, seat: int) -> str:
-        usual = TABLE[(seat - (self.human or 0)) % self.players]
+        people = {other for other in range(self.players) if other == self.human or self.bots.get(other) == PERSON}
+        rivals = [colour for colour in PERSONAS if colour in self.companies[:self.players]
+                  and self.companies.index(colour) not in people - {seat}]
+        usual = BRAINS[rivals.index(self.companies[seat])]
         usual = usual if usual in self.kinds else "heuristic"
         kind = self.bots.get(seat, usual)
         return usual if kind == PERSON and self.human is None else kind

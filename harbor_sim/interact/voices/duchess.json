@@ -182,7 +182,7 @@
   "I shall make {color}."
  ],
  "give_buy": [
-  "I shall buy {count} at {amount}."
+  "I shall buy {crates} at {amount}."
  ],
  "give_ship": [
   "I shall ship {color}."
