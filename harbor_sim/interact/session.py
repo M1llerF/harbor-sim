@@ -356,7 +356,11 @@ class GameSession:
                "switch": flow.switch}
         if op not in ops:
             return Verdict(False, f"unknown step {op!r}")
+        home = op == "place" and args[2] in flow.draft.origins(*args[:2])
         verdict = ops[op](*args)
+        if verdict and home and flow.dragged and not flow.taken:
+            self.flow = None                      # a drag began it, and its last piece is home again: as if nothing had been
+            return verdict
         if verdict and op == "choose":
             self._rejoin()
         return self._finish_flow() if verdict else verdict
