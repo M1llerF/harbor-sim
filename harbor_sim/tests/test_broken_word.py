@@ -7,7 +7,7 @@ from harbor_sim.containers import Lots
 from harbor_sim.interact.bargains import RISKED
 from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.moves import Bid, EndTurn, FactoryPurchase
-from harbor_sim.parley import BROKEN, Act, Deed, Message, Term
+from harbor_sim.parley import BROKEN, Act, Deed, Message, Span, Term
 from harbor_sim.state import Side
 from harbor_sim.tests.builders import delivering_game, stock
 from harbor_sim.tests.test_gui import window     # noqa: F401 (the fixture)
@@ -63,7 +63,34 @@ def test_doing_nothing_breaks_a_promise_only_if_it_could_have_been_kept():
         assert session.bargains.word(0) == (0, broken)
 
 
+@pytest.mark.parametrize("ask, give, now, broken", (
+    (Term(Deed.SHUN, seat=(1, 2), span=Span.END), None, False, True),
+    (Term(Deed.SHUN, seat=(1, 2), span=Span.THIS), None, True, True),
+    (Term(Deed.PASS, span=Span.END), Term(Deed.SHUN, seat=2, span=Span.DELIVERY), True, True),       # the second half runs beside the first
+    (Term(Deed.LOWER, None, Side.FACTORY, 1), Term(Deed.SHUN, seat=2, span=Span.END), True, False),    # not due before the other did its part
+    (Term(Deed.BUY, (Color.RED, Color.BLUE), None, 2, 2, 1, 2, Span.READY), None, False, False)))       # this keeps it
+def test_every_new_kind_of_promise_is_watched_too(ask, give, now, broken):
+    """The person buys red from seat 2, in the turn of the deal or in the next one. What `give` says is theirs if there is one."""
+    session = GameSession(GameConfig(players=3, human_seat=0, bots=["random"] * 3, seed=2))
+    buy = promised_boycott(session)
+    session.bargains.running.clear()
+    if not now:
+        promise(session, ask)
+        own_turn(session)
+        lots = session.committed.players[2].board.factory_district.lots
+        lots[2][Color.RED] = max(1, lots[2][Color.RED])
+    elif give is None:
+        promise(session, ask)
+    else:
+        offer = session.bargains.say(Message(0, Act.OFFER, 1, ask, give), session.committed, 0)
+        session.bargains.say(Message(1, Act.ACCEPT, 0, about=offer.number), session.committed, 0)
+    session.committed.players[0].cash = 20
+    assert session._play_human(buy)
+    assert [fate.kind for fate in session.breaking()] == [BROKEN] * broken
+
+
 @pytest.mark.parametrize("term, amount, kind", (
+    (Term(Deed.YIELD, seat=2, span=Span.END), 2, RISKED), (Term(Deed.BID, seat=0, price=5, span=Span.READY), 2, BROKEN),
     (Term(Deed.BID, seat=0, price=5), 2, BROKEN), (Term(Deed.BID, seat=0, price=5), 5, None), (Term(Deed.BID, seat=0, price=90), 2, None),
     (Term(Deed.YIELD, seat=2), 2, RISKED), (Term(Deed.YIELD, seat=2), 0, None)))
 def test_a_sealed_bid_against_a_promise_is_held_back_first(term, amount, kind):
