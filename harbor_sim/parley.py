@@ -133,13 +133,16 @@ class Parley:
                 return "there is nothing to answer"
             if any(offer.speaker == who and offer.to == to for offer in self.open(state)):
                 return "they have not answered your last offer"
-            return "" if self._said(who, Act.OFFER, state.turn) < OFFERS_A_TURN else "you have made enough offers this turn"
+            return "" if self._said(who, Act.OFFER, state.turn) < OFFERS_A_TURN else f"you have made your {OFFERS_A_TURN} offers for this turn"
         offer = next((offer for offer in self.open(state) if offer.number == message.about), None)
         if offer is None or (offer.to, offer.speaker) != (who, to):
             return "that offer is no longer open"
         if message.act is Act.OFFER and self.depth(offer) >= COUNTERS:
             return "take it or leave it"
         return ""
+
+    def offers_left(self, who: int, state: GameState) -> int:
+        return max(0, OFFERS_A_TURN - self._said(who, Act.OFFER, state.turn))
 
     def say(self, message: Message, state: GameState) -> Message:
         """Takes a message in and returns it with its number. Raises ValueError if it cannot be said now."""
@@ -199,6 +202,16 @@ class Pact:
     def over(self) -> bool:
         return not self._due
 
+    @property
+    def since(self) -> int:
+        """The turn in which what is due now became due. That turn does not count."""
+        return self._since
+
+    @property
+    def open(self) -> list[tuple[Term, int, Optional[int]]]:
+        """What is still to do: (term, whose it is, how many whole turns are left), None if the other half comes first."""
+        return [(term, who, None if k else max(1, self._left)) for k, (_, term, who) in enumerate(self._due)]
+
     def follow(self, turn: int, actor: int, move, events: Iterable, after: GameState) -> list[tuple[str, str]]:
         """A move that `actor` made in `turn` of the game, as anyone at the table may see it. Returns what it settles:
         ("asked" or "given", KEPT, BROKEN or LAPSED)."""
@@ -252,7 +265,7 @@ def patience(term: Term) -> int:
     return AWAITED if term.deed is Deed.BID else max(term.turns, term.count if term.deed is Deed.MAKE else 1)
 
 
-def _on_offer(state: GameState, seat: int, side: Side, term: Term) -> int:
+def on_offer(state: GameState, seat: int, side: Side, term: Term) -> int:
     """How many of its colour a store has for its price or less."""
     lots = state.players[seat].board.district(side).lots
     return sum(lot[term.color] for price, lot in lots.items() if price <= term.price)
@@ -260,7 +273,7 @@ def _on_offer(state: GameState, seat: int, side: Side, term: Term) -> int:
 
 def for_sale(term: Term, state: GameState) -> bool:
     """Whether the goods of a sale can still be bought at the price that was agreed."""
-    return any(_on_offer(state, term.seat, side, term) >= term.count for side in Side)
+    return any(on_offer(state, term.seat, side, term) >= term.count for side in Side)
 
 
 def _makes(state: GameState, who: int, color: Color) -> bool:
@@ -288,7 +301,7 @@ def possible(term: Term, who: int, state: GameState) -> bool:
         case Deed.BUY:
             room = {Side.FACTORY: board.harbor_space, Side.HARBOR: player.ship.space}
             return player.cash >= term.count * term.price and any(
-                room[side] >= term.count and _on_offer(state, term.seat, side, term) >= term.count for side in Side)
+                room[side] >= term.count and on_offer(state, term.seat, side, term) >= term.count for side in Side)
         case Deed.SHIP:
             return player.ship.cargo[color] > 0
         case Deed.LOWER:
@@ -344,7 +357,7 @@ def did(term: Term, who: int, actor: int, move, events: Iterable, after: GameSta
     if actor != who:
         return False
     if deed is Deed.SELL:
-        return _on_offer(after, who, term.side, term) >= term.count
+        return on_offer(after, who, term.side, term) >= term.count
     if deed is Deed.LOWER:
         prices = [price for price, lot in after.players[who].board.district(term.side).lots.items() if total(lot)]
         return bool(prices) and max(prices) <= term.price
@@ -359,7 +372,7 @@ def did(term: Term, who: int, actor: int, move, events: Iterable, after: GameSta
         return isinstance(move, Sail) and move.to is Location.CONTAINER_ISLAND and after.players[who].ship.cargo[term.color] > 0
     if deed is Deed.PASS:
         return isinstance(move, (StartBankAuction, RaiseBankBid))
-    seller, bought = _bought(move, after, who)
+    seller, bought = bought_from(move, after, who)
     if seller != term.seat:
         return False
     if deed is Deed.SHUN:
@@ -367,7 +380,7 @@ def did(term: Term, who: int, actor: int, move, events: Iterable, after: GameSta
     return sum(n for price, color, n in bought.items if color is term.color and price <= term.price) >= term.count
 
 
-def _bought(move, after: GameState, who: int):
+def bought_from(move, after: GameState, who: int):
     """From whom this move buys, and what."""
     if isinstance(move, FactoryPurchase):
         return move.seller, move.bought

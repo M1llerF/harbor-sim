@@ -116,6 +116,8 @@ class TalkBubbles:
         self.plates: dict = {}                   # where the other bubbles are, by seat
         self.paper = Paper(app)                  # shows what became of a deal
         self.fated = 0                           # how many of them it has shown
+        self.stopped = True                      # whether the game has stood still since the last line began
+        self.reminded = 0                        # the turn in which you were last told what you had promised
         self.next_line: Optional[str] = None
         self.images: list = []
 
@@ -124,16 +126,18 @@ class TalkBubbles:
         self.silence()
         self.forget_offer()
         self.folded = set()
-        self.heard = self.fated = 0
+        self.heard = self.fated = self.reminded = 0
         self.paper.clear()
 
     def listen(self) -> None:
         """Starts the newest conversation, unless one is running that matters as much."""
         session = self.app.session
+        self.stopped |= self.app.holding
         self._look_for_offers()
         if session.handing is not None:          # it waits for whoever takes the controls
             return
         self.app.tell_news()
+        self.app.remind()
         fates = session.bargains.fates
         for fate in fates[self.fated:]:
             self.paper.show(fate.doer, fate.other, fate.kind)
@@ -146,7 +150,7 @@ class TalkBubbles:
             if any(speech.kind in ABOUT_BIDS for speech, *_ in self.showing.values()):
                 self.silence()
         if not self.app.talking.get() or self.app.tutorial is not None:           # only what is said to you
-            new = [speech for speech in new if speech.kind in DEALS and speech.to is not None and {speech.seat, speech.to} & set(session.humans)]
+            new = [speech for speech in new if self._yours(speech)]
         if not new:
             return
         if mine:                                 # what is said about your own cargo is all there to read, line by line
@@ -170,6 +174,9 @@ class TalkBubbles:
         self.silence()
         self.waiting = new[first:after]
         self._speak()
+
+    def _yours(self, speech) -> bool:
+        return speech.kind in DEALS and speech.to is not None and bool({speech.seat, speech.to} & set(self.app.session.humans))
 
     def _aloud(self, new: list) -> list:
         """What gets a bubble, in order. An offer to the person at the controls has one of its own."""
@@ -209,17 +216,21 @@ class TalkBubbles:
         self._fold()
 
     def go_on(self) -> None:
-        """The game goes on: remarks are over, and so is an offer whose speaker's turn has passed."""
-        self.silence()
+        """The game goes on: remarks are over, and so is an offer whose speaker's turn has passed. What was said about a
+        deal of yours in the middle of a turn that is shown as a whole stays until the end of it."""
+        if self.stopped or not any(self._yours(speech) for speech, *_ in self.showing.values()):
+            self.silence()
         self.passed = True
         self._fold()
 
     def _fold(self) -> None:
         session = self.app.session
         if self.offer is not None and self.passed and self.ripe is None and session.committed.turn > self.seen_turn:
+            who = session.companies[self.offer.speaker]
             self.folded.add(self.offer.number)
             self.forget_offer()
             self.app.place_deal_marks()
+            self.app.message(f"You did not answer {who}. You still can: click {who} (T) to see the offer again.")
 
     def forget_offer(self) -> None:
         if self.ripe is not None:
@@ -275,7 +286,7 @@ class TalkBubbles:
         self.next_line = None
         if not self.waiting:
             return
-        speech = self.waiting.pop(0)
+        speech, self.stopped = self.waiting.pop(0), self.app.holding
         root, session = self.app.root, self.app.session
         self._drop(speech.seat)
         colour = session.committed.players[speech.seat].color.value

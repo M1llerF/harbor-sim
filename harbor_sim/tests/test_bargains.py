@@ -3,14 +3,17 @@
 import json
 
 from harbor_sim.components import Color
+from harbor_sim.containers import Lots
+from harbor_sim.engine import apply_events
 from harbor_sim.gui.talk import OFFER, WIDTH
 from harbor_sim.interact.bargains import ANSWER
 from harbor_sim.interact.bots import PERSON
 from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.interact.suggest import ideas
-from harbor_sim.moves import EndTurn
+from harbor_sim.moves import EndTurn, FactoryPurchase
 from harbor_sim.parley import Act, Deed, Message, Term
 from harbor_sim.state import Side
+from harbor_sim.tests.builders import stock
 from harbor_sim.tests.test_gui import Pointer, window     # noqa: F401 (the fixture)
 from harbor_sim.zones import purse
 
@@ -86,3 +89,32 @@ def test_an_offer_is_made_and_answered_with_one_click(window):              # no
     pointer.click(next(hot for hot in window.bubbles.hot if hot.command == "Y").rect.center)
     assert words[-1].act is Act.ACCEPT and window.bubbles.offer is None and session.moves_played == moves
     assert [pact.offer.speaker for pact in session.bargains.between(0, 2)] == [2]
+
+
+def test_you_are_told_what_to_do_and_when_somebody_else_is_quicker():
+    """Seat 1 sells its red to seat 0, as agreed, but seat 2 buys it before."""
+    session = GameSession(GameConfig(players=3, human_seat=0, bots=["random"] * 3, seed=2))
+    state, bargains, log = session.committed, session.bargains, []
+    for player in state.players:
+        for lot in player.board.factory_district.lots.values():
+            lot.clear()
+    stock(state, state.players[1].board.factory_district.lots[2], Color.RED)
+    state.players[2].board.warehouses = max(1, state.players[2].board.warehouses)
+    bargains.say(Message(1, Act.OFFER, 0, Term(Deed.BUY, Color.RED, None, 2, 1), Term(Deed.SELL, Color.RED, Side.FACTORY, 2)), state, 0)
+    assert "From my factory store" in session.talk.speeches[-1][1].text
+    bargains.say(Message(0, Act.ACCEPT, 1, about=0), state, 0)
+    pact = bargains.running[0]
+    assert "from " + session.companies[1] + "'s factory store" in bargains.part(pact, 0, state)
+
+    def play(move):
+        turn, actor = state.turn, state.pending.actor
+        bargains.follow(turn, actor, move, apply_events(state, move), state, log)
+    while state.current != 1:
+        play(EndTurn())
+    play(EndTurn())                                          # the red is on show, as promised
+    play(FactoryPurchase(1, Lots(((2, Color.RED, 1),)), Lots(((3, Color.RED, 1),))))
+    assert session.companies[2] in bargains.part(pact, 0, state) and any("Nobody broke a promise" in line for line in log)
+    play(EndTurn())
+    assert state.current == 0 and bargains.due_now(0, state) == []
+    play(EndTurn())
+    assert pact.over and pact.given and pact.asked is None and "bought it first" in log[-1]

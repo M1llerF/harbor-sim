@@ -38,7 +38,7 @@ LONGEST = {                     # the placeholders and the longest words each ma
     "mine": "3 crates", "offer": "4 crates", "price": "3 crates",       # at the Bank: dollars, or crates for cash
     "color": "yellow",
     "place": "Container Island",
-    "crates": "2 yellow", "where": "factory", "deal": "a sale of 2 yellow at $2",      # in deals
+    "crates": "2 yellow", "where": "factory", "deal": "a purchase of 2 yellow at $2",      # in deals
     "do": "ask $2 or less in the factory",       # what somebody had promised to do
 }
 
@@ -111,14 +111,16 @@ KINDS: dict[str, Kind] = {
     "hates": _kind(2, "color", "You say that {color} is worth the least to you (maybe a lie)."),
     "purse": _kind(2, "amount", "You say that you can spend {amount} (maybe a lie)."),
     "leads": _kind(2, "other", "You say that {other} is winning."),
-    "accept": _kind(3, "deal", "You agree to {deal}.", room=ANSWER),
-    "decline": _kind(3, "deal", "You refuse {deal}.", room=ANSWER),
+    "accept": _kind(3, "do", "You agree, and will {do}. Nobody may take it for a new offer: say yes or deal.", room=ANSWER + 14),
+    "decline": _kind(3, "deal", "You refuse {deal}.", room=ANSWER + 4),
     "counter": _kind(2, "", "You want something else. Your own offer follows at once.", room=18),
     "word_kept": _kind(2, "deal", "You have just done what you had promised: {deal}.", room=ANSWER + 10),
     "word_broke": _kind(5, "do", "You had promised to {do} and decided not to. Own up to it: it was no accident, and never "
                                  "say why more than in general.", room=OWN_UP),
     "word_lapsed": _kind(2, "do", "You had promised to {do}, but it could not be done any more. Nobody is to blame.", room=OWN_UP),
-    "wronged": _kind(2, "other deal", "{other} had promised you {deal} and did not do it.", room=ANSWER + 10),
+    "wronged": _kind(2, "other do", "{other} had promised you to {do} and did not.", room=OWN_UP),
+    "taken": _kind(2, "other crates", "{other} has bought the {crates} that somebody was to buy in a deal of yours. "
+                                      "That is allowed, and no promise is broken.", room=ANSWER + 10),
 }
 
 

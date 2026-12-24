@@ -216,9 +216,9 @@
   "Watch {other}. Far ahead."
  ],
  "accept": [
-  "Deal. {deal}.",
-  "Aye. {deal}.",
-  "{deal}. Fine by me."
+  "Deal. I'll {do}.",
+  "Aye, a deal. I'll {do}.",
+  "Yes. I'll {do}. Deal."
  ],
  "decline": [
   "{deal}? No.",
@@ -241,8 +241,8 @@
   "{do}? Deal's off. No hard feelings."
  ],
  "wronged": [
-  "{other} promised {deal}. Never came.",
-  "Still waiting for {deal}, {other}."
+  "{other} was to {do}. Didn't.",
+  "Still waiting for {other} to {do}."
  ],
  "word_lapsed": [
   "Couldn't {do}. Happens.",
@@ -268,5 +268,9 @@
  ],
  "give_yield": [
   "I won't outbid you."
+ ],
+ "taken": [
+  "{other} got the {crates} first. Happens.",
+  "Too late. {other} has the {crates}."
  ]
 }

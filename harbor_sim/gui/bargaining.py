@@ -18,7 +18,7 @@ from ..interact.draft import Verdict
 from ..interact.own_offer import OwnOffer
 from ..interact.recap import Goods
 from ..interact.suggest import Idea
-from ..parley import BROKEN, KEPT, LAPSED, Act, Message
+from ..parley import BROKEN, KEPT, LAPSED, Act, Message, Pact
 from ..zones import purse
 from .offer_panel import offer_panel
 from .pacing import THINK_POLL_MS, Thought
@@ -188,15 +188,18 @@ class Bargaining:
         session, seat = self.session, self.partner
         me, companies = session.human, session.companies
         rows: list[Row] = []
-        agreed = set()
-        for pact in session.bargains.between(me, seat):
+        agreed, running = set(), session.bargains.between(me, seat)
+        for pact in running:
             offer = pact.offer
             agreed |= {(term.deed, term.color) for term in (offer.ask, offer.give) if term is not None}
             for doer, term, done in ((offer.to, offer.ask, pact.asked), (offer.speaker, offer.give, pact.given)):
                 if term is not None:
-                    rows.append(Words(f"Agreed: {'you' if doer == me else companies[doer]} will {wording.will(term, companies)}"
-                                      + (", done" if done else ""), "grey2"))
-        for fate in session.bargains.settled(me, seat)[-SETTLED:]:
+                    part = f"{wording.will(term, companies)}, done." if done else session.bargains.part(
+                        pact, doer, session.committed, "your" if doer == me else "its")
+                    whose = "Your" if doer == me else f"{companies[doer]}'s"
+                    rows.append(Words(f"{whose} part: {part}",
+                                      "yellow" if doer == me and not done else "grey2", gap=1))
+        for fate in [fate for fate in session.bargains.settled(me, seat) if fate.pact not in running][-SETTLED:]:
             who = "You" if fate.doer == me else companies[fate.doer]
             what = {KEPT: "kept", BROKEN: "broke"}.get(fate.kind)
             text = f"{who} {what} a promise" if what else "It came to nothing"
@@ -222,6 +225,8 @@ class Bargaining:
             if not everyone and not why and session.bargains.talks(seat):
                 rows.append(Item("Your own offer...", self.own_offer, str(number)))
                 number += 1
+                left = session.bargains.parley.offers_left(me, session.committed)
+                rows.append(Words(f"You can make {left} more offer{'s' if left > 1 else ''} this turn.", "grey2"))
         return rows
 
     @staticmethod
@@ -248,14 +253,34 @@ class Bargaining:
     # --- what you say --------------------------------------------------------------------------------
     def say(self, message: Message) -> Verdict:
         """One click, one word: no question whether you mean it."""
-        verdict = self.session.say(message)
+        session = self.session
+        verdict = session.say(message)
         if not verdict:
             self.message(_sentence(verdict.reason))
             return verdict
-        if message.act is Act.OFFER and message.to in self.session.humans:
-            self.message(f"{self.session.companies[message.to]} will hear it in their turn.")
+        if message.act is Act.OFFER and message.to in session.humans:
+            self.message(f"{session.companies[message.to]} will hear it in their turn.")
         self.hear_bots(True)
+        if message.act is Act.ACCEPT:
+            self.tell_part(session.bargains.running[-1])
         return verdict
+
+    def tell_part(self, pact: Pact) -> None:
+        """A deal moves nothing by itself: says who has to do what now, and until when."""
+        session, me = self.session, self.session.human
+        if me not in (pact.offer.speaker, pact.offer.to):
+            return
+        them = pact.offer.to if pact.offer.speaker == me else pact.offer.speaker
+        mine, theirs = (session.bargains.part(pact, seat, session.committed, whose) for seat, whose in ((me, "your"), (them, "its")))
+        self.message(f"Deal. Your part: {mine}" if mine else f"Deal. {session.companies[them]}'s part: {theirs} You have nothing to do.")
+
+    def remind(self) -> None:
+        """Once, as the last turn for it begins: what you have promised to do."""
+        session = self.session
+        due = session.bargains.due_now(session.human, session.committed) if session.human_to_move and not self.holding else []
+        if due and self.bubbles.reminded != session.committed.turn:
+            self.bubbles.reminded = session.committed.turn
+            self.message(f"You promised to {' And to '.join(due)}")
 
     def answers(self, offer: Message) -> list[tuple[str, str, Message]]:
         """What can be said to an offer: (words, key, message)."""
@@ -315,7 +340,10 @@ class Bargaining:
                 break
             words, self.words = self.words, None
             if words.session is session:
-                spoken = bool(session.words_play(words.seat, words.move())) or spoken
+                said = session.words_play(words.seat, words.move())
+                spoken = bool(said) or spoken
+                if any(message.act is Act.ACCEPT and message.to == session.human for message in said or ()):
+                    self.tell_part(session.bargains.running[-1])
         if session is not None and self.words_pending:
             self.words_after = self.root.after(THINK_POLL_MS, self.hear_bots)
         elif session is not None:

@@ -9,7 +9,8 @@ from __future__ import annotations
 from typing import Optional, Sequence, Union
 
 from ..components import Color
-from ..parley import BROKEN, KEPT, REFRAINS, Act, Deed, Message, Term
+from ..parley import BROKEN, KEPT, REFRAINS, Act, Deed, Message, Pact, Term, on_offer
+from ..state import GameState, Side
 
 PRICE = "{price}"
 COLOR = "{color}"
@@ -27,7 +28,7 @@ GIVE = {Deed.SELL: "I sell you {n}{color} at {price}", Deed.MAKE: "I make {n}{co
         Deed.LOWER: "I ask {price} or less in my {where}", Deed.VISIT: "I visit your harbor", Deed.YIELD: "I do not outbid you",
         Deed.LOVES: "I love {color}", Deed.HATES: "I hate {color}", Deed.PURSE: "I can pay {price}",
         Deed.LEADS: "{who} is winning"}
-DEAL = {Deed.SELL: "{n}{color} at {price}", Deed.MAKE: "some {color}", Deed.BUY: "a sale of {n}{color} at {price}",
+DEAL = {Deed.SELL: "{n}{color} at {price}", Deed.MAKE: "some {color}", Deed.BUY: "a purchase of {n}{color} at {price}",
         Deed.SHIP: "a trip with {color}", Deed.BID: "a bid of {price}", Deed.PASS: "a quiet Bank",
         Deed.SHUN: "a boycott of {who}", Deed.RUSH: "an end to {color}",
         Deed.LOWER: "prices up to {price}", Deed.VISIT: "a visit", Deed.YIELD: "no outbidding"}
@@ -36,6 +37,10 @@ WILL = {Deed.SELL: "offer {n}{color} at {price}", Deed.MAKE: "make {n}{color}", 
         Deed.SHUN: "buy nothing from {who}", Deed.RUSH: "use up {color}",
         Deed.LOWER: "ask {price} or less in the {where}", Deed.VISIT: "visit {who}'s harbor",
         Deed.YIELD: "not outbid {who}"}         # what somebody has to do now
+PART = {**WILL, Deed.SELL: "put {n}{color} at {price} or less in your {where} store", Deed.BUY: "buy {n}{color} at {price} or less",
+        Deed.BID: "bid {price} or more when {who} delivers", Deed.PASS: "make no bid at the Bank", Deed.RUSH: "make {color}",
+        Deed.LOWER: "ask {price} or less for all in your {where} store", Deed.VISIT: "sail to {who}'s harbor",
+        Deed.YIELD: "never bid more than {who}"}      # the same as an instruction to the one who has to do it
 BOTH = "Let's both "                   # the same thing asked and promised
 
 
@@ -94,6 +99,48 @@ def deal(term: Term, companies: Sequence[str]) -> str:
 
 def will(term: Term, companies: Sequence[str]) -> str:
     return WILL[term.deed].format_map(facts(term, companies))
+
+
+def store(term: Term, owner: int, state: GameState) -> Side:
+    """In which store of the owner the goods of a purchase lie: where they have the price, else where there are any."""
+    held = {side: state.players[owner].board.district(side).contents()[term.color] for side in Side}
+    sides = sorted(Side, key=lambda side: (on_offer(state, owner, side, term) >= term.count, held[side] >= term.count, side is Side.FACTORY))
+    return sides[-1]
+
+
+def whence(message: Message, state: GameState) -> str:
+    """Where the goods are that an offer wants to sell, or "" if it sells none."""
+    ask, give = message.ask, message.give
+    if give is not None and give.deed is Deed.SELL:
+        side = give.side
+    elif ask is not None and ask.deed is Deed.BUY:
+        side = store(ask, message.speaker, state)
+    else:
+        return ""
+    return "From my harbor store, so bring your ship." if side is Side.HARBOR else "From my factory store."
+
+
+def part(pact: Pact, seat: int, state: GameState, companies: Sequence[str], whose: str = "your") -> str:
+    """What a player still has to do in a deal, where and until when, or "" if nothing. `whose`: "its" for a rival."""
+    term, left = next(((term, left) for term, who, left in pact.open if who == seat), (None, None))
+    if term is None:
+        return ""
+    what = PART[term.deed].replace("your", whose).format_map(facts(term, companies))
+    if term.deed is Deed.BUY:
+        harbor = store(term, term.seat, state) is Side.HARBOR
+        what += f" from {companies[term.seat]}'s {'harbor store, with your ship there' if harbor else 'factory store'}"
+    if left is None:
+        other = companies[pact.offer.speaker if seat == pact.offer.to else pact.offer.to]
+        return f"once {other} has done its part, {what}."
+    if term.deed is Deed.BID:
+        return f"{what}."
+    keeps = term.deed in REFRAINS
+    if left > 1:
+        when = f"{'for' if keeps else 'within'} {whose} next {left} turns"
+    else:
+        this = state.current == seat and state.turn > pact.since
+        when = f"{'until' if keeps else 'before'} the end of {'this' if this else f'{whose} next'} turn"
+    return f"{what}, {when}."
 
 
 def fate(doer: str, other: str, term: Term, kind: str, why: str, companies: Sequence[str]) -> str:

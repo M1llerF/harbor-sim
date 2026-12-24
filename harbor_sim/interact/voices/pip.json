@@ -216,9 +216,9 @@
   "Um, isn't {other} way ahead?"
  ],
  "accept": [
-  "Yes! {deal}! My first deal!",
-  "Okay! {deal}! Promise!",
-  "{deal}? Sure, let's do it!"
+  "Yes! Deal! I'll {do}! My first deal!",
+  "Okay, deal! I'll {do}! Promise!",
+  "Sure, it's a deal! I'll {do}!"
  ],
  "decline": [
   "{deal}? Sorry, no.",
@@ -241,8 +241,8 @@
   "I was going to {do}! But things changed!"
  ],
  "wronged": [
-  "Hey! {other} promised {deal}!",
-  "{other}! You said {deal}!"
+  "Hey! {other} promised to {do}, and didn't!",
+  "{other}! You said you would {do}!"
  ],
  "word_lapsed": [
   "I really wanted to {do}, but I couldn't!",
@@ -268,5 +268,9 @@
  ],
  "give_yield": [
   "I won't outbid you!"
+ ],
+ "taken": [
+  "Oh no! {other} bought the {crates} first!",
+  "{other} was faster! The {crates} went to {other}!"
  ]
 }

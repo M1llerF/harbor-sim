@@ -216,9 +216,9 @@
   "I fear {other} is ahead of us all."
  ],
  "accept": [
-  "Agreed: {deal}. You have my word.",
-  "{deal}. Very well, I accept.",
-  "A fair deal: {deal}."
+  "Yes, a deal. I shall {do}. You have my word.",
+  "Very well, it is a deal. I shall {do}.",
+  "I accept. A deal, then: I shall {do}."
  ],
  "decline": [
   "{deal}? I must decline.",
@@ -241,8 +241,8 @@
   "To {do} no longer suits me. I say so openly."
  ],
  "wronged": [
-  "{other} promised {deal}. How disappointing.",
-  "{other}, I was promised {deal}."
+  "{other} promised to {do}, and did not. How disappointing.",
+  "{other}, you gave your word to {do}. I waited in vain."
  ],
  "word_lapsed": [
   "I meant to {do}, but it could not be done.",
@@ -268,5 +268,9 @@
  ],
  "give_yield": [
   "I shall not outbid you."
+ ],
+ "taken": [
+  "Alas, {other} was quicker and bought the {crates}.",
+  "The {crates} went to {other}. Anybody may buy, I fear."
  ]
 }

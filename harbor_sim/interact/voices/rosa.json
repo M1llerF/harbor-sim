@@ -216,9 +216,9 @@
   "Look at {other}! Way ahead of us all!"
  ],
  "accept": [
-  "Deal! {deal}. You won't regret it!",
-  "Yes! {deal}! Rosa says so!",
-  "{deal}? Done, darling!"
+  "Deal! I will {do}. You won't regret it!",
+  "Yes! A deal! I will {do}! Rosa says so!",
+  "Deal, darling! I will {do}!"
  ],
  "decline": [
   "{deal}? Ha! No!",
@@ -241,8 +241,8 @@
   "Me, {do}? Not today! That's business!"
  ],
  "wronged": [
-  "{other} promised {deal}! Where is it?",
-  "{deal}, said {other}. All lies!"
+  "{other} was to {do}! And? Nothing!",
+  "{other} promised to {do}! All lies!"
  ],
  "word_lapsed": [
   "I wanted to {do}, darling, but it couldn't be done!",
@@ -268,5 +268,9 @@
  ],
  "give_yield": [
   "I won't outbid you!"
+ ],
+ "taken": [
+  "{other} grabbed the {crates} first!",
+  "Too slow! {other} has the {crates} now!"
  ]
 }

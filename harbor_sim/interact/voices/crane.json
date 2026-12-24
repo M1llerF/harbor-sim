@@ -216,9 +216,9 @@
   "{other} leads. Adjust accordingly."
  ],
  "accept": [
-  "Approved: {deal}.",
-  "{deal}. Noted and agreed.",
-  "Signed, so to speak: {deal}."
+  "Deal. I will {do}. Approved.",
+  "Approved. It is a deal: I will {do}.",
+  "Deal, signed and filed. I will {do}."
  ],
  "decline": [
   "{deal}? Rejected.",
@@ -241,8 +241,8 @@
   "You did not seriously expect me to {do}, did you?"
  ],
  "wronged": [
-  "{other} owes me {deal}. Noted.",
-  "Unpaid: {deal}. Signed, {other}."
+  "{other} was to {do}, and did not. Noted.",
+  "On file: {other} promised to {do}, and did not."
  ],
  "word_lapsed": [
   "I could not {do}. The file is closed.",
@@ -268,5 +268,9 @@
  ],
  "give_yield": [
   "I do not outbid you."
+ ],
+ "taken": [
+  "{other} bought the {crates} first. A price is no reservation.",
+  "The {crates} went to {other}. First come, first served."
  ]
 }

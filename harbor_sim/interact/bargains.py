@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Callable, Iterable, Optional, Sequence
 
 from ..decisions import ChooseAction, ChooseBid
-from ..parley import KEPT, Act, Message, Pact, Parley, Term
+from ..parley import KEPT, LAPSED, REFRAINS, Act, Deed, Message, Pact, Parley, Term, bought_from, for_sale
 from ..state import GameState
 from . import wording
 from .table_talk import TableTalk
@@ -59,6 +59,7 @@ class Bargains:
         self.fates: list[Fate] = []              # what became of every promise so far
         self.news: dict[int, list[News]] = {seat: [] for seat in self.people}
         self.mute: set[int] = set()              # bots whose talking failed
+        self._sold: dict[int, int] = {}          # by the id of a deal: who bought its goods before the one who wanted to
         self._offers: list[Message] = []         # offers to bots that have not had the word since
         self._opened: Optional[tuple] = None     # the last moment at which the deciding bot had the word
 
@@ -74,6 +75,19 @@ class Bargains:
         """The deals of two seats that are not settled yet."""
         return [pact for pact in self.running if {pact.offer.speaker, pact.offer.to} == {a, b}]
 
+    def part(self, pact: Pact, seat: int, state: GameState, whose: str = "your") -> str:
+        """What somebody still has to do in a deal, in plain words."""
+        if id(pact) in self._sold and any(who == seat and not for_sale(term, state) for term, who, _ in pact.open):
+            return f"nothing for now, as {self.talk.companies[self._sold[id(pact)]]} bought it first."
+        return wording.part(pact, seat, state, self.talk.companies, whose)
+
+    def due_now(self, seat: int, state: GameState) -> list[str]:
+        """What this person has to do in the turn that runs, as it is the last one for it."""
+        return [self.part(pact, seat, state) for pact in self.running for term, who, left in pact.open
+                if who == seat == state.current and left == 1 and state.turn > pact.since
+                and term.deed not in REFRAINS and term.deed is not Deed.BID
+                and (term.deed is not Deed.BUY or for_sale(term, state))] if self.on else []
+
     def settled(self, a: Optional[int], b: int) -> list[Fate]:
         """How the promises between two seats ended, the newest last."""
         return [fate for fate in self.fates if {fate.doer, fate.other} == {a, b}]
@@ -81,7 +95,8 @@ class Bargains:
     def waiting_for(self, seat: int, state: GameState) -> list[News]:
         """What this person has not heard yet, in order, then the offers that wait for their answer."""
         return self.news.get(seat, []) + [
-            News(OFFER, offer.speaker, f"{self.talk.companies[offer.speaker]} offers: {self._said(offer)}.", "", offer)
+            News(OFFER, offer.speaker, " ".join(
+                filter(None, (f"{self.talk.companies[offer.speaker]} offers: {self._said(offer)}.", wording.whence(offer, state)))), "", offer)
             for offer in self.open_to(seat, state)]
 
     def told(self, seat: int) -> None:
@@ -141,22 +156,24 @@ class Bargains:
             self.running.append(Pact(offer, said.turn))
         self.talk.utter(said, offer, state, lines, self.people)
         if offer is not None and said.to in self.people and not self.present(said.to):
-            self._answered(said, offer)
+            self._answered(said, offer, state)
         return said
 
-    def _answered(self, said: Message, offer: Message) -> None:
+    def _answered(self, said: Message, offer: Message, state: GameState) -> None:
         """The answer to an offer, for somebody who made it in an earlier turn of theirs."""
         who = self.talk.companies[said.speaker]
         answer = {Act.ACCEPT: "said yes.", Act.DECLINE: "said no."}.get(
             said.act, "wants something else for it.")
-        self.news[said.to].append(News(ANSWER, said.speaker, f"You offered {who}: {self._said(offer)}. {who} {answer}", "", said))
+        part = self.part(self.running[-1], said.to, state) if said.act is Act.ACCEPT else ""
+        self.news[said.to].append(News(ANSWER, said.speaker, f"You offered {who}: {self._said(offer)}. {who} {answer}"
+                                       + (f" Your part: {part}" if part else ""), "", said))
 
     def _polite(self, message: Message, state: GameState) -> bool:
         if message.act is not Act.OFFER or message.about is not None or message.to not in self.people or message.ask is None:
             return True
         person, words = message.to, self.parley.messages
-        if self.open_to(person, state):
-            return False
+        if self.open_to(person, state) or any(self._sells(pact, message.ask.color) for pact in self.between(message.speaker, person)):
+            return False                         # (what is agreed at one price is not offered at another)
         answered = {m.about for m in words}
         last_word = max((m.number for m in words if m.speaker == person), default=-1)
         ignored = sum(m.act is Act.OFFER and m.to == person and m.number > last_word and m.number not in answered for m in words)
@@ -164,6 +181,10 @@ class Bargains:
                     (message.speaker, person, message.ask.deed, message.ask.color)
                     and state.turn - m.turn < AGAIN * self.parley.players for m in words)
         return ignored < IGNORED and not again
+
+    @staticmethod
+    def _sells(pact: Pact, color) -> bool:
+        return color is not None and any(term.deed in (Deed.SELL, Deed.BUY) and term.color is color for term, *_ in pact.open)
 
     # --- what became of it ---------------------------------------------------------------------------
     def follow(self, turn: int, actor: int, move, events: Sequence, after: GameState, log: list[str]) -> None:
@@ -177,17 +198,39 @@ class Bargains:
                 settled = settled[1:]                # one sale: whoever bought kept their word, and so did the seller
             for side, kind in settled:
                 self._settle(Fate(*sides[side], kind, pact), side == "asked", log)
+            self._snapped_up(pact, actor, move, after, log)
             if pact.over:
                 self.running.remove(pact)
                 for seat in (offer.to, offer.speaker):
                     if hasattr(self.agents[seat], "settled"):
                         self.agents[seat].settled(pact)
 
+    def _snapped_up(self, pact: Pact, buyer: int, move, after: GameState, log: list[str]) -> None:
+        """A price that was agreed on is open to all. Says so when somebody else is quicker and nothing is left for the deal."""
+        seller, bought = bought_from(move, after, buyer)
+        for term, who, left in pact.open:
+            if term.deed is not Deed.BUY or seller != term.seat or who == buyer or left is None or for_sale(term, after) or id(pact) in self._sold:
+                continue
+            if not any(color is term.color and price <= term.price for price, color, _ in bought.items):
+                continue
+            companies, crates = self.talk.companies, f"{term.count} {term.color.value}" if term.count > 1 else term.color.value
+            self._sold[id(pact)] = buyer
+            fact = f"{companies[buyer]} bought the {crates} first that {companies[seller]} had for {companies[who]}. Nobody broke a promise."
+            log.append(fact)
+            hears = {seat for seat in (who, seller) if seat in self.people and not self.present(seat)}
+            said = self.talk.sold_first(seller, who, buyer, crates, len(log), self.people, bool(hears))
+            for seat in hears:
+                self.news[seat].append(News(LAPSED, seller if seat == who else who, fact, said))
+
     def _settle(self, fate: Fate, asked: bool, log: list[str]) -> None:
         self.fates.append(fate)
         doer, other, companies = fate.doer, fate.other, self.talk.companies
-        fact = wording.fate(companies[doer], companies[other], fate.term, fate.kind, fate.pact.lapsed, companies)
+        first = self._sold.get(id(fate.pact)) if fate.kind == LAPSED and fate.term.deed is Deed.BUY else None
+        why = fate.pact.lapsed if first is None else f"{companies[first]} bought it first"
+        fact = wording.fate(companies[doer], companies[other], fate.term, fate.kind, why, companies)
         log.append(fact)
+        if first is not None:
+            return                               # everybody has heard of it when it happened
         hears = {seat for seat in (doer, other) if seat in self.people and not self.present(seat)}
         said = self.talk.outcome(doer, other, fate.term, fate.kind, asked, len(log), self.people, bool(hears))
         for seat in hears:

@@ -96,7 +96,7 @@ def feelings(seat: int, colors: Sequence[PlayerColor], people: Iterable[int] = (
                     PERSONAS[colors[seat]].grudge)
 
 
-DEALS = {"offer", "answer", "word_kept", "word_broke", "word_lapsed", "wronged"}       # what is said about deals
+DEALS = {"offer", "answer", "word_kept", "word_broke", "word_lapsed", "wronged", "taken"}       # what is said about deals
 BIG = {"bid_won", "sold_rich", "sold_poor", "bank_won", "hello", "bluffed", "honest", "called"} | DEALS   # said whatever the gap
 
 
@@ -372,7 +372,8 @@ class TableTalk:
     def _voiced(self, message: Message, offer: Optional[Message], state: GameState) -> str:
         seat, ask, give = message.speaker, message.ask, message.give
         if message.act in (Act.ACCEPT, Act.DECLINE):
-            return self._line(seat, message.act.value, {"deal": wording.deal(offer.ask, self.companies)})
+            return self._line(seat, message.act.value, {"deal": wording.deal(offer.ask, self.companies),
+                                                        "do": wording.will(offer.ask, self.companies)})
         if message.act is Act.CLAIM:
             if give.deed is Deed.PURSE and _bids_now(state, seat):
                 seller = state.delivery.deliverer
@@ -382,12 +383,15 @@ class TableTalk:
         said = [self._line(seat, "counter", {})] if offer is not None else []
         said.append(self._line(seat, f"ask_{ask.deed.value}", self._facts(ask)))
         first, last = ([f"{time.strip().capitalize()}." for time in span] for span in wording.spans(ask, give))
+        where = wording.whence(message, state)
+        if ask.deed is Deed.BUY:
+            said.append(where)
         said += first
         if give == ask:
             said.append("I will too.")
-        elif give is not None and not wording.mirrored(ask, give):
-            said.append(self._line(seat, f"give_{give.deed.value}", self._facts(give)))
-        return " ".join(said + last)
+        elif give is not None and not wording.mirrored(ask, give):       # one offer, not two
+            said.append("In return: " + self._line(seat, f"give_{give.deed.value}", self._facts(give)))
+        return " ".join(said + last + ([where] if where and ask.deed is not Deed.BUY else []))
 
     def _facts(self, term: Term) -> dict[str, str]:
         said = wording.facts(term, self.companies)
@@ -407,9 +411,20 @@ class TableTalk:
         about = other if seat == doer else doer
         text = self._line(seat, kind, {"deal": wording.deal(term, self.companies), "do": wording.will(term, self.companies),
                                        "other": self.companies[about]})
-        news = fate != KEPT or asked and term.deed not in REFRAINS      # what was done for you, or not done
+        news = fate != KEPT or (asked or other in people) and term.deed not in REFRAINS     # what was done for you, or not done
         loud = bool(people & {doer, other}) and news and not away
         self.speeches.append((log_lines, Speech(seat, self.names[seat], text, kind, 0, None, loud, about)))
+        return text
+
+    def sold_first(self, seller: int, wanted: int, buyer: int, goods: str, log_lines: int, people: Iterable[int], away: bool) -> str:
+        """Somebody else bought what `seller` had for sale for `wanted`. One of the two says so, a rival if there is one."""
+        people = set(people)
+        seat = next((seat for seat in (seller, wanted) if seat not in people), None)
+        if seat is None:
+            return ""
+        text = self._line(seat, "taken", {"other": self.companies[buyer], "crates": goods})
+        self.speeches.append((log_lines, Speech(seat, self.names[seat], text, "taken", 0, None, bool(people & {seller, wanted}) and not away,
+                                                wanted if seat == seller else seller)))
         return text
 
     def taken_back(self, log_lines: int) -> None:
