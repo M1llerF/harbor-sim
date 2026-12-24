@@ -93,6 +93,7 @@ KEYS: tuple[Key, ...] = (
     Key(("e",), STARTING, "action", A.END_TURN),
     Key(("BackSpace",), frozenset({M.IDLE}), "undo"),
     Key(("g",), frozenset(M), "log"),
+    Key(("v",), frozenset(M), "card"),
     Key(("m",), frozenset(M), "menu"),
 )
 
@@ -170,6 +171,9 @@ class KeyboardController:
 
     def _log(self, arg, name) -> None:
         self.app.chrome.open_log(self.mode() is M.WAIT and not self.app.chrome.log_open)
+
+    def _card(self, arg, name) -> None:
+        self.app.turn_card()
 
     def _menu(self, arg, name) -> None:
         self.app.chrome.open_menu()

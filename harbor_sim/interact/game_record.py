@@ -24,6 +24,7 @@ class GameRecord:
         Path(config.record_dir).mkdir(parents=True, exist_ok=True)
         self.path = Path(config.record_dir) / f"{time.strftime('%Y%m%d-%H%M%S')}-seed{config.seed}.jsonl"
         self._write({"players": config.players, "length": config.length, "seed": config.seed, "human": config.human_seat,
+                     "humans": config.humans,
                      "bots": [config.bot_kind(seat) for seat in range(config.players)]})
 
     def add(self, before: GameState, actor: int, move: Move, agent) -> None:

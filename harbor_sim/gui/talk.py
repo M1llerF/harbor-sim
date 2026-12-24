@@ -85,7 +85,7 @@ class TalkBubbles:
         speeches = [speech for _, speech in session.talk.speeches]
         new, self.heard = speeches[self.heard:], len(speeches)
         delivery = session.committed.delivery
-        mine = delivery is not None and delivery.deliverer == session.human
+        mine = delivery is not None and delivery.deliverer in session.humans
         if delivery is None or not delivery.waiting and not mine:
             if any(speech.kind in ABOUT_BIDS for speech, *_ in self.showing.values()):
                 self.silence()

@@ -44,8 +44,10 @@ def show(p: StripPainter, app, state: GameState, log_open: bool) -> None:
     _middle(p, app, state)
     supply = state.supply
     p.supply(supply.containers, supply.factories, supply.warehouses, supply.loan_cards)
-    if human is not None and state.players[human].scoring_card:
-        p.score([c.value for c in state.players[human].scoring_card])
+    if session.card_covered:
+        p.covered_card(state.players[human].color.value)
+    elif human is not None:
+        p.score([c.value for c in session.state.players[human].scoring_card], turns=session.shared and not session.over)
     else:
         x0, x1 = BLOCKS["score"]
         p.raised(x0, 2, x1, 26, "asphalt", "ink")

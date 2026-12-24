@@ -18,7 +18,7 @@ The New game panel comes first. Change a line with its arrows (Up, Down, Left an
 - 3 or 4 players and the game length (short, standard or extended: more containers per colour means a longer game),
 - your seat, or "None" to watch the bots,
 - your colour, any of the five companies (each new game deals the bots companies at random from the others, and you can change any of them: a company chosen by hand stays for the next game),
-- a bot for every other seat. As usual one of them is the house bot and the others are Heuristic or Evolved, for several house bots at one table can stall a game:
+- a bot for every other seat, or **Another player** for a friend at the same computer (see [Several players](#several-players-at-one-computer)). As usual one of them is the house bot and the others are Heuristic or Evolved, for several house bots at one table can stall a game:
   - **House bot (strongest)**: it searches ahead and thinks for about half a second per decision. It is only offered where its engine can be compiled (it needs `g++`) or already has been. Your games against it are recorded in `harbor_sim/runs/ai/human_games/`, with what the bot was thinking, so its play can be reviewed.
   - **Heuristic**: the hand-tuned rule-based bot.
   - **Evolved**: the same bot with the parameters found by the strategy search. They are kept in `harbor_sim/agents/evolved/best_params.json`, and the panel says so if they are missing. To play against the result of a new search, copy its `best_params.json` there.
@@ -83,7 +83,7 @@ The table is pixel art on a 640 x 360 grid, shown full screen at a whole-number 
 
   A decision you must answer (a delivery bid, accepting a bid...) opens here by itself. Until you have entered something, Cancel and UNDO are grey, for there is nothing to take back.
 - **The supply**: containers and factories left per colour, then warehouses and loan cards left. You can drag its pieces onto your board. The game ends when 2 container colours run out. The unused **auction token** rides on the BANK button: drag it onto a Bank lot.
-- **Your scoring card**: what each colour on Container Island is worth to you. Opponents' cards stay hidden until the final score table.
+- **Your scoring card**: what each colour on Container Island is worth to you. Opponents' cards stay hidden until the final score table. With several players it lies face down: click it (or press V) to look, and again to cover it.
 - **UNDO** and **END TURN**.
 - **LOG** (or **G**) opens the game log over the right side of the table: every move in plain English, bots' moves included. The wheel, Page Up and Page Down scroll it. Opponents' delivery bids show as "places a sealed bid" until they are revealed. **Esc** or LOG closes it.
 - **The menu** (three lines, or **M**) holds the settings, changed with the arrows beside them:
@@ -161,6 +161,7 @@ You can play a whole game without the mouse. The keys follow the action that is 
 | **Shift+Left**, **Shift+Right** | Add the next container to the selection |
 | **Ctrl+A** | Select everything in the highlighted place. Press again for everything that can move |
 | **Enter** | Choose the highlighted option, set the amount, take the selection in a picking step, or **Done** |
+| **V** | Look at your scoring card, or cover it (with several players) |
 | **Backspace** | Take back the last choice or placement (a group move counts as one). With no action running, **Undo** |
 | **Esc** | Close a panel or the log, else clear the selection, else cancel the action |
 | **G**, **M** | The game log, the menu |
@@ -177,6 +178,13 @@ The highlighted container has white brackets round it, a selected one a light bl
 4. That was your second action: the confirm panel opens. **Enter** confirms.
 
 A delivery bid takes the amount and two Enters: for example **3**, **Enter** (the bid), **Enter** (no loans). It cannot be taken back, so it never counts before the second one.
+
+### Several players at one computer
+Pick **Another player** for a seat in the New game panel. Everyone uses the same screen and takes over when it is their turn. A note says whose turn it is.
+- The scoring card lies face down in its owner's colour. Click it or press V to look at it. It is covered again as soon as your turn or answer is final.
+- The win bar knows your card, so it only shows while the card is open.
+- A sealed bid is on the screen while you choose it, so the others have to look away then. Afterwards nobody sees it, not even in the log, until all the bids are opened.
+- The table stays the way it is, with the first player's board at the bottom left.
 
 ### Your turn is undoable until you confirm it
 Each action is played as soon as its last step is done, and the table shows it. But nothing is final yet: **Undo** takes back the last step of the running action, or else your latest action exactly, with its log lines.

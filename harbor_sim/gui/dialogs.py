@@ -8,7 +8,7 @@ from typing import Callable, Iterable, Mapping, Optional
 
 from .. import components as C
 from ..interact import describe
-from ..interact.bots import BOT_KINDS, HOUSE_BOT
+from ..interact.bots import BOT_KINDS, HOUSE_BOT, PERSON
 from ..interact.recap import Goods, Recap
 from ..interact.session import GameConfig, GameSession
 from ..moves import EndTurn
@@ -37,6 +37,7 @@ SHORTCUTS = (
     ("Shift+arrow, Ctrl+A", "Select more, select all of them here"),
     ("Enter", "Take what is selected, or finish"),
     ("G, M", "The game log, the menu"),
+    ("V", "Look at your card, or cover it (with several players)"),
     ("F1", "The rules"),
     ("F11", "Full screen on or off"),
     ("?", "This list"),
@@ -68,7 +69,7 @@ class Setup:
         self.companies = deal_companies(random.Random(), self.kept)
         self.seed = ""
         self.bots: dict[int, str] = dict(before.bots) if before is not None else {      # those chosen by hand
-            seat: kind for seat, kind in enumerate(previous.bots) if kind in self.kinds}
+            seat: kind for seat, kind in enumerate(previous.bots) if kind in (*self.kinds, PERSON)}
 
     @property
     def kinds(self) -> list[str]:
@@ -88,6 +89,8 @@ class Setup:
         """You take your company along to another seat."""
         if None not in (seat, self.human):
             self.set_company(seat, self.companies[self.human])
+            if self.bots.get(seat) == PERSON:             # the two of you change places
+                self.bots[self.human] = self.bots.pop(seat)
         self.human = seat
 
     def set_players(self, count: int) -> None:
@@ -97,7 +100,9 @@ class Setup:
 
     def bot(self, seat: int) -> str:
         usual = TABLE[(seat - (self.human or 0)) % self.players]
-        return self.bots.get(seat, usual if usual in self.kinds else "heuristic")
+        usual = usual if usual in self.kinds else "heuristic"
+        kind = self.bots.get(seat, usual)
+        return usual if kind == PERSON and self.human is None else kind
 
     def config(self) -> GameConfig:
         return GameConfig(players=self.players, length=self.length, human_seat=self.human,
@@ -111,6 +116,9 @@ class Setup:
             return Pick(label, [(c, c.value.title()) for c in among], self.companies[seat],
                         lambda colour: self.set_company(seat, colour), w)
         w = 78
+        others = [(kind, BOT_KINDS[kind]) for kind in self.kinds]
+        if self.human is not None:
+            others.append((PERSON, "Another player"))
         mine = None if self.human is None else self.companies[self.human]
         rows: list[Row] = [
             Pick("Players", [(n, str(n)) for n in SEATS], self.players, self.set_players, w),
@@ -127,7 +135,7 @@ class Setup:
                                 Pick("", [(None, "You")], None, lambda _: None)))
             else:
                 rows.append(Two(companies(seat, label, [c for c in C.PLAYER_COLORS if c is not mine]),
-                                Pick("", [(kind, BOT_KINDS[kind]) for kind in self.kinds], self.bot(seat),
+                                Pick("", others, self.bot(seat),
                                      lambda kind, seat=seat: self.bots.__setitem__(seat, kind))))
         if HOUSE_BOT.preparing:
             rows.append(Words("House bot: getting ready, about 20 seconds the first time.", "grey2", gap=3))
@@ -181,7 +189,8 @@ def confirm_turn(session: GameSession, confirm: Callable, undo_last: Callable, b
         buttons.append(Button("Back", back, "Esc"))
     if filled:
         buttons.append(Button("Set prices", set_prices, "P"))
-    return Panel("Your turn: is this right?", rows, buttons, escape=back or undo_last, room=270, place=place)
+    title = f"{session.names[me]}, is this right?" if session.shared else "Your turn: is this right?"
+    return Panel(title, rows, buttons, escape=back or undo_last, room=270, place=place)
 
 
 def final_scores(session: GameSession, new_game: Callable[[], object]) -> Panel:

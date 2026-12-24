@@ -12,6 +12,7 @@ from ..arena.observation import GameInfo
 
 EVOLVED_DIR = Path(__file__).resolve().parents[1] / "agents" / "evolved"   # what the strategy search found, unrounded
 BOT_KINDS = {"house": "House bot (strongest)", "heuristic": "Heuristic", "evolved": "Evolved", "random": "Random"}
+PERSON = "person"    # in place of a bot: another person at this computer
 HOUSE_SECONDS = 0.5  # the house bot's thinking time per decision
 QUICK_CHECK = 0.4    # long enough to load an engine that is already compiled, too short to be felt
 

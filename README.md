@@ -14,7 +14,7 @@ You build factories and warehouses, set the prices of your goods, buy from your 
 
 ![A table of four players by day](docs/table_day.png)
 
-- 3 or 4 players. You can take a seat or watch the bots play.
+- 3 or 4 players. You can play with friends at one computer, fill the seats with bots, or watch the bots play.
 - Play with the mouse (drag or click) or with the keyboard only.
 - A hand drawn pixel table with small scenes, a day and a night.
 - A win bar like in chess programs, with a + or - for each of your moves.

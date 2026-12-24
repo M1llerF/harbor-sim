@@ -16,6 +16,7 @@ from harbor_sim.interact import describe
 from harbor_sim.interact.pieces import container, ship_token
 from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.interact.specs import tray
+from harbor_sim.interact.bots import PERSON
 from harbor_sim.moves import Bid, BuildFactory, EndTurn, HarborPurchase, Sail
 from harbor_sim.state import Location, Side, setup_game
 from harbor_sim.view import HIDDEN_CARD, observe
@@ -357,3 +358,33 @@ def test_the_win_bar_judges_an_action_and_can_be_turned_off(window):
     window.judging.set(False)
     window.gauge.switched()
     assert not window.canvas.find_withtag("gauge") and window.gauge.tip(210, 300) == ""
+
+
+def test_people_at_one_screen_never_see_each_others_cards_or_sealed_bids():
+    session = GameSession(GameConfig(players=3, human_seat=0, bots=[PERSON] * 3, seed=0))
+    session.state = delivering_game()
+    first = session.human
+    assert first == 1 and session.card_covered
+    session.card_open = True
+    session.play(Bid(3))
+    assert session.human == 2 and session.card_covered and session.sealed_bidders() == (first,)
+    shown = session.display_state()
+    assert not shown.delivery.sealed and all(player.scoring_card == HIDDEN_CARD for player in shown.players)
+    assert shown.players[first].cash == session.committed.players[first].cash + 3
+    assert "$3" not in session.log[-1] and all(event.visible_to is None for event in session.last_events)
+
+
+def test_another_player_can_be_picked_and_a_click_turns_the_card_over(window):
+    window.new_game()
+    panel = window.panels.top
+    for key in (*["Tab"] * 9, "Left", "Return"):            # seat 2's bot: the last choice, Start
+        panel.key(key)
+    session = window.session
+    window._cancel_tick()
+    assert session.humans == (0, 1) and session.card_covered
+
+    def spot():
+        return next(hot for hot in window.chrome.painter.hot if hot.name == "Scoring card")
+    for covered in (False, True):
+        window.chrome.click(spot(), (0, 0))
+        assert session.card_covered is covered and ("face down" in spot().tip) is covered

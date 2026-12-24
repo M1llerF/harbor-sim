@@ -114,6 +114,9 @@ class StripChrome:
         if hot.command == "menu":
             self.open_menu(at)
             return
+        if hot.command == "card":
+            app.turn_card()
+            return
         if hot.command == "next":
             app.next()
             return

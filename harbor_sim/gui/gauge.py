@@ -1,5 +1,6 @@
 """The win bar beside the human's board: how full it is shows the chance of winning, as in chess programs, and
-the plate on top says what the last action changed it by. interact/review.py does the judging."""
+the plate on top says what the last action changed it by. On a shared screen it shows only while the scoring
+card is open, for it knows the card. interact/review.py does the judging."""
 
 from __future__ import annotations
 
@@ -53,18 +54,28 @@ def paint(chance: Optional[float], change: Optional[float], even: float, colour:
 class Gauge:
     def __init__(self, app):
         self.app = app
-        self.review: Optional[MoveReview] = None
+        self.reviews: dict[int, MoveReview] = {}  # by seat: one for each person
+        self.on = False
         self._item = self._image = self._after = None
-        self._level: Optional[float] = None       # the last known chance, on show until the next one is known
+        self._levels: dict[int, float] = {}       # by seat: the last known chance, on show until the next one is known
 
     def start(self) -> None:
         """For a new game."""
-        self.review = self._level = None
+        self.reviews, self.on, self._levels = {}, False, {}
         if self.app.judging.get() and self.app.session is not None and not self.app.session.spectating:
             HOUSE_BOT.start()
-            if not HOUSE_BOT.problem:
-                self.review = MoveReview(self.app.session)
+            self.on = not HOUSE_BOT.problem
         self.look()
+
+    @property
+    def review(self) -> Optional[MoveReview]:
+        """The one for the person at the controls."""
+        session = self.app.session
+        if not self.on or session is None or session.card_covered:
+            return None
+        if session.human not in self.reviews:
+            self.reviews[session.human] = MoveReview(session)
+        return self.reviews[session.human]
 
     def switched(self) -> None:
         self.start()
@@ -111,8 +122,9 @@ class Gauge:
             self._item = None
             return
         session, chance, change = self.app.session, self.review.chance, self.review.change
-        self._level = self._level if chance is None else chance
-        picture = paint(self._level, change, 1 / session.config.players, session.committed.players[session.human].color.value,
+        if chance is not None:
+            self._levels[session.human] = chance
+        picture = paint(self._levels.get(session.human), change, 1 / session.config.players, session.committed.players[session.human].color.value,
                         waiting=self.review.judging)
         self._image = photo(self.app.root, picture, int(self.app.renderer.scale))
         self.app.canvas.itemconfigure(self._item, image=self._image)

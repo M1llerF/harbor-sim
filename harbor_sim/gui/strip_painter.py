@@ -230,7 +230,16 @@ class StripPainter(Sheet):
             return
         self.pieces.append((name, token, pixels(rows, cmap), x, TOP + y))
 
-    def score(self, card):
+    def covered_card(self, colour):
+        """The scoring card face down, in its owner's colour, where several people share the screen."""
+        x0, x1 = BLOCKS["score"]
+        raised(self.cv, x0, 2, x1, 24, 26, PLAYER_PLATE.get(colour, colour), "ink")
+        for line, y in ((colour.upper(), 5), ("CARD", 14)):
+            text(self.cv, line, (x0 + x1) // 2 + 1, y, "white", anchor="mt")
+        self.spot(x0, 2, x1, 26, "Scoring card", command="card",
+                  tip=f"{colour.title()}'s scoring card, face down. Click to look at it (V).")
+
+    def score(self, card, turns=False):
         """The human's scoring card: five colours in the card's row order, worth 10, 10/5, 6, 4, 2."""
         x0, x1 = BLOCKS["score"]
         raised(self.cv, x0, 2, x1, 24, 26, "sand_lt", "sand_dk")
@@ -243,7 +252,8 @@ class StripPainter(Sheet):
             text(self.cv, v, x + 11, y, "ink")
             x += 11 + len(v) * 6 + 3
         self.spot(x0, 2, x1, 26, "Scoring card", tip="Your scoring card: what each colour on Container Island is "
-                  "worth at the end (the 10/5 colour is worth 10 only if you have all five colours there).")
+                  "worth at the end (the 10/5 colour is worth 10 only if you have all five colours there)."
+                  + (" Click to cover it (V)." if turns else ""), command="card" if turns else "")
 
     def end(self, can_undo=True, can_end=True):
         x0, x1 = BLOCKS["end"]

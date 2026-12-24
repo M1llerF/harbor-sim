@@ -1,7 +1,8 @@
 """The game model behind the window: owns the real state, the seats and the log.
 
 The display only ever gets `display_state()`: the human's PlayerView, or (when spectating
-with no human seat) the full state. Every move, human or bot, goes through the engine.
+with no human seat) the full state. Several people may share the screen: `human` is then the one at
+the controls, who changes as decisions fall to them, and the display gets what all of them may see. Every move, human or bot, goes through the engine.
 
 The human acts through guided flows: `catalog()` says what can be done, `start_flow(entry)`
 starts an action (or plays a free move such as a loan), and `flow_step(...)` makes its
@@ -33,7 +34,7 @@ from ..state import GameState, Side, setup_game
 from ..view import observe
 from ..zones import Piece, ZoneId, ZoneKind
 from . import describe
-from .bots import make_bot
+from .bots import PERSON, make_bot
 from .catalog import ActionCatalog, Entry
 from .draft import Gesture, Verdict, full
 from .flow_run import CardAction, FlowRun
@@ -46,6 +47,7 @@ from .table_talk import TableTalk
 from .turn import TurnTransaction
 
 DEFAULT_MAX_TURNS = 400
+EVERYONE = -1   # a viewer without a seat: sees only what is open to all
 # Where the containers of each store come from.
 COMES_FROM = {ZoneKind.HARBOR_LOT: (ZoneKind.FACTORY_LOT,), Side.HARBOR: (ZoneKind.FACTORY_LOT,),
               ZoneKind.FACTORY_LOT: (ZoneKind.SUPPLY,), Side.FACTORY: (ZoneKind.SUPPLY,),
@@ -57,7 +59,7 @@ class GameConfig:
     players: int = 4
     length: str = "standard"
     human_seat: Optional[int] = 0
-    bots: Sequence[str] = ()        # bot kind per seat (the human's entry is ignored)
+    bots: Sequence[str] = ()        # bot kind per seat, or PERSON (the human's entry is ignored)
     seed: Optional[int] = None
     max_turns: int = DEFAULT_MAX_TURNS
     record_dir: Optional[Path] = None  # where to record the game, with the house bot's reasoning (None: nowhere)
@@ -65,6 +67,11 @@ class GameConfig:
 
     def bot_kind(self, seat: int) -> str:
         return self.bots[seat] if seat < len(self.bots) else "heuristic"
+
+    @property
+    def humans(self) -> tuple[int, ...]:
+        """The seats that people play."""
+        return tuple(seat for seat in range(self.players) if seat == self.human_seat or self.bot_kind(seat) == PERSON)
 
 
 @dataclass
@@ -81,11 +88,13 @@ class GameSession:
                                                colors=self.config.colors)
         self.turn: Optional[TurnTransaction] = None
         self.flow: Optional[FlowRun] = None
-        self.human = self.config.human_seat
-        self.agents = [None if seat == self.human else make_bot(self.config.bot_kind(seat), seed * 10 + seat, self.evolved,
+        self.humans = self.config.humans
+        self.human = self.humans[0] if self.humans else None
+        self.card_open = False                         # whether a shared screen shows the scoring card
+        self.agents = [None if seat in self.humans else make_bot(self.config.bot_kind(seat), seed * 10 + seat, self.evolved,
                                                                 seat, self.config.players, self.config.length)
                        for seat in range(self.config.players)]
-        self.names = describe.seat_names(self.committed, self.human)
+        self.names = describe.seat_names(self.committed, None if self.shared else self.human)
         self.log: list[str] = [f"Game start: {self.config.players} players, {self.config.length} length, seed {seed}.",
                                describe.turn_header(self.committed, self.names)]
         self.moves_played = 0
@@ -96,9 +105,10 @@ class GameSession:
         self.record = GameRecord(self.config)
         self._ahead: tuple = (None, None)              # (a flow and its steps, the state once it ends): see ahead
         self.talk = TableTalk([p.color for p in self.committed.players],
-                              [seat for seat in range(self.config.players) if seat != self.human], seed, self._suspicion)
+                              [seat for seat in range(self.config.players) if seat not in self.humans], seed, self._suspicion)
         # The last move's events that the human may see, for animation.
         self.last_events: tuple[Event, ...] = ()
+        self._hand_over()
 
     @property
     def state(self) -> GameState:
@@ -109,10 +119,27 @@ class GameSession:
     def state(self, value: GameState) -> None:
         """Replaces the game (for tests and tools): drops any open turn and flow."""
         self.committed, self.turn, self.flow, self._last_choice = value, None, None, None
+        self._hand_over()
 
     @property
     def spectating(self) -> bool:
         return self.human is None
+
+    @property
+    def shared(self) -> bool:
+        """Whether several people play at this screen."""
+        return len(self.humans) > 1
+
+    @property
+    def card_covered(self) -> bool:
+        """Whether the scoring card of the one at the controls lies face down."""
+        return self.shared and not self.card_open and not self.over
+
+    def _hand_over(self) -> None:
+        """The controls go to the person who decides next. Their card is face down."""
+        actor = self.actor
+        if actor in self.humans and actor != self.human:
+            self.human, self._last_choice, self.card_open = actor, None, False
 
     @property
     def finished(self) -> bool:
@@ -143,18 +170,19 @@ class GameSession:
 
     @property
     def bots_may_act(self) -> bool:
-        return self.turn is None and self.actor is not None and self.actor != self.human
+        return self.turn is None and self.actor is not None and self.actor not in self.humans
 
     def display_state(self) -> GameState:
-        """What the window may show: the human's view (with their own uncommitted actions), or everything when spectating."""
+        """What the window may show: the human's view (with their own uncommitted actions), or everything when spectating.
+        A shared screen shows no card and no sealed bid."""
         if self.spectating:
             return self.state.clone()
-        return observe(self.state, self.human).state
+        return observe(self.state, EVERYONE if self.shared else self.human).state
 
     def sealed_bidders(self) -> tuple[int, ...]:
         if self.spectating:
             return ()
-        return observe(self.state, self.human).sealed_bidders
+        return observe(self.state, EVERYONE if self.shared else self.human).sealed_bidders
 
     def status(self) -> str:
         if self.stalled:
@@ -406,6 +434,8 @@ class GameSession:
             self._commit(self.human, applied.move, applied.before, applied.events, after)
             self.talk.hear(applied.before, self.human, applied.move, applied.events, len(self.log))
         self.committed, self.turn = self.turn.state, None
+        self.card_open = False
+        self._hand_over()
         return Verdict(True)
 
     def play(self, move: Move) -> None:
@@ -442,6 +472,8 @@ class GameSession:
         self._record(self.human, move, before, events)
         if self.turn is None:  # an answer, final at once (a turn's moves are heard when it is confirmed)
             self.talk.hear(before, self.human, move, events, len(self.log))
+            self.card_open = False
+            self._hand_over()
         return Verdict(True)
 
     def bot_step(self) -> Move:
@@ -461,7 +493,7 @@ class GameSession:
         if self.turn is not None:
             raise RuntimeError("the human's turn is not committed yet")
         actor = self.actor
-        if actor is None or actor == self.human:
+        if actor is None or actor in self.humans:
             raise RuntimeError("no bot decision is pending")
         agent = self.agents[actor]
         if getattr(agent, "wants_observation", False):
@@ -478,6 +510,7 @@ class GameSession:
         self._commit(actor, move, before, events, after)
         self._record(actor, move, before, events)
         self.talk.hear(before, actor, move, events, len(self.log))
+        self._hand_over()
 
     def _commit(self, actor: int, move: Move, before: GameState, events, after: GameState) -> None:
         """Notes a move that is now final, in the public history, the turn's recap and the record."""
@@ -488,7 +521,7 @@ class GameSession:
     def _record(self, actor: int, move: Move, before: GameState, events) -> None:
         self.moves_played += 1
         self.last_events = tuple(event for event in events if self._may_see(event))
-        reveal = actor == self.human or not isinstance(move, Bid)
+        reveal = not isinstance(move, Bid) or actor == self.human and not self.shared
         self.log.append(describe.describe_move(move, before, actor, self.names, reveal_bid=reveal))
         self.log.extend(describe.event_lines(self.last_events, self.names, self.state))
 
@@ -502,8 +535,8 @@ class GameSession:
         return read_rival(self.display_state(), self.history.entries, seat)
 
     def _may_see(self, event: Event) -> bool:
-        """Spectators see only public events: sealed bids stay sealed in the log until revealed."""
-        return event.visible_to is None or event.visible_to == self.human
+        """Spectators and a shared screen see only public events: sealed bids stay sealed in the log until revealed."""
+        return event.visible_to is None or event.visible_to == self.human and not self.shared
 
     def scores(self) -> list[Score]:
         return final_scores(self.state)

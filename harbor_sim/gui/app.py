@@ -97,6 +97,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.rushing = False                                # Next was pressed while a rival still plays
         self.skipping = False                               # Shift+Next: no stop before this turn is over
         self.seen_step = 0                                  # the number of the last step that was on show
+        self.called = None                                  # the person who was last told that it is their turn
         self.told = None                                    # the last recap that was shown to its end
         self.thought: Optional[Thought] = None
         self.marks = TurnMarks(self)
@@ -208,7 +209,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
 
     def _set_up(self) -> None:
         def begin(config: GameConfig) -> None:
-            if config.human_seat is not None and "house" in config.bots:
+            if config.humans and "house" in config.bots:
                 config.record_dir = GAMES_DIR
             self.setup = setup
             self.start(config)
@@ -247,7 +248,7 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         self.root.update_idletasks()
         self.renderer.fit(self.canvas.winfo_width(), self.canvas.winfo_height())
         self.end_shown = self.holding = self.rushing = self.skipping = False
-        self.told = self.thought = self.held = None
+        self.told = self.thought = self.held = self.called = None
         self.fresh = self.seen_step = 0
         self.log_shown = self.talk_shown = 0
         self.chrome.log_clear()
@@ -307,8 +308,9 @@ class HarborApp(HumanPlay, Pacing, Highlights):
             return
         if not self.holding:
             self._start_answer()
+            self._call()
         self.redraw(events, skip, animation_ms, ship_ms)
-        state = session.state
+        state = session.display_state()
         self.root.title(f"Harbor Sim - seed {session.config.seed}, turn {state.turn}, {session.moves_played} moves, "
                         f"loan cards left {state.supply.loan_cards}, auction tokens left {state.bank.auction_tokens}"
                         + (" (spectating: every card is shown)" if session.spectating else ""))
@@ -342,7 +344,8 @@ class HarborApp(HumanPlay, Pacing, Highlights):
         if len(log) < self.log_shown:  # undone moves leave the log
             self.chrome.log_clear()
             self.log_shown = self.talk_shown = 0
-        me, rows = self._human_name(), []
+        people = tuple(self.session.names[seat] for seat in self.session.humans)
+        rows = []
         for index in range(self.log_shown, len(log) + 1):
             while self.talk_shown < len(speeches) and speeches[self.talk_shown][0] <= index:
                 speech = speeches[self.talk_shown][1]
@@ -350,14 +353,10 @@ class HarborApp(HumanPlay, Pacing, Highlights):
                 self.talk_shown += 1
             if index < len(log):
                 line = log[index]
-                rows.append((line, "turn" if line.startswith("---") else ("you" if line.startswith(me) else "")))
+                rows.append((line, "turn" if line.startswith("---") else ("you" if line.startswith(people) else "")))
         self.log_shown = len(log)
         if rows:
             self.chrome.log_append(rows)
-
-    def _human_name(self) -> str:
-        session = self.session
-        return session.names[session.human] if session.human is not None else "\0"
 
     def _finish(self) -> None:
         if self.end_shown:

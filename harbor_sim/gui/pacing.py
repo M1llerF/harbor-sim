@@ -89,13 +89,13 @@ class Pacing:
         by_move = self.stepping.get() != "turn" and not skimming
         if last is not None and last is not self.told:                     # a turn has just ended
             self.skipping = False
-            if last.seat == session.human or session.over or skimming or by_move and last.steps and not self._news(last):
+            if last.seat in session.humans or session.over or skimming or by_move and last.steps and not self._news(last):
                 self.told = last
                 self.rushing = False
             else:
                 self._show_until_next(last)
         elif (by_move and not self.skipping and not session.over and not session.human_to_move
-              and now.seat != session.human and self._news(now)):
+              and now.seat not in session.humans and self._news(now)):
             self._show_until_next(now)
 
     def _news(self, recap) -> list:
