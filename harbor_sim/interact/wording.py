@@ -43,7 +43,7 @@ NAME_IT = {Deed.BID: ", you say how much", Deed.LOWER: ", you say how low"}     
 DEAL = {Deed.SELL: "{n}{color} at {price}", Deed.MAKE: "some {color}", Deed.BUY: "a purchase of {n}{color} at {price}",
         Deed.SHIP: "a trip with {color}", Deed.BID: "a bid of {price}", Deed.PASS: "a quiet Bank",
         Deed.SHUN: "a boycott of {who}", Deed.RUSH: "an end to {color}",
-        Deed.LOWER: "prices up to {price}", Deed.VISIT: "a visit", Deed.YIELD: "no outbidding", Deed.OPEN: "whatever you want"}
+        Deed.LOWER: "prices up to {price}", Deed.VISIT: "a visit", Deed.YIELD: "a lower bid", Deed.OPEN: "whatever you want"}
 WILL = {Deed.SELL: "offer {n}{color} at {price}", Deed.MAKE: "make {n}{color}", Deed.BUY: "buy {n}{color} at {price}",
         Deed.SHIP: "bring {color} to the island", Deed.BID: "bid {price}", Deed.PASS: "stay out of the Bank",
         Deed.SHUN: "buy nothing from {who}", Deed.RUSH: "make {color} to use it up",
@@ -255,5 +255,6 @@ def record(kept: int, broken: int) -> str:
 def plain(message: Message, offer: Optional[Message], companies: Sequence[str]) -> str:
     """What a person says at the click of a button. `offer`: the one that an answer is about."""
     if message.act in (Act.ACCEPT, Act.DECLINE):
-        return f"Deal, I will {will(offer.ask, companies)}." if message.act is Act.ACCEPT else "No deal."
+        until = timing(offer.ask, "my")
+        return f"Deal, I will {will(offer.ask, companies)}{until and ' ' + until}." if message.act is Act.ACCEPT else "No deal."
     return sentence(message.ask, message.give, companies)
