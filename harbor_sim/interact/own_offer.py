@@ -10,14 +10,14 @@ The window's panel for it is gui/offer_panel.py."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Any, Iterable, Optional, Union
+from typing import Any, Iterable, Mapping, Optional, Union
 
 from .. import components as C
 from ..components import COLORS
 from ..parley import COUNTED, LONGEST, NEEDS, OPEN, REFRAINS, Act, Deed, Message, Parley, Span, Term, held
 from ..state import GameState, Side, total
 from . import wording
-from .suggest import USUAL, Spot, counter
+from .suggest import USUAL, Spot
 
 COUNTS = (1, 2, 3, 4, 5)
 MOST_BID = 25
@@ -69,8 +69,10 @@ class Half:
 
 
 class OwnOffer:
-    def __init__(self, state: GameState, me: int, to: Union[int, Iterable[int]], later: Iterable[int] = ()):
-        """`later`: who hears it only in a turn of their own, so that nothing can be asked of them for this turn."""
+    def __init__(self, state: GameState, me: int, to: Union[int, Iterable[int]], later: Iterable[int] = (), busy: Mapping[int, str] = {}):
+        """`later`: who hears it only in a turn of their own, so that nothing can be asked of them for this turn. `busy`:
+        who cannot be asked now, and why."""
+        self.busy = dict(busy)
         self.state, self.me, self.to = state, me, (to,) if isinstance(to, int) else tuple(to)
         self.first, self.later = self.to[0], frozenset(later)
         self.about: Optional[Message] = None     # the offer that this answers
@@ -80,15 +82,22 @@ class OwnOffer:
 
     @classmethod
     def counter(cls, state: GameState, offer: Message, later: Iterable[int] = ()) -> "OwnOffer":
-        """The answer to an offer: its terms the other way round, a little better for the one who was asked."""
-        new, better = cls(state, offer.to, offer.speaker, later), counter(offer, state)
+        """The answer to an offer: its two halves the other way round, just as they were said. Only what they left open, or
+        did not offer at all, starts at something sensible."""
+        new, ask, give = cls(state, offer.to, offer.speaker, later), offer.give, offer.ask
         new.about, new.picked = offer, True
-        ask, give = (better.ask, better.give) if better is not None else (offer.give, offer.ask)
         named = lambda term: term is not None and term.deed is not Deed.OPEN  # noqa: E731
-        new._take(new.ask, ask) if named(ask) else new._put(new.ask, new._first_wish())      # they want to hear what I want
+        wish = ANSWERS[give.deed] if ask is None and give.deed in SALE else new._first_wish()
+        new._take(new.ask, ask) if named(ask) else new._put(new.ask, wish)                   # they want to hear what I want
         new._take(new.give, give) if named(give) else new._put(new.give, ANSWERS.get(new.ask.deed, Deed.YIELD))
-        new._match(new.ask)
+        if offer.is_open or ask is None:
+            new._match(new.ask)
         return new
+
+    @property
+    def unchanged(self) -> bool:
+        """Whether an answer still says just what they offered."""
+        return self.about is not None and self.terms == (self.about.give, self.about.ask)
 
     def _first_wish(self) -> Deed:
         return Deed.SELL if Spot(self.state, self.me, self.first).stock(self.first, Side.HARBOR) else Deed.MAKE
@@ -115,9 +124,9 @@ class OwnOffer:
         self._send_to(tuple(s for s in self.rivals if (s in self.to) != (s == seat)) or self.to)
 
     def address_all(self) -> None:
-        """Everybody but those who are to be boycotted."""
+        """Everybody but those who are to be boycotted, and those who cannot be asked now."""
         shunned = {seat for half in (self.ask, self.give) if half.deed is Deed.SHUN for seat in half.values["seat"]}
-        self._send_to(tuple(seat for seat in self.rivals if seat not in shunned) or self.to)
+        self._send_to(tuple(seat for seat in self.rivals if seat not in shunned and seat not in self.busy) or self.to)
 
     def _send_to(self, seats: tuple[int, ...]) -> None:
         if self.about is not None:

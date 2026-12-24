@@ -649,7 +649,14 @@ class GameSession:
 
     def own_offer(self, to) -> OwnOffer:
         """An offer of the person at the controls to one seat or several, still to be put together."""
-        return OwnOffer(self.display_state(), self.human, to, self.later)
+        return OwnOffer(self.display_state(), self.human, to, self.later, self.busy)
+
+    @property
+    def busy(self) -> dict[int, str]:
+        """The seats that cannot be asked anything now, and why."""
+        why = {seat: "it makes no deals" if not self.bargains.talks(seat) else "it still thinks about your last offer" if
+               self.bargains.thinks(seat, self.human) else "" for seat in range(self.config.players) if seat != self.human}
+        return {seat: words for seat, words in why.items() if words}
 
     def counter(self, offer: Message) -> OwnOffer:
         """The same for an answer to an offer: its terms turned round, to be changed."""

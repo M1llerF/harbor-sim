@@ -209,8 +209,8 @@ class Parley:
     messages: list[Message] = field(default_factory=list)
     _cursors: dict[int, int] = field(default_factory=dict)
 
-    def refusal(self, message: Message, state: GameState) -> str:
-        """Why it cannot be said now, or "" if it can."""
+    def refusal(self, message: Message, state: GameState, instead: bool = False) -> str:
+        """Why it cannot be said now, or "" if it can. `instead`: a new offer may take the place of one that still waits."""
         who, to = message.speaker, message.to
         if state.game_over:
             return "the game is over"
@@ -232,7 +232,7 @@ class Parley:
         if message.about is None:
             if message.act is not Act.OFFER:
                 return "there is nothing to answer"
-            if any(offer.speaker == who and offer.to == to for offer in self.open(state)):
+            if not instead and any(offer.speaker == who and offer.to == to for offer in self.open(state)):
                 return "they have not answered your last offer"
             if self._said(who, Act.OFFER, state.turn) < OFFERS_A_TURN or self._joins(message, state) is not None:
                 return ""
@@ -265,9 +265,9 @@ class Parley:
     def offers_left(self, who: int, state: GameState) -> int:
         return max(0, OFFERS_A_TURN - self._said(who, Act.OFFER, state.turn))
 
-    def say(self, message: Message, state: GameState) -> Message:
+    def say(self, message: Message, state: GameState, instead: bool = False) -> Message:
         """Takes a message in and returns it with its number. Raises ValueError if it cannot be said now."""
-        problem = self.refusal(message, state)
+        problem = self.refusal(message, state, instead)
         if problem:
             raise ValueError(problem)
         number, group = len(self.messages), None
@@ -282,7 +282,15 @@ class Parley:
         """The offers that still wait for an answer. One for this turn alone is gone with the turn."""
         answered = {message.about for message in self.messages}
         return [message for message in self.messages if message.act is Act.OFFER and message.number not in answered
-                and state.turn - message.turn <= (0 if any(term.span is Span.THIS for term in message.terms) else LIFE * self.players)]
+                and self._lasts(message, state.turn) and self.instead_of(message) is None]
+
+    def _lasts(self, offer: Message, turn: int) -> bool:
+        return turn - offer.turn <= (0 if any(term.span is Span.THIS for term in offer.terms) else LIFE * self.players)
+
+    def instead_of(self, offer: Message) -> Optional[Message]:
+        """The later offer that took the place of one that nobody had answered yet."""
+        return next((m for m in self.messages[offer.number + 1:] if m.act is Act.OFFER and m.about is None
+                     and (m.speaker, m.to) == (offer.speaker, offer.to) and self._lasts(offer, m.turn)), None)
 
     def depth(self, offer: Message) -> int:
         """How many offers this one answers, one after the other."""

@@ -257,6 +257,11 @@
   "Um, no. Not {deal}.",
   "{deal}? I'd rather not!"
  ],
+ "decline_yield": [
+  "Not outbid you? Sorry, no.",
+  "Um, no. I want to bid what I like!",
+  "Hold back my bids? I'd rather not!"
+ ],
  "counter": [
   "Hmm, maybe this?",
   "How about this?"

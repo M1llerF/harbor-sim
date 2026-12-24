@@ -124,6 +124,7 @@ KINDS: dict[str, Kind] = {
     "their_ends": _kind(1, "other", "You say that {other} wants to end the game soon."),
     "accept": _kind(3, "do", "You agree, and will {do}. Nobody may take it for a new offer: say yes or deal.", room=ANSWER + 14),
     "decline": _kind(3, "deal", "You refuse {deal}.", room=ANSWER + 4),
+    "decline_yield": _kind(3, "", "You refuse to stay below their bids.", room=ANSWER + 4),
     "counter": _kind(2, "", "You want something else. Your own offer follows at once.", room=18),
     "word_kept": _kind(2, "deal", "You have just done what you had promised: {deal}.", room=ANSWER + 10),
     "word_broke": _kind(5, "do", "You had promised to {do} and decided not to. Own up to it: it was no accident, and never "

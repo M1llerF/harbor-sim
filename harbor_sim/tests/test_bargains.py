@@ -8,10 +8,11 @@ from harbor_sim.engine import apply_events
 from harbor_sim.gui.talk import OFFER, WIDTH
 from harbor_sim.interact.bargains import ANSWER
 from harbor_sim.interact.bots import PERSON
+from harbor_sim.interact.history import REPLACED
 from harbor_sim.interact.session import GameConfig, GameSession
 from harbor_sim.interact.suggest import counter, ideas
 from harbor_sim.moves import EndTurn, FactoryPurchase
-from harbor_sim.parley import OPEN, Act, Deed, Message, Parley, Term
+from harbor_sim.parley import OPEN, Act, Deed, Message, Parley, Span, Term
 from harbor_sim.state import Side
 from harbor_sim.tests.builders import stock
 from harbor_sim.tests.test_gui import Pointer, window     # noqa: F401 (the fixture)
@@ -181,6 +182,32 @@ def test_an_offer_to_several_is_one_line_and_their_answers_are_told_together():
     told = [news.text for news in bargains.waiting_for(0, session.committed) if news.kind == ANSWER]
     assert len(told) == 1 and "wants something else" in told[0] and told[0].endswith("said no.")
     assert session.say(Message(0, Act.ACCEPT, 1, about=session.offers()[0].number)) and bargains.between(0, 1) and not bargains.between(0, 2)
+
+
+def test_a_new_offer_to_somebody_who_has_not_answered_replaces_the_old_one():
+    session = GameSession(GameConfig(players=3, human_seat=0, bots=["random", PERSON, "random"], seed=2))
+    while session.human != 0 or not session.human_to_move:
+        session.play(EndTurn()) if session.human_to_move else session.bot_step()
+    to_all = session.own_offer((1, 2))
+    to_all.choose(to_all.ask, Deed.YIELD)
+    assert session.say_all(to_all.messages())
+    single = session.own_offer(1)
+    single.choose(single.ask, Deed.MAKE)
+    single.choose(single.give, Deed.YIELD)
+    single.set(single.give, "time", (Span.END, 1))
+    assert 1 not in session.busy and session.say(single.messages()[0])
+    old = next(thread for thread in session.past.between(0, 1) if thread.group is not None)
+    assert old.status == REPLACED and old.waits_for is None
+    session.play(EndTurn())
+    offer, = session.offers()                                                 # the person hears the new one alone
+    assert session.human == 1 and offer.ask.deed is Deed.MAKE
+    answer = session.counter(offer)                                           # and turns it round just as it was said
+    assert answer.unchanged and answer.terms == (offer.give, offer.ask)
+    answer.set(answer.ask, "time", (Span.TURNS, 3))
+    assert not answer.unchanged and session.say(answer.messages()[0])
+    while session.human != 0 or not session.human_to_move:
+        session.play(EndTurn()) if session.human_to_move else session.bot_step()
+    assert not any("never answered" in news.text for news in session.bargains.waiting_for(0, session.committed))
 
 
 def test_whatever_is_left_open_can_be_named_in_an_answer():

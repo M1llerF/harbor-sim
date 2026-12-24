@@ -257,6 +257,11 @@
   "Nope. Not {deal}.",
   "{deal}? Not today."
  ],
+ "decline_yield": [
+  "Not outbid you? No.",
+  "Nope. I bid what I like.",
+  "Hold back my bids? Not today."
+ ],
  "counter": [
   "Hm. Rather:",
   "No. Instead:"

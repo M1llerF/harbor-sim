@@ -43,7 +43,7 @@ NAME_IT = {Deed.BID: ", you say how much", Deed.LOWER: ", you say how low"}     
 DEAL = {Deed.SELL: "{n}{color} at {price}", Deed.MAKE: "some {color}", Deed.BUY: "a purchase of {n}{color} at {price}",
         Deed.SHIP: "a trip with {color}", Deed.BID: "a bid of {price}", Deed.PASS: "a quiet Bank",
         Deed.SHUN: "a boycott of {who}", Deed.RUSH: "an end to {color}",
-        Deed.LOWER: "prices up to {price}", Deed.VISIT: "a visit", Deed.YIELD: "a lower bid", Deed.OPEN: "whatever you want"}
+        Deed.LOWER: "prices up to {price}", Deed.VISIT: "a visit", Deed.YIELD: "no bid over yours", Deed.OPEN: "whatever you want"}
 WILL = {Deed.SELL: "offer {n}{color} at {price}", Deed.MAKE: "make {n}{color}", Deed.BUY: "buy {n}{color} at {price}",
         Deed.SHIP: "bring {color} to the island", Deed.BID: "bid {price}", Deed.PASS: "stay out of the Bank",
         Deed.SHUN: "buy nothing from {who}", Deed.RUSH: "make {color} to use it up",
@@ -55,7 +55,7 @@ PART = {**WILL, Deed.SELL: "put {n}{color} at {price} or less in your {where} st
         Deed.YIELD: "never bid more than {who}"}      # the same as an instruction to the one who has to do it
 BOTH = "Let's both "                   # the same thing asked and promised
 CAN = {"your": "you", "my": "I"}       # who can, by whose turns count
-TIME_NAMES = {Span.THIS: "this turn", Span.READY: "once possible", Span.DELIVERY: "until next sale", Span.END: "until the end"}
+TIME_NAMES = {Span.THIS: "this turn", Span.READY: "once possible", Span.DELIVERY: "until next cargo", Span.END: "until the end"}
 
 
 def facts(term: Term, companies: Sequence[str]) -> dict[str, str]:
@@ -98,15 +98,20 @@ def phrase(ask: Optional[Term], give: Optional[Term], companies: Sequence[str]) 
         return parts((GIVE if give.seat is None else ABOUT)[give.deed], give, companies)
     first, last = spans(ask, give)
     if ask.deed is Deed.OPEN:
-        return _joined(parts(GIVE[give.deed], give, companies), last, ". ", ASK[Deed.OPEN])
+        return _joined(_timed(give, parts(GIVE[give.deed], give, companies), last), ". ", ASK[Deed.OPEN])
     said = parts(ASK[ask.deed], ask, companies)
     if give is None or mirrored(ask, give):
-        return _joined(said, last)
+        return _joined(_timed(ask, said, last))
     if give.deed is Deed.OPEN:
-        return _joined(said, first, ". ", GIVE[Deed.OPEN])
+        return _joined(_timed(ask, said, first), ". ", GIVE[Deed.OPEN])
     if give == ask:
         return _joined([BOTH], parts(WILL[ask.deed], ask, companies), last)
-    return _joined(said, first, ", and " if at_once(ask, give) else ", then ", parts(GIVE[give.deed], give, companies), last)
+    return _joined(_timed(ask, said, first), ", and " if at_once(ask, give) else ", then ", _timed(give, parts(GIVE[give.deed], give, companies), last))
+
+
+def _timed(term: Term, said: list[Part], time: str) -> list[Part]:
+    """A phrase with its time, which comes before what the other one is to name."""
+    return [*said[:-1], time, said[-1]] if term.price is OPEN or term.count is OPEN else [*said, time]
 
 
 def _joined(*pieces) -> list[Part]:

@@ -149,7 +149,15 @@ class Bargains:
         return wording.sentence(offer.ask, offer.give, self.talk.companies)
 
     def refusal(self, message: Message, state: GameState) -> str:
-        return self.parley.refusal(message, state) if self.on else "deals are off, see the menu"
+        return self.parley.refusal(message, state, self._instead(message)) if self.on else "deals are off, see the menu"
+
+    def _instead(self, message: Message) -> bool:
+        """Whether a new offer takes the place of one that waits: a person's does, unless a bot is thinking about the old one."""
+        return message.speaker in self.people and not self.thinks(message.to, message.speaker)
+
+    def thinks(self, seat: Optional[int], about: int) -> bool:
+        """Whether a bot has an offer of this seat and has not had the word since."""
+        return any(offer.to == seat and offer.speaker == about for offer in self._offers)
 
     # --- the bots' turn to speak ---------------------------------------------------------------------
     def due(self, state: GameState) -> Optional[int]:
@@ -194,7 +202,9 @@ class Bargains:
         problem = self.refusal(message, state)
         if problem:
             raise ValueError(problem)
-        said = self.parley.say(message, state)
+        if message.act is Act.OFFER and message.about is None:
+            self._asked = [offer for offer in self._asked if (offer.speaker, offer.to) != (message.speaker, message.to)]
+        said = self.parley.say(message, state, self._instead(message))
         offer = self.parley.messages[said.about] if said.about is not None else None
         if said.act is Act.OFFER and said.to not in self.people and self.talks(said.to):
             self._offers.insert(sum(offer.group == said.group is not None for offer in self._offers), said)      # (in the order they were made)

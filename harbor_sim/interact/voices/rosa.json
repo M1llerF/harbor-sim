@@ -257,6 +257,11 @@
   "No, no, no. Not {deal}.",
   "{deal}? Not for Rosa!"
  ],
+ "decline_yield": [
+  "Not outbid you? Ha! No!",
+  "No, no, no. I bid what I like!",
+  "Hold back my bids? Not Rosa!"
+ ],
  "counter": [
   "Too cheap!",
   "Better idea!"

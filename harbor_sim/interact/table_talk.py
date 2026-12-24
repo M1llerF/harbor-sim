@@ -395,7 +395,8 @@ class TableTalk:
     def _voiced(self, message: Message, offer: Optional[Message], state: GameState) -> str:
         seat, ask, give = message.speaker, message.ask, message.give
         if message.act in (Act.ACCEPT, Act.DECLINE):
-            return self._line(seat, message.act.value, {"deal": wording.deal(offer.ask, self.companies),
+            special = f"{message.act.value}_{offer.ask.deed.value}"            # (what has no short name has lines of its own)
+            return self._line(seat, special if special in voice_lines.KINDS else message.act.value, {"deal": wording.deal(offer.ask, self.companies),
                                                         "do": wording.will(offer.ask, self.companies)})
         if message.act is Act.CLAIM:
             if give.deed is Deed.PURSE and _bids_now(state, seat):

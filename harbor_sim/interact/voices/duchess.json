@@ -257,6 +257,11 @@
   "No, thank you. Not {deal}.",
   "{deal}? Out of the question."
  ],
+ "decline_yield": [
+  "Not outbid you? I must decline.",
+  "No, thank you. I bid as I please.",
+  "Hold back my bids? Out of the question."
+ ],
  "counter": [
   "Not quite.",
   "Rather this."

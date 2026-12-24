@@ -20,7 +20,8 @@ from ..zones import ZoneKind
 from . import wording
 from .suggest import POOR, standing
 
-WAITING, RUNNING, REFUSED, UNANSWERED = "waiting", "running", "refused", "unanswered"   # beside what becomes of a promise
+WAITING, RUNNING, REFUSED = "waiting", "running", "refused"      # beside what becomes of a promise
+UNANSWERED, REPLACED = "unanswered", "replaced"                  # nobody said a word to it, or not before the next offer came
 LET_DOWN = "let down"         # the other side broke its promise, so nothing was left to do
 RICH = 10                     # dollars that speak against being low on money
 ENOUGH = 2                    # deliveries with and without a colour, before the bids say something about it
@@ -42,7 +43,7 @@ class Thread:
     """One negotiation of two companies, from the first offer to what became of it."""
     seats: tuple[int, int]          # who began it, and whom they asked
     lines: tuple[Line, ...]
-    status: str                     # WAITING, REFUSED, UNANSWERED, RUNNING, KEPT, BROKEN, EXPIRED or LAPSED
+    status: str                     # WAITING, REFUSED, UNANSWERED, REPLACED, RUNNING, KEPT, BROKEN, EXPIRED or LAPSED
     offer: Message                  # the latest offer in it
     terms: str                      # what that says, with its times
     group: Optional[int] = None     # the number of the first offer, if the same went to several
@@ -62,7 +63,7 @@ class Thread:
 
     @property
     def agreed(self) -> bool:
-        return self.status not in (WAITING, REFUSED, UNANSWERED)
+        return self.status not in (WAITING, REFUSED, UNANSWERED, REPLACED)
 
     def of(self, seat: int) -> str:
         """The status as this side sees it: a deal is broken by the one who broke it, the other one is let down."""
@@ -154,17 +155,19 @@ def history(messages: Sequence[Message], pacts: Iterable[Pact], entries: Sequenc
 
 def _threads(messages: Sequence[Message], pacts: Iterable[Pact], state: GameState, companies: Sequence[str]) -> list[Thread]:
     deals = {pact.offer.number: pact for pact in pacts}
-    waiting = {offer.number for offer in Parley(state.num_players, list(messages)).open(state)} if not state.game_over else set()
+    parley = Parley(state.num_players, list(messages))
+    waiting = {offer.number for offer in parley.open(state)} if not state.game_over else set()
     chains: dict[int, list[Message]] = {}
     for message in messages:
         if message.act is not Act.CLAIM:
             chain = chains[message.about] if message.about is not None else []
             chain.append(message)
             chains[message.number] = chain
-    return [_thread(chain, deals, waiting, state, companies) for number, chain in chains.items() if chain[0].number == number]
+    return [_thread(chain, deals, waiting, parley, state, companies) for number, chain in chains.items() if chain[0].number == number]
 
 
-def _thread(chain: list[Message], deals: dict[int, Pact], waiting: set[int], state: GameState, companies: Sequence[str]) -> Thread:
+def _thread(chain: list[Message], deals: dict[int, Pact], waiting: set[int], parley: Parley, state: GameState,
+            companies: Sequence[str]) -> Thread:
     first, last = chain[0], chain[-1]
     offer = next(message for message in reversed(chain) if message.act is Act.OFFER)
     lines = [Line(m.turn, m.speaker, "counter" if m.act is Act.OFFER and m.about is not None else m.act.value,
@@ -172,7 +175,8 @@ def _thread(chain: list[Message], deals: dict[int, Pact], waiting: set[int], sta
              for m in chain]
     pact = deals.get(offer.number) if last.act is Act.ACCEPT else None
     sides = {"asked": (offer.to, offer.speaker, offer.ask), "given": (offer.speaker, offer.to, offer.give)}
-    fates, status = {}, WAITING if last.number in waiting else REFUSED if last.act is Act.DECLINE else UNANSWERED
+    fates, status = {}, WAITING if last.number in waiting else REFUSED if last.act is Act.DECLINE else (
+        REPLACED if last.act is Act.OFFER and parley.instead_of(last) is not None else UNANSWERED)
     if last.act is Act.ACCEPT:
         status = RUNNING
     if pact is not None:

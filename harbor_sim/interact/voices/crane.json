@@ -257,6 +257,11 @@
   "Declined: {deal}.",
   "{deal}? The numbers say no."
  ],
+ "decline_yield": [
+  "Not outbid you? No.",
+  "Declined. I bid what I want.",
+  "I will not hold back my bids. No."
+ ],
  "counter": [
   "Revised terms:",
   "Amended:"
