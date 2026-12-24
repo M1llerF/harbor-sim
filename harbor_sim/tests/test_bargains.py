@@ -210,6 +210,27 @@ def test_a_new_offer_to_somebody_who_has_not_answered_replaces_the_old_one():
     assert not any("never answered" in news.text for news in session.bargains.waiting_for(0, session.committed))
 
 
+def test_offers_of_one_rival_do_not_pile_up_and_an_answer_waits_beside_a_new_offer():
+    session = GameSession(GameConfig(players=3, human_seat=0, bots=["random"] * 3, seed=2))
+    state, talk, bid = session.committed, session.bargains, Term(Deed.YIELD, seat=0)
+    question = Message(0, Act.OFFER, 1, bid, Term(Deed.OPEN))
+    sell, make = Term(Deed.SELL, Color.RED, Side.FACTORY, 2), Term(Deed.MAKE, Color.BLUE)
+    for term in (sell, make):                                                 # asked twice, and answered twice
+        asked = talk.say(question, state, 0)
+        answer = talk.say(Message(1, Act.OFFER, 0, term, Term(Deed.YIELD, seat=0), asked.number), state, 0)
+        assert talk.open_to(0, state) == [answer]
+    new = talk.parley.say(Message(1, Act.OFFER, 0, Term(Deed.PASS)), state, True)
+    assert talk.open_to(0, state) == [answer, new]
+    newer = talk.parley.say(Message(1, Act.OFFER, 0, Term(Deed.VISIT, seat=1)), state, True)
+    assert talk.open_to(0, state) == [answer, newer]
+    talk.say(Message(0, Act.ACCEPT, 1, about=answer.number), state, 0)
+    talk.say(Message(0, Act.DECLINE, 1, about=newer.number), state, 0)
+    state.turn += 1
+    asked = talk.say(question, state, 0)                                      # what is agreed is not offered again
+    said, = talk.hear(1, [Message(1, Act.OFFER, 0, make, Term(Deed.OPEN), asked.number)], state, 0)
+    assert said.act is Act.DECLINE
+
+
 def test_whatever_is_left_open_can_be_named_in_an_answer():
     session = GameSession(GameConfig(players=4, human_seat=None, bots=["heuristic"] * 4, seed=4))
     halves = [Term(Deed.OPEN), Term(Deed.YIELD, seat=0), Term(Deed.BID, seat=0, price=OPEN), Term(Deed.LOWER, None, Side.HARBOR, OPEN),

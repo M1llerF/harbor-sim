@@ -257,6 +257,11 @@
   "No, thank you. Not {deal}.",
   "{deal}? Out of the question."
  ],
+ "decline_open": [
+  "I have no offer to make for that.",
+  "No, thank you. I need nothing of the kind.",
+  "For that I give nothing, I am afraid."
+ ],
  "decline_yield": [
   "Not outbid you? I must decline.",
   "No, thank you. I bid as I please.",

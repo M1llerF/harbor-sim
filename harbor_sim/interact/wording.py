@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Optional, Sequence, Union
 
 from ..components import COLORS, Color
-from ..parley import (BROKEN, EXPIRED, KEPT, OPEN, REFRAINS, Act, Deed, Duty, Message, Pact, Span, Term, at_once, held, on_offer,
+from ..parley import (AWAITED, BROKEN, EXPIRED, KEPT, OPEN, REFRAINS, Act, Deed, Duty, Message, Pact, Span, Term, at_once, held, on_offer,
                       possible, shades)
 from ..state import GameState, Side
 
@@ -43,7 +43,7 @@ NAME_IT = {Deed.BID: ", you say how much", Deed.LOWER: ", you say how low"}     
 DEAL = {Deed.SELL: "{n}{color} at {price}", Deed.MAKE: "some {color}", Deed.BUY: "a purchase of {n}{color} at {price}",
         Deed.SHIP: "a trip with {color}", Deed.BID: "a bid of {price}", Deed.PASS: "a quiet Bank",
         Deed.SHUN: "a boycott of {who}", Deed.RUSH: "an end to {color}",
-        Deed.LOWER: "prices up to {price}", Deed.VISIT: "a visit", Deed.YIELD: "no bid over yours", Deed.OPEN: "whatever you want"}
+        Deed.LOWER: "prices up to {price}", Deed.VISIT: "a visit", Deed.YIELD: "no bid over yours", Deed.OPEN: "an offer of mine"}
 WILL = {Deed.SELL: "offer {n}{color} at {price}", Deed.MAKE: "make {n}{color}", Deed.BUY: "buy {n}{color} at {price}",
         Deed.SHIP: "bring {color} to the island", Deed.BID: "bid {price}", Deed.PASS: "stay out of the Bank",
         Deed.SHUN: "buy nothing from {who}", Deed.RUSH: "make {color} to use it up",
@@ -63,7 +63,7 @@ def facts(term: Term, companies: Sequence[str]) -> dict[str, str]:
     price = "an open price" if term.price is OPEN else f"${term.price}"
     return {"n": "" if term.count is OPEN or term.count < 2 else f"{term.count} of " if any_color else f"{term.count} ",
             "color": shades(term.colors) if term.colors else "", "price": price, "amount": price,
-            "who": " and ".join(companies[seat] for seat in term.seats), "where": term.side.value if term.side else ""}
+            "who": "(nobody yet)" if term.seat == () else " and ".join(companies[seat] for seat in term.seats), "where": term.side.value if term.side else ""}
 
 
 def parts(pattern: str, term: Term, companies: Sequence[str]) -> list[Part]:
@@ -138,8 +138,9 @@ def timing(term: Term, whose: str, usual: bool = False) -> str:
         return f"{'until' if keeps else 'before'} the next cargo is sold"
     if term.span is Span.END:
         return f"{'until' if keeps else 'before'} the game ends"
-    if term.deed is Deed.BID:
-        return "whenever it comes" if term.span is Span.READY else ""
+    if term.deed is Deed.BID:                      # (the turns of whoever has the cargo)
+        return "whenever it comes, until the game ends" if term.span is Span.READY else (
+            f"within {'your' if whose == 'its' else 'its'} next {AWAITED} turns" if usual else "")
     if term.span is Span.READY:
         start = f"once {'they are' if term.count is OPEN or term.count > 1 else 'it is'} there" if term.deed is Deed.BUY else f"as soon as {them} can"
         return start + (f", within {whose} next {term.turns} turns from then" if term.turns > 1 else "")
@@ -222,7 +223,7 @@ def part(pact: Pact, seat: int, state: GameState, companies: Sequence[str], whos
             what += f", once {term.count if term.count > 1 else 'it'} {'are' if term.count > 1 else 'is'} there"
     if duty.left is None:
         other = companies[pact.offer.speaker if seat == pact.offer.to else pact.offer.to]
-        when = timing(term, whose)
+        when = timing(term, "your" if term.deed is Deed.BID else whose, usual=term.deed is Deed.BID)      # ("its": of the one named)
         what = f"once {other} has done its part, {what}"
     else:
         when = _until(duty, whose, state)
@@ -234,11 +235,12 @@ def _until(duty: Duty, whose: str, state: GameState) -> str:
     term, keeps = duty.term, duty.term.deed in REFRAINS
     if term.span is Span.THIS:
         return f"{'until' if keeps else 'before'} this turn ends"
-    if not duty.counts or duty.waits or term.deed is Deed.BID:
+    if not duty.counts or duty.waits:
         return timing(term, whose)
+    who, whose = (term.seat, "its") if term.deed is Deed.BID else (duty.who, whose)       # (a bid waits for a delivery)
     if duty.left > 1:
         return f"{'for' if keeps else 'within'} {whose} next {duty.left} turns"
-    this = state.current == duty.who and state.turn > duty.since
+    this = state.current == who and state.turn > duty.since
     return f"{'until' if keeps else 'before'} the end of {'this' if this else f'{whose} next'} turn"
 
 

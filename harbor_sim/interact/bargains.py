@@ -20,7 +20,7 @@ from typing import Callable, Iterable, Optional, Sequence
 from ..components import LOAN_AMOUNT
 from ..decisions import ChooseAction, ChooseBid
 from ..moves import Bid
-from ..parley import (BROKEN, EXPIRED, KEPT, LAPSED, REFRAINS, Act, Deed, Message, Pact, Parley, Term, bought, bought_from, breaks,
+from ..parley import (BROKEN, EXPIRED, KEPT, LAPSED, REFRAINS, Act, Deed, Duty, Message, Pact, Parley, Span, Term, bought, bought_from, breaks,
                       for_sale, on_offer, shades)
 from ..state import GameState, Side
 from . import wording
@@ -28,6 +28,8 @@ from .table_talk import TableTalk
 
 MOST_SAID = 8        # messages that are taken from one answer of a bot
 IGNORED = 3          # offers in a row without an answer, after which bots leave a person alone
+SALE = {Deed.SELL, Deed.BUY}
+LENGTH = (Span.THIS, Span.TURNS, Span.READY, Span.DELIVERY, Span.END)      # from the shortest time to the longest
 AGAIN = 3            # rounds before a bot asks a person for the same thing again
 OFFER, ANSWER = "offer", "answer"    # kinds of news, beside what can become of a promise
 RISKED = "risked"    # a promise that a sealed bid breaks if it is the higher one
@@ -52,6 +54,17 @@ class News:
     said: str = ""                 # and in the words of whoever said it
     message: Optional[Message] = None
     group: Optional[int] = None    # the offer to several players that it is about
+
+
+def _same_again(duty: Duty, who: int, term: Term) -> bool:
+    """Whether a promise adds nothing to one that runs. What is agreed at one price is not offered at another either, but to
+    keep away from something for longer is something new."""
+    old, colors = duty.term, set(term.colors)
+    if {old.deed, term.deed} <= SALE:
+        return bool(colors & set(old.colors))
+    if (who, term.deed, colors) != (duty.who, old.deed, set(old.colors)) or not set(term.seats) <= set(old.seats):
+        return False
+    return term.deed not in REFRAINS or (LENGTH.index(term.span), term.turns) <= (LENGTH.index(old.span), duty.left or old.turns)
 
 
 class Bargains:
@@ -152,8 +165,8 @@ class Bargains:
         return self.parley.refusal(message, state, self._instead(message)) if self.on else "deals are off, see the menu"
 
     def _instead(self, message: Message) -> bool:
-        """Whether a new offer takes the place of one that waits: a person's does, unless a bot is thinking about the old one."""
-        return message.speaker in self.people and not self.thinks(message.to, message.speaker)
+        """Whether there may be a new offer while an older one waits: always, unless a bot is thinking about the old one."""
+        return not self.thinks(message.to, message.speaker)
 
     def thinks(self, seat: Optional[int], about: int) -> bool:
         """Whether a bot has an offer of this seat and has not had the word since."""
@@ -189,9 +202,9 @@ class Bargains:
         """What a bot said. What may not be said now is dropped. Returns the rest."""
         said = []
         for message in list(messages)[:MOST_SAID]:
-            if message.act is Act.OFFER and message.to in self.people and wording.empty_handed(message, state):
+            if message.act is Act.OFFER and message.to in self.people and (wording.empty_handed(message, state) or self._agreed(message)):
                 if message.about is None:
-                    continue                     # nobody offers a person what is not there and cannot be made
+                    continue                     # nobody offers a person what is not there and cannot be made, or what is agreed already
                 message = Message(message.speaker, Act.DECLINE, message.to, about=message.about)
             if message.speaker == seat and self._polite(message, state) and not self.refusal(message, state):
                 said.append(self.say(message, state, lines))
@@ -202,9 +215,8 @@ class Bargains:
         problem = self.refusal(message, state)
         if problem:
             raise ValueError(problem)
-        if message.act is Act.OFFER and message.about is None:
-            self._asked = [offer for offer in self._asked if (offer.speaker, offer.to) != (message.speaker, message.to)]
         said = self.parley.say(message, state, self._instead(message))
+        self._asked = [offer for offer in self._asked if self.parley.instead_of(offer) is None]
         offer = self.parley.messages[said.about] if said.about is not None else None
         if said.act is Act.OFFER and said.to not in self.people and self.talks(said.to):
             self._offers.insert(sum(offer.group == said.group is not None for offer in self._offers), said)      # (in the order they were made)
@@ -246,8 +258,8 @@ class Bargains:
         if message.act is not Act.OFFER or message.about is not None or message.to not in self.people or message.ask is None:
             return True
         person, words = message.to, self.parley.messages
-        if self.open_to(person, state) or any(self._sells(pact, message.ask.colors) for pact in self.between(message.speaker, person)):
-            return False                         # (what is agreed at one price is not offered at another)
+        if self.open_to(person, state):
+            return False
         answered = {m.about for m in words}
         last_word = max((m.number for m in words if m.speaker == person), default=-1)
         ignored = sum(m.act is Act.OFFER and m.to == person and m.number > last_word and m.number not in answered for m in words)
@@ -261,9 +273,10 @@ class Bargains:
         term = offer.give if offer.ask.deed is Deed.OPEN else offer.ask
         return offer.ask.deed, term.deed, term.color, term.seats if term.deed is Deed.SHUN else ()
 
-    @staticmethod
-    def _sells(pact: Pact, colors) -> bool:
-        return any(duty.term.deed in (Deed.SELL, Deed.BUY) and set(duty.term.colors) & set(colors) for duty in pact.open)
+    def _agreed(self, message: Message) -> bool:
+        """Whether an offer is about something that the two have agreed on and still have to do."""
+        halves = [(who, term) for who, term in ((message.to, message.ask), (message.speaker, message.give)) if term is not None]
+        return any(_same_again(duty, who, term) for pact in self.between(message.speaker, message.to) for duty in pact.open for who, term in halves)
 
     # --- what became of it ---------------------------------------------------------------------------
     def follow(self, turn: int, actor: int, move, events: Sequence, after: GameState, log: list[str]) -> None:

@@ -2,7 +2,8 @@
 
 `CHOICES` is the whole list of things to ask for or to promise, with the parts that each one has. `OwnOffer` keeps what
 is chosen, starts every part at something sensible for the open position, and keeps both halves of a sale the same.
-Colours and boycotted companies are tuples, any number of them can be chosen (`toggle`). A price or a count may be OPEN
+Colours and boycotted companies are tuples, any number of them can be chosen (`toggle`). No company is boycotted before
+one is chosen. A price or a count may be OPEN
 for the others to name, and a whole half may be `Deed.OPEN`. The time is a part like the others, as (Span, turns).
 An answer to somebody's offer is put together in the same way (`counter`), and leaves nothing open.
 The window's panel for it is gui/offer_panel.py."""
@@ -136,7 +137,7 @@ class OwnOffer:
             if half.deed is Deed.SHUN:
                 left = self.options(half, "seat")
                 if left:
-                    half.values["seat"] = tuple(seat for seat in half.values["seat"] if seat in left) or left[:1]
+                    half.values["seat"] = left if len(left) == 1 else tuple(seat for seat in half.values["seat"] if seat in left)
                 else:
                     self._put(half, Deed.YIELD)
         self._fit_times()
@@ -153,6 +154,8 @@ class OwnOffer:
             found[Deed.OPEN] = "You already let them say what they want. One of the two has to come from you."
         elif half is self.give and OPEN in self.ask.values.values():
             found[None] = "Say what you would do for it, or let them make an offer."
+        if half is self.give and self._priced:
+            found[Deed.OPEN] = "You already let them name the price."
         if len(self.to) == len(self.rivals):
             found[Deed.SHUN] = "You talk to everybody. Leave out whoever is to be boycotted."
         return found
@@ -177,6 +180,11 @@ class OwnOffer:
         """Whether more than one value can be chosen."""
         return part in SEVERAL
 
+    @property
+    def _priced(self) -> bool:
+        """Whether they are to name the terms of a sale, which says already what one gets for it."""
+        return self.ask.deed in SALE and OPEN in self.ask.values.values()
+
     def set(self, half: Half, part: str, value: Any) -> None:
         half.values[part] = value if part not in SEVERAL or isinstance(value, tuple) else (value,)
         half.own.add(part)
@@ -184,14 +192,17 @@ class OwnOffer:
             half.values["price"] = min(PRICES[value], key=lambda price: abs(price - half.values["price"]))
         if value is OPEN and half is self.ask and self.give.deed is None:
             self._put(self.give, Deed.OPEN)
+        if self._priced and self.give.deed is Deed.OPEN:
+            self._put(self.give, ANSWERS[self.ask.deed])
         self._match(half)
 
     def toggle(self, half: Half, part: str, value: Any) -> None:
-        """One value more or less. One that was only a suggestion gives way to the first choice, and so do all colours."""
+        """One value more or less. A colour that was only a suggestion gives way to the first choice, and so do all colours."""
         now = half.values[part]
-        if part not in half.own or part == "color" and len(now) == len(COLORS):
+        if part == "color" and (part not in half.own or len(now) == len(COLORS)):
             now = ()
-        self.set(half, part, tuple(one for one in self.options(half, part) if (one in now) != (one == value)) or half.values[part])
+        left = tuple(one for one in self.options(half, part) if (one in now) != (one == value))
+        self.set(half, part, left if left or part == "seat" else half.values[part])
 
     def _match(self, half: Half) -> None:
         """Both halves of a sale are about the same crates at the same price. What is bought is what gets made."""
@@ -240,7 +251,8 @@ class OwnOffer:
             case "side":
                 return side
             case "seat":
-                return self.options(half, "seat")[:1]
+                left = self.options(half, "seat")
+                return left if len(left) == 1 else ()
             case "color":
                 cargo = self.state.players[doer].ship.cargo
                 if deed is Deed.SHIP and total(cargo):
@@ -344,5 +356,7 @@ class OwnOffer:
     @property
     def problem(self) -> str:
         """What is wrong with it by itself, or "". Whether it may be said now is for the table to say."""
+        if any(half.values.get("seat", True) == () for half in (self.ask, self.give)):
+            return "Tick one company or more for the boycott."
         found = (Parley(self.state.num_players).refusal(replace(message, about=None), self.state) for message in self.messages())
         return next(filter(None, found), "")

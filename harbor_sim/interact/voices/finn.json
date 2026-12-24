@@ -257,6 +257,11 @@
   "Nope. Not {deal}.",
   "{deal}? Not today."
  ],
+ "decline_open": [
+  "Nothing. Don't need that.",
+  "No. Not worth a thing to me.",
+  "Got nothing for you."
+ ],
  "decline_yield": [
   "Not outbid you? No.",
   "Nope. I bid what I like.",

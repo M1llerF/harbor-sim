@@ -288,9 +288,10 @@ class Parley:
         return turn - offer.turn <= (0 if any(term.span is Span.THIS for term in offer.terms) else LIFE * self.players)
 
     def instead_of(self, offer: Message) -> Optional[Message]:
-        """The later offer that took the place of one that nobody had answered yet."""
-        return next((m for m in self.messages[offer.number + 1:] if m.act is Act.OFFER and m.about is None
-                     and (m.speaker, m.to) == (offer.speaker, offer.to) and self._lasts(offer, m.turn)), None)
+        """The later offer of the same speaker that took the place of one that nobody had answered yet: a new one that of
+        an older new one, never that of an answer. An answer that of whatever was there before the question came."""
+        return next((m for m in self.messages[offer.number + 1:] if m.act is Act.OFFER and (m.speaker, m.to) == (offer.speaker, offer.to)
+                     and (offer.about is None if m.about is None else m.about > offer.number) and self._lasts(offer, m.turn)), None)
 
     def depth(self, offer: Message) -> int:
         """How many offers this one answers, one after the other."""

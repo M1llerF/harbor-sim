@@ -172,12 +172,11 @@ def test_a_common_offer_to_several_takes_few_choices():
     offer = OwnOffer(state, 0, 1)
     offer.choose(offer.ask, Deed.OPEN)
     offer.choose(offer.give, Deed.SHUN)
-    offer.toggle(offer.give, "seat", 3)                 # what was only suggested gives way
-    assert offer.give.values["seat"] == (3,)
-    offer.toggle(offer.give, "seat", 2)
+    assert offer.give.values["seat"] == () and "Tick" in offer.problem      # nobody is boycotted before you say so
     offer.toggle(offer.give, "seat", 3)
-    offer.toggle(offer.give, "seat", 2)                 # the last one stays
-    assert offer.give.values["seat"] == (2,)
+    offer.toggle(offer.give, "seat", 2)
+    assert offer.give.values["seat"] == (2, 3)
+    offer.toggle(offer.give, "seat", 3)
     offer.address_all()
     assert offer.to == (1, 3) and offer.give.values["seat"] == (2,) and not offer.problem
 

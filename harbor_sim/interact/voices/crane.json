@@ -257,6 +257,11 @@
   "Declined: {deal}.",
   "{deal}? The numbers say no."
  ],
+ "decline_open": [
+  "I have nothing to offer for that.",
+  "No. That is worth nothing to me.",
+  "My offer is nothing. Declined."
+ ],
  "decline_yield": [
   "Not outbid you? No.",
   "Declined. I bid what I want.",

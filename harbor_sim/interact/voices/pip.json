@@ -257,6 +257,11 @@
   "Um, no. Not {deal}.",
   "{deal}? I'd rather not!"
  ],
+ "decline_open": [
+  "Um, I can't think of anything. Sorry!",
+  "No, I don't need that! Sorry!",
+  "I have nothing to give you for that!"
+ ],
  "decline_yield": [
   "Not outbid you? Sorry, no.",
   "Um, no. I want to bid what I like!",

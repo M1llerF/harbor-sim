@@ -257,6 +257,11 @@
   "No, no, no. Not {deal}.",
   "{deal}? Not for Rosa!"
  ],
+ "decline_open": [
+  "For that? Nothing, darling!",
+  "No! Rosa gives nothing for that!",
+  "Ha! I have no offer for you!"
+ ],
  "decline_yield": [
   "Not outbid you? Ha! No!",
   "No, no, no. I bid what I like!",
