@@ -15,6 +15,7 @@ You build factories and warehouses, set the prices of your goods, buy from your 
 ![A table of four players by day](docs/table_day.png)
 
 - 3 or 4 players. You can play with friends at one computer, fill the seats with bots, or watch the bots play.
+- New to it? A short game teaches you, one step at a time.
 - Play with the mouse (drag or click) or with the keyboard only.
 - A hand drawn pixel table with small scenes, a day and a night.
 - Rivals with a character of their own. You can bargain with them, make promises and break them, and so can they.
@@ -33,7 +34,7 @@ python -m pip install -r requirements.txt
 
 This installs numpy and Pillow.
 
-**The house bot needs a C++ compiler.** The strongest bot is compiled on your machine when you open the game for the first time. That takes about 20 seconds in the background, and then the bot joins the list in the New game panel. For that `g++` must be on the PATH, for example from [MinGW-w64](https://www.mingw-w64.org). Without it the game works as usual, but the win bar is missing, and so is the house bot from the list of bots. The New game panel says why.
+**The house bot needs a C++ compiler.** The strongest bot is compiled on your machine when you open the game for the first time. That takes about 20 seconds in the background, and then the bot can be chosen as the strongest rival in the New game panel. For that `g++` must be on the PATH, for example from [MinGW-w64](https://www.mingw-w64.org). Without it the game works as usual, but the win bar is missing, and so is the house bot from the list of bots. The New game panel says why.
 
 Only Windows is tested. The house bot does not work on other systems, and the arena runs bots there without its sandbox.
 
@@ -47,7 +48,7 @@ python -m harbor_sim.gui --demo    # watch the bots play a whole game
 
 The first start takes a few seconds longer, because the table is drawn once and then kept.
 
-[HOW_TO_PLAY.md](harbor_sim/HOW_TO_PLAY.md) explains the window, the controls and all the rules. In the game, press **F1** for the rules and **?** for the keys.
+[HOW_TO_PLAY.md](harbor_sim/HOW_TO_PLAY.md) explains the window, the controls and all the rules. If you never played, press **L** in the New game panel for a short game that teaches you. In the game, press **F1** for the rules and **?** for the keys.
 
 ## Test
 ```

@@ -15,17 +15,26 @@ python -m harbor_sim.gui --demo --scene robot # one small scene of the harbor ag
 `--time` sets the time of day, which the menu can change later. `--scene` takes the name of a scene, in quotes if it has a space ("fish thief", "zapped gull"). A demo then deals the companies that the scene needs. `--help` lists the names and the other options.
 
 The New game panel comes first. Change a line with its arrows (Up, Down, Left and Right on the keyboard) and press Enter to start. You pick:
-- 3 or 4 players and the game length (short, standard or extended: more containers per colour means a longer game),
-- your seat, or "None" to watch the bots,
-- your colour, any of the five companies (each new game deals the bots companies at random from the others, and you can change any of them: a company chosen by hand stays for the next game),
-- a bot for every other seat, or **Another player** for a friend at the same computer (see [Several players](#several-players-at-one-computer)). As usual the most cunning character at the table is the house bot (Mr. Crane, or else The Duchess) and the others are Heuristic or Evolved, for several house bots at one table can stall a game:
-  - **House bot (strongest)**: it searches ahead and thinks for about half a second per decision. It is only offered where its engine can be compiled (it needs `g++`) or already has been. Your games against it are recorded in `harbor_sim/runs/ai/human_games/`, with what the bot was thinking, so its play can be reviewed.
-  - **Heuristic**: the hand-tuned rule-based bot.
-  - **Evolved**: the same bot with the parameters found by the strategy search. They are kept in `harbor_sim/agents/evolved/best_params.json`, and the panel says so if they are missing. To play against the result of a new search, copy its `best_params.json` there.
-  - **Random**: picks a random legal move.
-- a seed (type its digits), to replay the same deal. Leave it blank for a random one.
+- 3 or 4 **players**,
+- how many **people** sit at this screen (see [Several players](#several-players-at-one-computer)). With 0 you watch the bots,
+- your **company**, one of five,
+- your **rivals**: who they are, and how well they play. Each new game deals them at random, and the most cunning character at the table plays best (Mr. Crane, or else The Duchess). What you choose by hand stays for the next game, and changing one seat leaves the bots of the others alone.
+  - **Strongest**: the house bot. It searches ahead and thinks for about half a second per decision. It is only offered where its engine can be compiled (it needs `g++`) or already has been. Your games against it are recorded in `harbor_sim/runs/ai/human_games/`, with what the bot was thinking, so its play can be reviewed. More than one at a table can stall a game.
+  - **Strong**: the simple bot with the parameters found by the strategy search, kept in `harbor_sim/agents/evolved/best_params.json`. To play against the result of a new search, copy its `best_params.json` there.
+  - **Good**: the same bot, tuned by hand.
+  - **Plays at random**: picks any legal move.
+- under **More settings**: the game length (short, standard or extended), your seat, and a seed to replay the same deal (type its digits).
 
-Who goes first is drawn at random. New to the game? **Rules** (or **F1**) explains it in nine short pages.
+Who goes first is drawn at random.
+
+## New to the game?
+Press **L** in the New game panel, or pick **Learn to play** in the menu. It is a short game of a few minutes against two easy rivals, on the real table. A box says one thing at a time: make goods, buy, build, make a deal, sail, bid, sell. It goes on when you did it, and **X** leaves it at any time.
+
+In your first real games, a line and a blinking frame show the button you need when you hesitate. Each hint goes for good once you know it. **Hints for new players**, in the menu, turns them off, or brings them all back.
+
+**Rules** (or **F1**) explains the game in nine short pages.
+
+The game remembers the hints you know and what you set in the menu. They are kept in `harbor_sim/settings.json` in your Windows application data folder. Delete the file to start afresh.
 
 ## The window
 The table is pixel art on a 640 x 360 grid, shown full screen at a whole-number scale, so every pixel is a square: 3x on a 1080p screen, 2x at 720p, 4x at 1440p and 6x at 4K. **F11** turns full screen off and on. The first game at a new seating takes a few seconds to prepare the table. Later games start at once.
@@ -53,6 +62,7 @@ The table is pixel art on a 640 x 360 grid, shown full screen at a whole-number 
 
 - Press **Space**, the yellow **NEXT** button, or click the table for the next move. **Shift+Space** goes to the end of that rival's turn.
 - The strip tells the turn in numbered steps, with the new one bright. A turn too long for the strip starts with a button such as **2 earlier**, which opens the log at that turn (or press **G**). The same number stands on the board beside the dotted trail of what moved. The plates by the money show what each company gained or paid. The yellow frame marks whose turn it is.
+- When your own turn begins, a band says so. END TURN rests for that moment, so that one click too many on NEXT does no harm.
 - **Wait for Next**, in the menu, chooses between a stop after each move, a stop after each turn, or none. With none, each move still stays long enough to read. **Time to read** makes that shorter or longer.
 
 **Your rivals talk.** Each company has a character:
@@ -81,8 +91,8 @@ They speak in bubbles from their ships, one conversation at a time. A bubble goe
 - What is said stands in the LOG in light blue and in quotation marks. Moves are not in quotation marks: a rival's are grey, yours are orange.
 - **Offers and deals**, in the menu, turns all of it off.
 
-**The win bar** stands right of your board, as in chess programs. It shows how likely you are to win, and the white line on it is an even share.
-- After each of your actions, the plate on top shows what that action changed: **+7** means your chance to win went up by 7 points, **-7** that it went down. Otherwise it shows the chance itself, such as 34%.
+**The win bar** stands beside your board, as in chess programs. It shows how likely you are to win, and the white line on it is an even share.
+- After each of your actions, the plate on top shows what that action changed: **+7** means your chance to win went up by 7 points, **-7** that it went down. Otherwise it shows the chance itself, such as 34%, or dots while it is still thinking.
 - An action is compared with what a good player would usually do from the same position. A plain, sensible action is about 0.
 - It judges only by what you can know. Rivals' cards are guessed from how they play, and losing to a secret bid is not held against you.
 - It appears at once after an action, so you can still undo. Hover over the bar for the exact numbers.
@@ -104,15 +114,16 @@ They speak in bubbles from their ships, one conversation at a time. A bubble goe
 - **The supply**: containers and factories left per colour, then warehouses and loan cards left. You can drag its pieces onto your board. The game ends when 2 container colours run out. The unused **auction token** rides on the BANK button: drag it onto a Bank lot.
 - **Your scoring card**: what each colour on Container Island is worth to you. Opponents' cards stay hidden until the final score table. With several players it lies face down: click it (or press V) to look, and again to cover it.
 - **UNDO** and **END TURN**.
-- **LOG** (or **G**) opens the game log over the right side of the table: every move in plain English, bots' moves included. The wheel, Page Up and Page Down scroll it. Opponents' delivery bids show as "places a sealed bid" until they are revealed. **Esc** or LOG closes it.
-- **The menu** (three lines, or **M**) holds the settings, changed with the arrows beside them:
+- **LOG** (or **G**) opens the game log over the right side of the table: every move in plain English, bots' moves included. The wheel, Page Up and Page Down scroll it. Opponents' delivery bids show as "places a sealed bid" until they are revealed. Its **Close** button, **Esc** or LOG closes it.
+- **The menu** (three lines, **F10**, or **Esc** when nothing is open) holds the settings, changed with the arrows beside them:
   - Wait for Next: after each move, after each turn, or never, and the time to read without it,
   - the bot delay: 0 to 2 s per bot move, with each move animated within it,
   - the bots playing or paused,
   - the speech bubbles, offers and deals, and the smoke, trucks and gulls, on or off,
+  - the hints for new players,
   - Time of day: Cycle (a day of about ten minutes), Always day or Always night. It is only for show.
 
-  Below them are New game, Who's who, the rules (also **F1**), the keyboard shortcuts (also **?**) and Quit. Click one or press its number.
+  What you set stays for the next start. Below it are New game, Who's who, Learn to play, the rules (also **F1**), the keyboard shortcuts (also **?**) and Quit. Click one or press its number.
 
 When something is refused, a note above the strip says why, for example "Your harbor store is full (3 of 3)". It goes away after a few seconds.
 
@@ -132,7 +143,7 @@ A purchase is one action, however many containers you buy, as long as they come 
 ### Four ways to act
 The strip, the board, drags and the keyboard (next section) all do the same thing: they choose an action and fill in its steps. Mix them freely.
 1. **Click the strip.** Click an action button to start that action.
-   - BUILD gives a menu of what you can build: each factory colour, and a warehouse, with their costs.
+   - BUILD gives a menu of what you can build: each factory colour, and a warehouse, with their costs and the room they add to your stores.
    - The other buttons start their action, and the flow bar asks for its choices: SAIL where to, BUY-F whom to buy from.
    - **Free actions**: LOAN takes a $10 loan and REPAY repays one. When both are possible they share one chip, with a menu. LOAD loads from your holding area when your ship is at the Bank.
    - **END TURN** ends your turn.
@@ -169,7 +180,7 @@ You can play a whole game without the mouse. The keys follow the action that is 
 
 | Key | What it does |
 |---|---|
-| **B P F H S R C L** | Start an action: Build, Produce, Factory purchase, Harbor purchase, Sail, Reprice, Call Bank, Load from the Bank |
+| **B M F H S R C L** | Start an action: Build, Make (Produce, also **P**), Factory purchase, Harbor purchase, Sail, Reprice, Call Bank, Load from the Bank |
 | **E** | End turn (Enter confirms in the panel that follows) |
 | **+** / **-** | Take a loan / repay one |
 | **1** to **9** | In a list of options: choose that option. When placing on your lots: the **price**, $1 to $4 in the factory, $2 to $6 in the harbor. The selected containers (or the highlighted one) go onto that lot. A price you can't use is refused, with the prices you can use. For an amount (a bid): type it. When picking (buying): select a container from the lot of that **price**. When loading: select the first, second and so on (**0** is the tenth). **Enter** takes the selected ones |
@@ -185,7 +196,8 @@ You can play a whole game without the mouse. The keys follow the action that is 
 | **Y**, **N**, **O** | Answer an offer: yes, no, or the third button |
 | **Backspace** | Take back the last choice or placement (a group move counts as one). With no action running, **Undo** |
 | **Esc** | Close a panel or the log, else clear the selection, else cancel the action |
-| **G**, **M** | The game log, the menu |
+| **G** | The game log |
+| **F10** | The menu (also **Esc**, when nothing is open) |
 | **F1** | The rules: **Left** and **Right** turn the pages, **Esc** closes them |
 | **F11** | Full screen off and on |
 | **?** | The keyboard shortcuts |
@@ -193,7 +205,7 @@ You can play a whole game without the mouse. The keys follow the action that is 
 The highlighted container has white brackets round it, a selected one a light blue frame. In a list the highlighted option's places have thick white brackets.
 
 **An example turn.** Produce with three factories, then buy from an opponent:
-1. **P**: the new containers wait in the tray. Press **1**, **2**, **3** to put them on your $1, $2 and $3 lots, one by one (or **Ctrl+A**, **2** to put them all at $2). **Enter** finishes.
+1. **M**: the new containers wait in the tray. Press **1**, **2**, **3** to put them on your $1, $2 and $3 lots, one by one (or **Ctrl+A**, **2** to put them all at $2). **Enter** finishes.
 2. **F**: the list of sellers, where **Enter** chooses the first. **Ctrl+A** twice selects everything they sell ("3 selected ($8)"). **Enter** takes it.
 3. The containers wait on your road: press **5**, **5**, **6** to price them, then **Enter**.
 4. That was your second action: the confirm panel opens. **Enter** confirms.
@@ -201,7 +213,9 @@ The highlighted container has white brackets round it, a selected one a light bl
 A delivery bid takes the amount and two Enters: for example **3**, **Enter** (the bid), **Enter** (no loans). It cannot be taken back, so it never counts before the second one.
 
 ### Several players at one computer
-Pick **Another player** for a seat in the New game panel. Everyone uses the same screen and takes over when it is their turn. A note says whose turn it is.
+Set **People at this screen** in the New game panel. Everyone uses the same screen and takes over when it is their turn.
+- A large panel in the company's colour calls the next person, for a turn, an answer or a secret bid. Until they press **Enter** or click it, nothing of theirs is shown and nothing can be done for them. It also tells what the person before them did.
+- The control strip always names the company at the controls, and their board has a white frame.
 - The scoring card lies face down in its owner's colour. Click it or press V to look at it. It is covered again as soon as your turn or answer is final.
 - The win bar knows your card, so it only shows while the card is open.
 - A sealed bid is on the screen while you choose it, so the others have to look away then. Afterwards nobody sees it, not even in the log, until all the bids are opened.
