@@ -100,8 +100,8 @@ inline double outcome(const State& s, int me, float marginWeight) {
 struct Pacts { Duty d[MAX_DUTIES]; bool live[MAX_DUTIES]; int n = 0; };   // the deals of one playout, and who means to keep theirs
 inline void playMove(State& s, Table& t, Rng& rng, Pacts* p) {
   if (!p || !p->n) { Move m = policyMove(s, t, rng); apply(s, m); return; }
-  Move m = honestMove(s, t, rng, p->d, p->n, p->live); const int turn = s.turn, pend = s.pend, actor = s.actor;
-  apply(s, m); follow(p->d, p->n, turn, pend, actor, m, s);
+  Move m = honestMove(s, t, rng, p->d, p->n, p->live); const int turn = s.turn, before = moment(s), actor = s.actor;
+  apply(s, m); follow(p->d, p->n, turn, before, actor, m, s);
 }
 inline double rollout(State& s, Table& t, Rng& rng, int from, const SearchConfig& cfg, int me, Pacts* pacts = nullptr) {
   const bool cut = cfg.horizon > 0 && NETS[cfg.net][s.n].ready();
@@ -146,9 +146,11 @@ inline std::vector<Arm> screen(const State& s, Table& t, int me, int keep, int b
 // 1 if the move keeps the promise, -1 if it breaks one not to do something.
 inline int keeps(const State& s, const Move& m, const Term& t) {
   if (t.deed == D_BID) return s.pend == P_BID && s.deliverer == t.seat && m.type == M_BID && m.amt >= t.price;
+  if (t.deed == D_YIELD && s.pend == P_BID) return -(m.type == M_BID && m.amt > 0 && s.deliverer != t.seat);      // it might be the higher one
   if (s.pend != P_ACTION) return 0;
-  State a = s; apply(a, m); const bool done = did(t, s.pend, s.actor, m, a) == 1;
-  return t.deed == D_PASS || t.deed == D_SHUN ? -done : done;
+  Term one = t; if (t.deed == D_MAKE) one.count = 1;                       // each one of several counts
+  State a = s; apply(a, m); const bool done = did(one, moment(s), s.actor, m, a) == 1;
+  return refrains(t.deed) ? -done : done;
 }
 // The best moves that keep our promises are always studied, whatever the one-ply opinion of them.
 inline void addDutyArms(const State& s, Table& t, int me, const Duty* d, int nd, std::vector<Arm>& arms) {
@@ -156,7 +158,7 @@ inline void addDutyArms(const State& s, Table& t, int me, const Duty* d, int nd,
   Mind mind(s, t, me); Rng rng(1);
   for (int k = 0; k < nd; k++) {
     const Term& x = d[k].t;
-    if (x.who != me || !due(d, k) || x.deed == D_BID || x.deed == D_PASS || x.deed == D_SHUN || (x.deed == D_SELL && onShow(s, x))) continue;
+    if (x.who != me || !due(d, k) || x.deed == D_BID || refrains(x.deed) || (shown(x.deed) && onShow(s, x))) continue;
     MoveList list; list.add(M_END); Move opener; bool can;
     if (!dutyMoves(s, mind, x, list, &opener, &can)) { if (!can) continue; list.m[list.n++] = opener; }
     float v[160]; valueMoves(s, mind, list, v, rng);
@@ -183,7 +185,7 @@ inline SearchResult search(const State& s, const Rivals& rivals, const Table& ba
     for (size_t j = 0; j < r.arms.size(); j++) { const int does = keeps(s, r.arms[j].m, duties[k].t); bonus[j] += does * trust[k]; if (does) atOnce[j] |= 1u << k; }
   auto later = [&](const Pacts& p, int j) {          // and one that is kept further on, so a move that makes it impossible costs that
     double v = 0;
-    for (int k = 0; k < nd; k++) if (duties[k].t.who == me && duties[k].t.deed != D_PASS && duties[k].t.deed != D_SHUN && !(atOnce[j] >> k & 1) && p.d[k].state == KEPT) v += trust[k];
+    for (int k = 0; k < nd; k++) if (duties[k].t.who == me && !refrains(duties[k].t.deed) && !(atOnce[j] >> k & 1) && p.d[k].state == KEPT) v += trust[k];
     return v;
   };
   if (r.arms.size() == 1) return r;
@@ -212,7 +214,7 @@ inline SearchResult search(const State& s, const Rivals& rivals, const Table& ba
         State g = world; Table gt = wt; Rng pr(seed ^ 0xABCDEF); Arm& a = r.arms[j];
         const int plan = a.pick(plans, cfg.explore);
         gt.par[me] = pop.sets[plan]; noteLoan(gt.mem[me], s, a.m); apply(g, a.m);
-        if (nd) { Pacts p = pacts; follow(p.d, nd, s.turn, s.pend, me, a.m, g); const double v = rollout(g, gt, pr, s.turn, cfg, me, &p); a.add(plan, v + later(p, j)); }
+        if (nd) { Pacts p = pacts; follow(p.d, nd, s.turn, moment(s), me, a.m, g); const double v = rollout(g, gt, pr, s.turn, cfg, me, &p); a.add(plan, v + later(p, j)); }
         else a.add(plan, rollout(g, gt, pr, s.turn, cfg, me));
         r.sims++;
       }
@@ -272,9 +274,9 @@ inline int weighDeals(const State& s, const Rivals& rivals, const Table& base, c
       std::vector<Duty> all; if (!j) all.assign(deals, deals + 2 * count);     // without a deal: who does it all the same
       while (!g.over && g.turn < s.turn + 300 && !(g.turn >= until && g.pend == P_ACTION && g.used == 0)) {
         if (j || !count) { playMove(g, gt, pr, &p); continue; }
-        Move m = honestMove(g, gt, pr, p.d, p.n, p.live); const int turn = g.turn, pend = g.pend, actor = g.actor;
-        apply(g, m); if (p.n) follow(p.d, p.n, turn, pend, actor, m, g);
-        for (int i = 0; i < count; i++) follow(&all[2 * i], all[2 * i + 1].t.deed < 0 ? 1 : 2, turn, pend, actor, m, g);
+        Move m = honestMove(g, gt, pr, p.d, p.n, p.live); const int turn = g.turn, before = moment(g), actor = g.actor;
+        apply(g, m); if (p.n) follow(p.d, p.n, turn, before, actor, m, g);
+        for (int i = 0; i < count; i++) follow(&all[2 * i], all[2 * i + 1].t.deed < 0 ? 1 : 2, turn, before, actor, m, g);
       }
       if (!j) for (int i = 0; i < count; i++) for (int h = 0; h < 2; h++) sum[(i + 1) * DEAL_ROW + 2 * MAXP + 2 + h] += all[2 * i + h].state == KEPT;
       float win[MAXP] = {}, margin[MAXP];

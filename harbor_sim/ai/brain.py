@@ -20,10 +20,12 @@ from ..state import Side
 from . import bridge
 from .people import Rival, squashes
 
-DEEDS = (Deed.SELL, Deed.MAKE, Deed.BUY, Deed.SHIP, Deed.BID, Deed.PASS, Deed.SHUN, Deed.RUSH)
-SELL, MAKE, BUY, SHIP, BID, PASS, SHUN, RUSH = range(8)
+DEEDS = (Deed.SELL, Deed.MAKE, Deed.BUY, Deed.SHIP, Deed.BID, Deed.PASS, Deed.SHUN, Deed.RUSH, Deed.LOWER, Deed.VISIT, Deed.YIELD)
+SELL, MAKE, BUY, SHIP, BID, PASS, SHUN, RUSH, LOWER, VISIT, YIELD = range(11)
+KNOWN = 8                                                 # the deeds that the network has learnt. The others are played out
+NEW_IDEAS, NEW_CHANCE = 2, 0.35                           # how many offers of the other kinds are played out as well, and how often
 SIDES = (Side.FACTORY, Side.HARBOR)
-NONE = (-1, 0, 0, 0, 0, 0, 0)
+NONE = (-1, 0, 0, 0, 0, 0, 0, 1)
 OPEN, BROKEN, KEPT, VOID = -1, 0, 1, 2
 DEALS = Path(__file__).resolve().parent / "deals.npz"
 GUESS_ERROR = 4.5                                         # of the network, in points
@@ -34,12 +36,13 @@ P = lambda a: a.ctypes.data_as(ct.c_void_p)
 
 class NTerm(ct.Structure):
     _pack_, _layout_ = 1, "ms"
-    _fields_ = [(n, ct.c_int8) for n in ("deed", "color", "side", "price", "seat", "count", "who", "trade")]
+    _fields_ = [(n, ct.c_int8) for n in ("deed", "color", "side", "price", "seat", "count", "who", "turns", "trade")]
 
 
 class Duty(ct.Structure):
     _pack_, _layout_ = 1, "ms"
-    _fields_ = [("t", NTerm), ("since", ct.c_int16), ("after", ct.c_int8), ("state", ct.c_int8), ("chance", ct.c_float)]
+    _fields_ = [("t", NTerm), ("since", ct.c_int16), ("after", ct.c_int8), ("state", ct.c_int8), ("left", ct.c_int8),
+                ("able", ct.c_int8), ("chance", ct.c_float)]
 
 
 @dataclass
@@ -64,23 +67,24 @@ class Policy:
 
 
 def to_native(term, who):
+    """A term as the engine has it: deed, colour, side, price, seat, count, whose it is and its turns."""
     if term is None:
         return NONE
     return (DEEDS.index(term.deed), 0 if term.color is None else COLORS.index(term.color), int(term.side is Side.HARBOR),
-            term.price or 0, 0 if term.seat is None else term.seat, term.count, who)
+            term.price or 0, 0 if term.seat is None else term.seat, term.count, who, term.turns)
 
 
 def from_native(t):
     if t[0] < 0:
         return None
-    deed, color, side, price, seat, count, _ = t
-    return Term(DEEDS[deed], None if deed in (BID, PASS, SHUN) else COLORS[color], SIDES[side] if deed == SELL else None,
-                price if deed in (SELL, BUY, BID) else None, seat if deed in (BUY, BID, SHUN) else None, count)
+    deed, color, side, price, seat, count, _, turns = t
+    return Term(DEEDS[deed], COLORS[color] if deed in (SELL, MAKE, BUY, SHIP, RUSH) else None, SIDES[side] if deed in (SELL, LOWER) else None,
+                price if deed in (SELL, BUY, BID, LOWER) else None, seat if deed in (BUY, BID, SHUN, VISIT, YIELD) else None, count, turns)
 
 
 def pair(ask, give, since, chances=(1.0, 1.0)):
     """Both halves in the order they are due, and whether the second was asked for (goods come before their sale)."""
-    make = lambda t, p, after, trade: Duty(NTerm(*t, trade), since, after, OPEN, p)
+    make = lambda t, p, after, trade: Duty(NTerm(*t, trade), since, after, OPEN, chance=p)
     if give[0] < 0:
         return (make(ask, chances[0], -1, 0), make(NONE, 0, -1, 0)), False
     trade = any(g[0] in (SELL, MAKE) and b[0] == BUY and g[1] == b[1] for g, b in ((ask, give), (give, ask)))
@@ -89,8 +93,8 @@ def pair(ask, give, since, chances=(1.0, 1.0)):
     return (make(a, p, -1, 0), make(b, q, 0, int(trade))), turned
 
 
-ROWS = np.dtype([(n, "i1") for n in ("deed", "color", "side", "price", "seat", "count", "who", "trade")]
-                + [("since", "<i2"), ("after", "i1"), ("state", "i1"), ("chance", "<f4")])
+ROWS = np.dtype([(n, "i1") for n in ("deed", "color", "side", "price", "seat", "count", "who", "turns", "trade")]
+                + [("since", "<i2"), ("after", "i1"), ("state", "i1"), ("left", "i1"), ("able", "i1"), ("chance", "<f4")])
 
 
 def pairs(asks, gives, since):
@@ -100,7 +104,7 @@ def pairs(asks, gives, since):
     trade = turned | goods(asks, gives)
     out = np.zeros((len(asks), 2), dtype=ROWS)
     first, second = np.where(turned[:, None], gives, asks), np.where(turned[:, None], asks, gives)
-    for k, name in enumerate(ROWS.names[:7]):
+    for k, name in enumerate(ROWS.names[:8]):
         out[name][:, 0], out[name][:, 1] = first[:, k], second[:, k]
     out["trade"][:, 1] = trade
     out["since"], out["state"], out["chance"] = since, OPEN, 1.0
@@ -138,6 +142,12 @@ def flatten(deals):
     if isinstance(deals, np.ndarray):
         return P(deals)
     return (Duty * (2 * max(1, len(deals))))(*[d for p in deals for d in p])
+
+
+def unknown(pairs):
+    """For every pair of duties whether the network has not learnt one of its deeds."""
+    deeds = pairs["deed"] if isinstance(pairs, np.ndarray) else np.array([[d.t.deed for d in p] for p in pairs])
+    return (deeds >= KNOWN).any(axis=1)
 
 
 def column(grid, color):
@@ -178,14 +188,18 @@ class Brain:
         """Learns cards and styles from a move, made in the state `seen`."""
         self.lib.house_rivals_observe(ct.byref(seen), actor, ct.byref(move), P(self.population), len(self.population), self.rivals)
 
-    def follow(self, turn, pend, actor, move, after):
+    def moment(self, state):
+        """What `follow` has to know of the position before a move."""
+        return self.lib.house_moment(ct.byref(state))
+
+    def follow(self, turn, before, actor, move, after):
         """Who kept their word, after every move."""
         for deal in self.deals:
-            before = [d.state for d in deal.duties]
-            self.lib.house_follow(deal.duties, deal.size, turn, pend, actor, ct.byref(move), ct.byref(after))
+            states = [d.state for d in deal.duties]
+            self.lib.house_follow(deal.duties, deal.size, turn, before, actor, ct.byref(move), ct.byref(after))
             for k in range(deal.size):
                 d = deal.duties[k]
-                if d.state != before[k] and d.state in (KEPT, BROKEN) and d.t.who != self.seat:
+                if d.state != states[k] and d.state in (KEPT, BROKEN) and d.t.who != self.seat:
                     self.people[d.t.who].acted(d.state == KEPT, deal.cost[k], deal.natural[k])
                     if self.seat in deal.sides:
                         self.feelings.settled(d.t.who, d.state == KEPT)
@@ -251,7 +265,8 @@ class Brain:
         flat = flatten(pairs)
         held, n, _ = self._standing()
         out = np.zeros((len(pairs) + 1, ROW))
-        until = state.turn + (turns or 2 * self.players + 2)
+        longest = max((d.turns for d in ([d.t for p in pairs for d in p] if not isinstance(pairs, np.ndarray) else [])), default=1)
+        until = state.turn + (turns or (longest + 1) * self.players + 2)
         done = self.lib.house_deals(ct.byref(state), self.rivals, self.memory, P(self.population), len(self.population), self.seat, held, n,
                                     flat, len(pairs), until, sims, ct.c_double(seconds), ct.c_uint64(self.rng.getrandbits(62)), P(out))
         out[:, :10] *= 100
@@ -293,7 +308,7 @@ class Brain:
         a, b = deal.sides
         other = b if a == self.seat else a
         first, second = deal.duties[0].t.who, deal.duties[1].t.who
-        single = Duty.from_buffer_copy(deal.duties[0]), Duty(NTerm(*NONE, 0), state.turn, -1, OPEN, 1.0)
+        single = Duty.from_buffer_copy(deal.duties[0]), Duty(NTerm(*NONE, 0), state.turn, -1, OPEN, chance=1.0)
         both, alone = self.guess(state, [tuple(deal.duties), single], [other, other])
         of = lambda row, who: row[0] if who == self.seat else row[1]
         deal.cost[0], deal.natural[0] = -of(alone, first), both[2]
@@ -301,11 +316,13 @@ class Brain:
             deal.cost[1], deal.natural[1] = of(alone, second) - of(both, second), both[3]
 
     def guess(self, state, pairs, others):
-        """The network's opinion of each deal: our gain, theirs, and how likely each half happens anyway."""
+        """The network's opinion of each deal: our gain, theirs, and how likely each half happens anyway. It has none of the
+        deeds that it has not learnt."""
         flat = flatten(pairs)
         who, out = np.array(others, dtype=np.int32), np.zeros((len(pairs), 4), dtype=np.float32)
         self.lib.house_deal_guess(ct.byref(state), self.rivals, self.seat, flat, P(who), len(pairs), P(out))
         out[:, 2:] = out[:, 2:].clip(.02, .98)
+        out[unknown(pairs)] = 0, 0, .3, .3
         return out.astype(float)
 
     def judge(self, state, pairs, others, seconds):
@@ -318,6 +335,8 @@ class Brain:
                     error = max(0.6, played[k + 1][5 + seat], 6 / max(1, sims) ** .5)
                     w = GUESS_ERROR ** 2 / (GUESS_ERROR ** 2 + error ** 2)
                     out[k][column_] = w * played[k + 1][seat] + (1 - w) * out[k][column_]
+            strange = unknown(pairs)
+            out[strange, 2:] = played[1:][strange, 12:14].clip(.02, .98)
         return out
 
     # What could be asked, and what could be given for it.
@@ -365,7 +384,23 @@ class Brain:
                 gives.append((BUY, c, 0, 2, rival, 1, me))
             if (s.p[me].fac >> c & 1 and s.supply[c]) or column(s.p[me].fd, c):
                 asks.append((BUY, c, 0, 2, me, 1, rival))
-        return list(dict.fromkeys(asks)), list(dict.fromkeys(gives))
+        return [(*t, 1) for t in dict.fromkeys(asks)], [(*t, 1) for t in dict.fromkeys(gives)]
+
+    def _new_ideas(self, s, rival, leader):
+        """(ask, give) of the kinds that the network does not know, or that run for longer."""
+        me, A, B, found = self.seat, s.p[self.seat], s.p[rival], []
+        top = lambda q: next((i + 2 for i in range(4, -1, -1) if sum(q.hd[i])), 0)
+        away = lambda q, owner: not (q.loc == 3 and q.harb == owner) and sum(q.cargo) < 5
+        if top(B) > 2 and away(A, rival):                 # cheaper goods for a visit
+            found.append(((LOWER, 0, 1, top(B) - 1, 0, 1, rival, 1), (VISIT, 0, 0, 0, rival, 1, me, 1)))
+        if top(A) and away(B, me):                        # and the other way round
+            give = (LOWER, 0, 1, top(A) - 1, 0, 1, me, 1) if top(A) > 2 else (YIELD, 0, 0, 0, rival, 1, me, 1)
+            found.append(((VISIT, 0, 0, 0, me, 1, rival, 1), give))
+        if any(s.aOn[k] and s.aWho[k] == me for k in (0, 1)):
+            found.append(((YIELD, 0, 0, 0, me, 1, rival, 1), (YIELD, 0, 0, 0, rival, 1, me, 1)))
+        if leader not in (me, rival):                     # a longer boycott
+            found.append(((SHUN, 0, 0, 0, leader, 1, rival, 3), (SHUN, 0, 0, 0, leader, 1, me, 3)))
+        return found
 
     def _leader(self, state):
         win, margin = np.zeros(5, dtype=np.float32), np.zeros(5, dtype=np.float32)
@@ -401,9 +436,13 @@ class Brain:
             if key not in seen and self.last_offer.get(r) != deals[k]:
                 seen.add(key)
                 best.append(k)
-        if not best:
-            return []
         chosen = [deals[k] for k in best]
+        if seconds > 0.02 and self.rng.random() < NEW_CHANCE:
+            fresh = [(r, *idea) for r in rivals for idea in self._new_ideas(state, r, leader)]
+            fresh = [deal for deal in fresh if self.last_offer.get(deal[0]) != deal]
+            chosen += self.rng.sample(fresh, min(NEW_IDEAS, len(fresh)))
+        if not chosen:
+            return []
         scores = self._rank(state, chosen, seconds) if seconds > 0.004 else [ranked[k] for k in best]
         found = {}
         for (score, theirs, ours), deal in sorted(zip(scores, chosen), key=lambda x: -x[0][0]):
@@ -474,7 +513,7 @@ class Brain:
         rival, turn, stake = self.people[r], state.turn, self._stake(r)
         ask, give = to_native(offer.ask, self.seat), to_native(offer.give, r)
         built, turned = pair(ask, give, turn)
-        both, alone = self.judge(state, [built, (built[0], Duty(NTerm(*NONE, 0), turn, -1, OPEN, 1.0))], [r, r], seconds * .4)
+        both, alone = self.judge(state, [built, (built[0], Duty(NTerm(*NONE, 0), turn, -1, OPEN, chance=1.0))], [r, r], seconds * .4)
         if turned:                                        # they go first, so a yes costs us nothing
             keep = rival.keeps(max(0.0, -alone[1]))
             honest, sly = keep * both[0], keep * (alone[0] - .7 * max(0.0, stake))

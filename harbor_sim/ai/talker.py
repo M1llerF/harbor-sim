@@ -32,9 +32,9 @@ class Replay(PublicReplay):
         self.brain, self.rivals = brain, brain.rivals
 
     def _play(self, actor: int, move: Move) -> None:
-        turn, pending = self.state.turn, self.state.pend
+        turn, before = self.state.turn, self.brain.moment(self.state)
         super()._play(actor, move)
-        self.brain.follow(turn, pending, actor, bridge.move_to_native(move), self.state)
+        self.brain.follow(turn, before, actor, bridge.move_to_native(move), self.state)
 
 
 class TalkingBot(HouseBot):

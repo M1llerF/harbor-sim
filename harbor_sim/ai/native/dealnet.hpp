@@ -6,7 +6,7 @@
 constexpr int TERM_F = 40, SIDE_F = 15, DEAL_F = 2 * TERM_F + 2 * SIDE_F + 12, DEAL_OUT = 4;
 
 inline void termFeatures(const State& s, const Mind& mind, const float* win, const Term& t, int partner, float* f) {
-  if (t.deed < 0) return;
+  if (t.deed < 0 || t.deed > D_RUSH) return;          // it has not learnt the newer ones: they are played out (ai/brain.py)
   const int d = t.who, c = t.color; const PlayerS &q = s.p[d], &o = s.p[partner];
   f[t.deed] = 1; f += 8;
   f[0] = t.price / 10.f; f[1] = t.count / 3.f; f[2] = t.side; f += 3;

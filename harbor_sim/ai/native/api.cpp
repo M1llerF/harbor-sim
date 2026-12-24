@@ -211,7 +211,8 @@ API void house_deal_net(int h1, int h2, const float* w) {
 }
 // Talk (talk.hpp).
 API int house_duty_size() { return sizeof(Duty); }
-API void house_follow(Duty* d, int nd, int turn, int pendBefore, int actor, const Move* m, const State* after) { follow(d, nd, turn, pendBefore, actor, *m, *after); }
+API int house_moment(const State* s) { return moment(*s); }
+API void house_follow(Duty* d, int nd, int turn, int before, int actor, const Move* m, const State* after) { follow(d, nd, turn, before, actor, *m, *after); }
 API int house_keeps(const State* s, const Move* m, const Term* t) { return keeps(*s, *m, *t); }
 API int house_deals(const State* s, const Rivals* b, const Memory* memory, const float* popSets, int popCount, int me, const Duty* standing, int ns,
                     const Duty* deals, int count, int until, int sims, double seconds, uint64_t seed, double* out) {

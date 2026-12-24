@@ -3,17 +3,27 @@
 #pragma once
 #include "policy.hpp"
 
-enum Deed : int8_t { D_SELL, D_MAKE, D_BUY, D_SHIP, D_BID, D_PASS, D_SHUN, D_RUSH };
+enum Deed : int8_t { D_SELL, D_MAKE, D_BUY, D_SHIP, D_BID, D_PASS, D_SHUN, D_RUSH, D_LOWER, D_VISIT, D_YIELD };
 enum DutyState : int8_t { OPEN = -1, BROKEN = 0, KEPT = 1, VOID = 2 };
+constexpr int AWAITED = 3;             // turns of a seat in which its delivery may come, before a bid promised for it lapses
 
 #pragma pack(push, 1)
-struct Term { int8_t deed, color, side, price, seat, count, who, trade; };   // trade: buys what the duty before it puts on sale
+struct Term { int8_t deed, color, side, price, seat, count, who, turns, trade; };   // trade: buys what the duty before it puts on sale
 struct Duty {                          // one half of a deal. `after`: the duty that must be kept before this one is due, or -1
   Term t; int16_t since; int8_t after, state;
+  int8_t left, able;                   // whole turns it may still take (0: not begun), and whether it could have been done
   float chance;                        // how likely its owner means to keep it
 };
 #pragma pack(pop)
 constexpr int MAX_DUTIES = 16;
+
+inline bool refrains(int deed) { return deed == D_PASS || deed == D_SHUN || deed == D_YIELD; }   // kept by not doing something
+inline bool shown(int deed) { return deed == D_SELL || deed == D_LOWER; }                        // judged by what is on show at the end of a turn
+
+// What a judge has to know of the position before a move: what was pending, and who held the two auctions at the Bank.
+inline int moment(const State& s) { int m = s.pend; for (int k = 0; k < 2; k++) if (s.aOn[k]) m |= (s.aWho[k] + 1) << (8 + 4 * k); return m; }
+inline int pendOf(int m) { return m & 255; }
+inline int holder(int m, int kind) { return (m >> (8 + 4 * kind) & 15) - 1; }
 
 inline int boughtFrom(const Move& m, const State& after, int who, int* n, int most = 99) {   // the seller, and how many of each colour for `most` or less
   int seller = -1, rows = HP, low = 2; const uint8_t* g = flat(m.g1);
@@ -23,23 +33,31 @@ inline int boughtFrom(const Move& m, const State& after, int who, int* n, int mo
   if (seller >= 0) for (int c = 0; c < NC; c++) { n[c] = 0; for (int i = 0; i < rows && i + low <= most; i++) n[c] += g[i * NC + c]; }
   return seller;
 }
+inline int stock(const PlayerS& q, int side, int c, int most = 99) {     // how many of a colour a store has for `most` or less
+  int k = 0;
+  if (side == 0) { for (int i = 0; i < FP; i++) if (fprice(i) <= most) k += q.fd[i][c]; }
+  else for (int i = 0; i < HP; i++) if (hprice(i) <= most) k += q.hd[i][c];
+  return k;
+}
 
-// For PASS and SHUN: whether it breaks the promise. For BID -1 until the bids are open.
-inline int did(const Term& t, int pendBefore, int actor, const Move& m, const State& after) {
+// For what is kept by not doing it: whether it breaks the promise. For BID -1 until the bids are open.
+inline int did(const Term& t, int before, int actor, const Move& m, const State& after) {
+  const int was = pendOf(before);
   if (t.deed == D_BID) {
-    if (pendBefore != P_BID || after.pend == P_BID || !after.dOn || after.deliverer != t.seat || t.who == t.seat) return -1;
+    if (was != P_BID || after.pend == P_BID || !after.dOn || after.deliverer != t.seat || t.who == t.seat) return -1;
     return after.bids[t.who] >= t.price;
+  }
+  if (t.deed == D_YIELD) {
+    if (m.type == M_RAISE) return actor == t.who && holder(before, m.c) == t.seat;
+    return (was == P_BID || was == P_RUNOFF) && after.dOn && after.pend != was && after.bids[t.seat] > 0 && after.bids[t.who] > after.bids[t.seat];
   }
   if (actor != t.who) return 0;
   const PlayerS& q = after.p[t.who]; int n[NC] = {};
   switch (t.deed) {
-    case D_SELL: {
-      int k = 0;
-      if (t.side == 0) { for (int i = 0; i < FP; i++) if (fprice(i) <= t.price) k += q.fd[i][t.color]; }
-      else for (int i = 0; i < HP; i++) if (hprice(i) <= t.price) k += q.hd[i][t.color];
-      return k >= t.count;
-    }
-    case D_MAKE: if (m.type == M_BUILD_F && m.a == t.color) return 1;   // fall through
+    case D_SELL: return stock(q, t.side, t.color, t.price) >= t.count;
+    case D_LOWER: { int all = 0, cheap = 0; for (int c = 0; c < NC; c++) { all += stock(q, t.side, c); cheap += stock(q, t.side, c, t.price); } return all && cheap == all; }
+    case D_VISIT: return q.loc == HARBOR && q.harb == t.seat;
+    case D_MAKE: if (t.count > 1) return stock(q, 0, t.color) >= t.count; if (m.type == M_BUILD_F && m.a == t.color) return 1;   // fall through
     case D_RUSH: return m.type == M_PRODUCE && (q.fac >> t.color & 1);
     case D_SHIP: return m.type == M_SAIL && m.a == ISLAND && q.cargo[t.color] > 0;
     case D_PASS: return m.type == M_START || m.type == M_RAISE;
@@ -50,27 +68,59 @@ inline int did(const Term& t, int pendBefore, int actor, const Move& m, const St
 }
 
 inline bool forSale(const PlayerS& q, const Term& t) {     // whether the goods of a sale are still there, at the agreed price
-  int f = 0, h = 0;
-  for (int i = 0; i < FP; i++) if (fprice(i) <= t.price) f += q.fd[i][t.color];
-  for (int i = 0; i < HP; i++) if (hprice(i) <= t.price) h += q.hd[i][t.color];
-  return f >= t.count || h >= t.count;
+  return stock(q, 0, t.color, t.price) >= t.count || stock(q, 1, t.color, t.price) >= t.count;
+}
+inline int patience(const Term& t) { return t.deed == D_BID ? AWAITED : std::max<int>({1, t.turns, t.deed == D_MAKE ? t.count : 1}); }
+// Whether its owner could do it in a turn that starts here, as far as the open position tells.
+inline bool possible(const Term& t, const State& s) {
+  const PlayerS& q = s.p[t.who]; const int c = t.color;
+  const bool makes = (q.fac >> c & 1) && s.supply[c] > 0 && fSpace(q) > 0 && q.cash >= WAGE;
+  switch (t.deed) {
+    case D_SELL: {
+      const int missing = t.count - stock(q, t.side, c);
+      if (t.side == 0) return missing <= (int)makes;
+      int there = 0; for (int i = 0; i < s.n; i++) if (i != t.who) there += stock(s.p[i], 0, c);
+      return missing <= std::max(0, std::min({there, hSpace(q), (int)q.cash}));
+    }
+    case D_MAKE: return makes || (!(q.fac >> c & 1) && s.supFac[c] > 0 && q.nfac < MAX_FAC && FAC_COST[q.nfac] <= q.cash);
+    case D_RUSH: return makes;
+    case D_BUY: {
+      const PlayerS& o = s.p[t.seat];
+      return q.cash >= t.count * t.price && ((hSpace(q) >= t.count && stock(o, 0, c, t.price) >= t.count) || (shipSpace(q) >= t.count && stock(o, 1, c, t.price) >= t.count));
+    }
+    case D_SHIP: return q.cargo[c] > 0;
+    case D_LOWER: return (t.side == 0 ? fStored(q) : hStored(q)) > 0;
+  }
+  return true;
 }
 inline bool due(const Duty* d, int k) { return d[k].state == OPEN && (d[k].after < 0 || d[d[k].after].state == KEPT); }
 
+// What a move makes of a promise that is due. It is broken only if it could have been done, else it lapses.
+inline int judged(Duty& d, int turn, int before, int actor, const Move& m, const State& after) {
+  const Term& t = d.t;
+  if (!d.left) d.left = patience(t);
+  const bool ends = m.type == M_END || after.turn > turn || after.over;
+  const bool whole = ends && actor == (t.deed == D_BID ? t.seat : t.who) && turn > d.since;
+  d.left -= whole;
+  const bool last = whole && d.left <= 0;
+  int done = did(t, before, actor, m, after);
+  if (shown(t.deed)) done = done && ends;                         // what is on show once the seller is done
+  if (refrains(t.deed)) return done ? BROKEN : last ? KEPT : OPEN;
+  if (done == 1) return KEPT;
+  if (t.deed == D_BID && done == 0) return after.p[t.who].cash + after.bids[t.who] >= t.price ? BROKEN : VOID;
+  if (!d.able && after.cur == t.who && after.pend == P_ACTION) d.able = possible(t, after);
+  return !last ? OPEN : d.able && (t.deed != D_BUY || forSale(after.p[t.seat], t)) ? BROKEN : VOID;
+}
+
 // Later duties come after the ones they wait for, so going backwards one move never settles both halves.
-inline void follow(Duty* d, int nd, int turn, int pendBefore, int actor, const Move& m, const State& after) {
+inline void follow(Duty* d, int nd, int turn, int before, int actor, const Move& m, const State& after) {
   for (int k = nd - 1; k >= 0; k--) {
     const Term& t = d[k].t;
-    if (t.trade && d[k].state == OPEN && d[d[k].after].state == OPEN && did(t, pendBefore, actor, m, after) == 1) {
+    if (t.trade && d[k].state == OPEN && d[d[k].after].state == OPEN && did(t, before, actor, m, after) == 1) {
       d[k].state = d[d[k].after].state = KEPT; k = d[k].after; continue;      // sold already, so both did their part
     }
     if (!due(d, k)) continue;
-    const bool ends = actor == t.who && (m.type == M_END || after.turn > turn || after.over), last = ends && turn > d[k].since;
-    int done = did(t, pendBefore, actor, m, after), state = OPEN;
-    if (t.deed == D_SELL) done = done && ends;                    // what is on show once the seller is done
-    if (t.deed == D_PASS || t.deed == D_SHUN) state = done ? BROKEN : last ? KEPT : OPEN;
-    else if (t.deed == D_BID) state = done;
-    else state = done ? KEPT : last ? (t.deed == D_BUY && !forSale(after.p[t.seat], t) ? VOID : BROKEN) : OPEN;
+    const int state = judged(d[k], turn, before, actor, m, after);
     if (state == OPEN) continue;
     d[k].state = state;
     for (int j = k + 1; j < nd; j++) if (d[j].after == k) { if (state == KEPT) d[j].since = turn; else d[j].state = VOID; }
@@ -114,6 +164,19 @@ inline bool dutyMoves(const State& s, const Mind& mind, const Term& t, MoveList&
         }
       }
       break;
+    case D_LOWER: {
+      if (t.price < (t.side ? 2 : 1) || !(t.side ? hStored(q) : fStored(q))) break;
+      const int row = std::min<int>(t.price - (t.side ? 2 : 1), (t.side ? HP : FP) - 1), rows = t.side ? HP : FP;
+      Move& m = out.add(M_REPRICE); m.a = t.side; const uint8_t* g = t.side ? flat(q.hd) : flat(q.fd);
+      for (int i = 0; i < rows; i++) for (int x = 0; x < NC; x++) m.g1[std::min(i, row)][x] += g[i * NC + x];
+      break;
+    }
+    case D_VISIT:
+      if (q.loc == HARBOR && q.harb == t.seat) break;
+      if (q.loc != OCEAN) { leave(); break; }
+      if (shipSpace(q)) { float gains[160]; harborCandidates(s, mind, t.seat, false, out, gains, mind.late(s)); }
+      { Move& m = out.add(M_SAIL); m.a = HARBOR; m.b = t.seat; }
+      break;
     case D_MAKE:
       if (!(q.fac >> c & 1) && q.nfac < MAX_FAC && FAC_COST[q.nfac] <= q.cash && s.supFac[c]) out.add(M_BUILD_F).a = c;   // fall through
     case D_RUSH:
@@ -150,10 +213,11 @@ inline bool dutyMoves(const State& s, const Mind& mind, const Term& t, MoveList&
       break;
     }
   }
+  Term one = t; if (t.deed == D_MAKE) one.count = 1;       // of several the next one
   int kept = from;                     // the ones that really do it
   for (int k = from; k < out.n; k++) {
     State a = s; apply(a, out.m[k]);
-    bool good = did(t, s.pend, me, out.m[k], a) == 1;
+    bool good = did(one, moment(s), me, out.m[k], a) == 1;
     if (good && t.deed == D_RUSH) good = a.supply[c] < s.supply[c];
     if (good) out.m[kept++] = out.m[k];
   }
@@ -170,6 +234,7 @@ inline Move honestMove(const State& s, Table& t, Rng& rng, const Duty* d, int nd
   if (s.pend == P_BID) {
     Move m = policyMove(s, t, rng); const PlayerS& q = s.p[me];
     for (int j = 0; j < k; j++) { const Term& x = d[mine[j]].t;
+      if (x.deed == D_YIELD && s.deliverer != x.seat) { m.amt = 0; m.loans = 0; }
       if (x.deed != D_BID || x.seat != s.deliverer || m.amt >= x.price) continue;
       if (q.cash >= x.price) { m.amt = x.price; m.loans = 0; } else if (canLoan(s, me) && q.cash + LOAN >= x.price) { m.amt = x.price; m.loans = 1; } }
     return m;
@@ -178,7 +243,7 @@ inline Move honestMove(const State& s, Table& t, Rng& rng, const Duty* d, int nd
   MoveList list; policyMoves(s, mind, list); const int base = list.n; Move opener, open; bool canOpen = false, any = false;
   for (int j = 0; j < k; j++) {
     const Term& x = d[mine[j]].t;
-    if (x.deed == D_BID || x.deed == D_PASS || x.deed == D_SHUN || list.n > 120 || (x.deed == D_SELL && onShow(s, x))) continue;
+    if (x.deed == D_BID || refrains(x.deed) || list.n > 120 || (shown(x.deed) && onShow(s, x))) continue;
     bool can; if (dutyMoves(s, mind, x, list, &open, &can)) any = true; else if (can) { opener = open; canOpen = true; }
   }
   if (!any && canOpen) return opener;
@@ -189,7 +254,8 @@ inline Move honestMove(const State& s, Table& t, Rng& rng, const Duty* d, int nd
       bool ok = pass || values[i] > -1e5f;
       for (int j = 0; j < k && ok; j++) { const Term& x = d[mine[j]].t;
         if (x.deed == D_PASS) ok = list.m[i].type != M_START && list.m[i].type != M_RAISE;
-        if (x.deed == D_SELL && ok && onShow(s, x)) { State a = s; apply(a, list.m[i]); ok = onShow(a, x); }
+        if (x.deed == D_YIELD) ok = !(list.m[i].type == M_RAISE && s.aWho[list.m[i].c] == x.seat);
+        if (shown(x.deed) && ok && onShow(s, x)) { State a = s; apply(a, list.m[i]); ok = onShow(a, x); }
         if (x.deed == D_SHUN) { int n[NC]; ok = boughtFrom(list.m[i], s, me, n) != x.seat; } }
       if (ok && (b < 0 || values[i] > values[b] + 1e-6f)) b = i;
     }
