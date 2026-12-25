@@ -17,7 +17,7 @@ from ..interact.bargains import ANSWER, OFFER
 from ..interact.draft import Verdict
 from ..interact.recap import Goods
 from ..interact.suggest import Idea
-from ..parley import BROKEN, COUNTERS, EXPIRED, KEPT, LAPSED, Act, Message, Pact
+from ..parley import BROKEN, COUNTERS, EXPIRED, KEPT, LAPSED, Act, Deed, Message, Pact
 from ..zones import purse
 from . import company_panel
 from .answers import answers_panel
@@ -381,6 +381,7 @@ class Bargaining:
         def go_on() -> None:
             panel.close()
             self.refresh()
+            self.ask_quicker()
             if len(session.offers()) > 1:
                 self.show_answers()
         rows: list[Row] = []
@@ -392,6 +393,31 @@ class Bargaining:
             rows += [Words("Among the others", "yellow", gap=5 if news else 0), *others[-OTHERS_SHOWN:], Words("All that was said is behind your company's name (D).", "grey2", gap=2)]
         panel = Panel(f"Since your last turn, {session.companies[session.human]}", rows, [
             Button("Go on", go_on, "Enter", go=True)])
+        self.panels.open(panel)
+
+    def ask_quicker(self) -> None:
+        """Somebody else took what a deal of yours was about: whether it stays a turn longer, or is off."""
+        session = self.session
+        pact = next(iter(session.quicker()), None)
+        if pact is None or self.panels.modal:
+            return
+        me, offer, companies = session.human, pact.offer, session.companies
+        them = offer.to if offer.speaker == me else offer.speaker
+        buys = next(duty for duty in pact.open if duty.term.deed is Deed.BUY)
+        first = companies[session.bargains.first(pact)]
+        buyer, seller = ("You", companies[them]) if buys.who == me else (companies[them], "You")
+        def say(act: Act) -> None:
+            panel.close()
+            self.say(Message(me, act, them, about=offer.number))
+            self.ask_quicker()
+        text = [f"{first} bought it first. Nobody broke a promise.",
+                f"Keep it: {buyer} {'get' if buyer == 'You' else 'gets'} one more turn to {wording.will(buys.term, companies)}"
+                f", if {seller} {'have' if seller == 'You' else 'has'} it for sale again by then.",
+                "Cancel it: the deal is off, for both of you."]
+        panel = Panel(f"Your deal with {companies[them]}", [
+            Words(f"{'You' if offer.speaker == me else companies[them]}: \"{wording.sentence(offer.ask, offer.give, companies)}\"", "yellow"), *(Words(line, "white", gap=3) for line in text)],
+            [Button("Keep it, one more turn", lambda: say(Act.EXTEND), "Enter", go=True), Button("Cancel the deal", lambda: say(Act.CANCEL), "C")],
+            escape=lambda: say(Act.EXTEND))
         self.panels.open(panel)
 
     # --- what the rivals say -------------------------------------------------------------------------

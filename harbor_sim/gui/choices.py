@@ -271,7 +271,7 @@ class InLine(Row):
             return (self._dialled() or self.choices[0]).type(name)
         faces = [choice for choice in self.choices if not choice.dial]
         named = [choice for choice in faces if any(_named(face).lower().startswith(name.lower()) for _, face in choice.options)]
-        return (named or faces)[0].type(name)
+        return bool(faces) and (named or faces)[0].type(name)
 
     def _places(self, width: int) -> list[tuple[int, int, int]]:
         """(x, y, width) of each choice."""

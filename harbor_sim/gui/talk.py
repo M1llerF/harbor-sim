@@ -137,6 +137,7 @@ class TalkBubbles:
         if session.handing is not None:          # it waits for whoever takes the controls
             return
         self.app.tell_news()
+        self.app.ask_quicker()
         self.app.remind()
         fates = session.bargains.fates
         for fate in fates[self.fated:]:

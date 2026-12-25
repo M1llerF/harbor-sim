@@ -88,6 +88,9 @@ class SmallTalker:
 
     def _hear(self, message: Message, state: GameState) -> None:
         self.heard[message.number] = message
+        if message.act in (Act.EXTEND, Act.CANCEL):
+            self._changed(message)
+            return
         self.open.pop(message.about, None)
         if message.to == self.seat and message.about is not None:
             (self.refused.add if message.act is Act.DECLINE else self.refused.discard)(message.speaker)
@@ -103,6 +106,16 @@ class SmallTalker:
                 self._promise(offer.give, message.speaker)
         elif message.act is Act.CLAIM and message.give.deed is Deed.LEADS and message.speaker != self.seat:
             self.warnings[message.give.seat] = message.speaker
+
+    def _changed(self, message: Message) -> None:
+        """Somebody was quicker, and they say what becomes of our deal. If it stays, the goods are put on show once more."""
+        offer = self.deals.get(message.about)
+        mine = None if offer is None else offer.ask if offer.to == self.seat else offer.give
+        goods, stays = mine is not None and mine.deed in (Deed.SELL, Deed.MAKE, Deed.BUY), message.act is Act.EXTEND
+        if goods or not stays:
+            self.word = [promise for promise in self.word if promise.term != mine]
+        if goods and stays:
+            self.word.append(Promise(mine, set()))
 
     def settled(self, pact: Pact) -> None:
         """A deal with me is over: whoever kept it is believed a little more, whoever broke it much less."""
@@ -156,6 +169,10 @@ class SmallTalker:
         return 0.0 if offer.give is None else self._trust(offer.speaker) * self._gain(offer.give, offer.speaker, state)
 
     def _good(self, offer: Message, state: GameState) -> float:
+        """What an offer is worth to me. What it leaves open counts for nothing yet."""
+        if offer.is_open:
+            return (0.0 if offer.give is None or offer.give.is_open else self._hope(offer, state)) - (
+                0.0 if offer.ask.is_open else self._cost(offer.ask, state) or 0.0)
         cost = self._cost(offer.ask, state)
         return self._hope(offer, state) - (99.0 if cost is None else cost)
 
@@ -169,7 +186,7 @@ class SmallTalker:
             ways = [filled(offer, term=half) for half in halves if not half.is_open]
         elif usual is not None:
             price = next((term.price for term in usual.terms if term.price is not None), None)
-            count = next((term.count for term in usual.terms if term.count > 1), 1)
+            count = next((term.count for term in usual.terms if term.count is not OPEN and term.count > 1), 1)
             ways = [filled(offer, p, count) for p in ([None] if price is None else range(max(1, price - 1), price + 2))]
         best = None
         for way in [usual, *ways]:

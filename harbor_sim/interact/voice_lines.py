@@ -134,6 +134,8 @@ KINDS: dict[str, Kind] = {
     "wronged": _kind(2, "other do", "{other} had promised you to {do} and did not.", room=OWN_UP),
     "taken": _kind(2, "other crates", "{other} has bought the {crates} that somebody was to buy in a deal of yours. "
                                       "That is allowed, and no promise is broken.", room=ANSWER + 10),
+    "noticed": _kind(2, "crates other", "The person at the controls has just bought the {crates} that {other} had promised to you. It is "
+                                        "allowed. You say to them that you have noticed, without a threat.", room=OWN_UP),
 }
 
 

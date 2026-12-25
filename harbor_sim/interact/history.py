@@ -168,9 +168,12 @@ def _threads(messages: Sequence[Message], pacts: Iterable[Pact], state: GameStat
 
 def _thread(chain: list[Message], deals: dict[int, Pact], waiting: set[int], parley: Parley, state: GameState,
             companies: Sequence[str]) -> Thread:
-    first, last = chain[0], chain[-1]
+    first = chain[0]
     offer = next(message for message in reversed(chain) if message.act is Act.OFFER)
+    changes = {message.number for message in chain if message.act in (Act.EXTEND, Act.CANCEL)}
+    last = next(message for message in reversed(chain) if message.number not in changes)
     lines = [Line(m.turn, m.speaker, "counter" if m.act is Act.OFFER and m.about is not None else m.act.value,
+                  wording.plain(m, None, companies) if m.number in changes else
                   wording.sentence(m.ask, m.give, companies) if m.act is Act.OFFER else "No." if m.act is Act.DECLINE else
                   "Yes." if m.pick is None else f"Yes, {companies[m.pick]}.", m.number)
              for m in chain]

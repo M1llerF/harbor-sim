@@ -314,5 +314,9 @@
  "taken": [
   "{other} got the {crates} first. Happens.",
   "Too late. {other} has the {crates}."
+ ],
+ "noticed": [
+  "Saw that. {other} had the {crates} put by for me.",
+  "I noticed. I had a deal with {other} for the {crates}."
  ]
 }

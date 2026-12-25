@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
+from .. import components as C
 from ..agents import HeuristicParams
 from ..arena.observation import Observation, PublicLog, build_observation
 from ..decisions import ChooseAction
@@ -37,7 +38,7 @@ from ..engine import IllegalMove, Score, apply_events, final_scores, winners
 from ..events import Event
 from ..movegen import SimplePricing, legal_moves
 from ..moves import Bid, BuyOut, EndTurn, Move, TakeLoan
-from ..parley import Message
+from ..parley import Message, Pact
 from ..state import GameState, setup_game
 from ..view import observe
 from ..zones import ZoneId
@@ -478,7 +479,15 @@ class GameSession:
         if applied and applied[-1].before.delivery is None and applied[-1].after.delivery is not None:
             turn, after = applied[-1].before.turn, applied[-1].after       # nothing can be done after a delivery
             moves += [(turn, BuyOut(), (), after), (turn, EndTurn(), (), after)]
+        elif applied and self._others_end_it(applied[-1]):
+            moves.append((applied[-1].before.turn, EndTurn(), (), applied[-1].after))
         return self.bargains.breaking(self.human, moves)
+
+    def _others_end_it(self, last) -> bool:
+        """Whether the turn is over once somebody else has answered the last move."""
+        after = last.after
+        return (not isinstance(last.move, EndTurn) and after.turn == last.before.turn and not after.game_over and after.pending is not None
+                and after.pending.actor != self.human and after.turn_state.actions_used >= C.ACTIONS_PER_TURN)
 
     def break_word(self, move: Move) -> Verdict:
         """The sealed bid that was held back is meant so."""
@@ -684,6 +693,10 @@ class GameSession:
     def offers(self) -> list[Message]:
         """The offers that wait for an answer of the person at the controls."""
         return self.bargains.open_to(self.human, self.committed) if not self.not_your_word else []
+
+    def quicker(self) -> list[Pact]:
+        """The deals of the person at the controls that somebody else spoiled, as long as nothing is said about it."""
+        return self.bargains.quicker(self.human) if not self.not_your_word else []
 
     def ideas(self, to: int) -> list[Idea]:
         """What the person at the controls could say to another seat now."""

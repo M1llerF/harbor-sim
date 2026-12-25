@@ -300,6 +300,17 @@ class Brain:
                     self.last_offer.pop(other, None)
                     self.asked = {key: when for key, when in self.asked.items() if key[0] != other}
 
+    def _changed(self, m):
+        """Somebody was quicker, and one of the two said what becomes of their deal."""
+        for deal in [deal for deal in self.deals if deal.offer.number == m.about]:
+            deal.crossed = False
+            for d in deal.duties[:deal.size]:
+                if d.state == OPEN and m.act is Act.CANCEL:
+                    d.state = VOID
+                elif d.state == OPEN and d.t.deed == BUY:
+                    d.left = (d.left or d.t.turns) + 1
+        self.deals = [deal for deal in self.deals if not deal.over]
+
     def _watch(self, turn, actor, move, after):
         """What those who were crossed do then: that is how we know what they would do if it were us."""
         for c in self.crossings:
@@ -339,6 +350,9 @@ class Brain:
             if m.about is not None:
                 self.answered.add(m.about)
             offer = self.said[m.about] if m.about is not None else None
+            if m.act in (Act.EXTEND, Act.CANCEL):
+                self._changed(m)
+                continue
             if m.act in (Act.OFFER, Act.ACCEPT):
                 self._against(m, offer)
             if m.act is Act.CLAIM and m.give.deed is Deed.LEADS:
@@ -779,7 +793,7 @@ class Brain:
         p, r = self.policy, offer.speaker
         if offer.choices:                                 # one of several companies: the one that suits us best, played out
             ways = [settled(offer, seat) for seat in offer.choices]
-            half = lambda term, who: NONE if term is None or term.deed is Deed.OPEN else to_native(term, who)  # noqa: E731
+            half = lambda term, who: NONE if term is None or term.is_open else to_native(term, who)  # noqa: E731
             halves = [sorted((half(way.ask, self.seat), half(way.give, r)), key=lambda t: t[0] < 0) for way in ways]
             gains = self.judge(state, [pair(*two, state.turn)[0] for two in halves], [r] * len(ways), seconds * .4)
             k = int(gains[:, 0].argmax())

@@ -464,8 +464,13 @@ class TableTalk:
         return text
 
     def sold_first(self, seller: int, wanted: int, buyer: int, goods: str, log_lines: int, people: Iterable[int], away: bool) -> str:
-        """Somebody else bought what `seller` had for sale for `wanted`. One of the two says so, a rival if there is one."""
+        """Somebody else bought what `seller` had for sale for `wanted`. One of the two says so, a rival if there is one. If a
+        person did it, the rival who was to get it tells them that it has noticed."""
         people = set(people)
+        if buyer in people and wanted not in people:
+            text = self._line(wanted, "noticed", {"other": self.companies[seller], "crates": goods})
+            self.speeches.append((log_lines, Speech(wanted, self.names[wanted], text, "taken", 0, None, True, buyer)))
+            return text
         seat = next((seat for seat in (seller, wanted) if seat not in people), None)
         if seat is None:
             return ""

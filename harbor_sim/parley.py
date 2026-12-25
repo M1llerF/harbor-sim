@@ -43,6 +43,8 @@ class Act(str, Enum):
     ACCEPT = "accept"
     DECLINE = "decline"
     CLAIM = "claim"
+    EXTEND = "extend"    # once somebody else was quicker and took what a deal was about: it stays, a turn longer
+    CANCEL = "cancel"    # or it is off, and nobody broke it
 
 
 class Deed(str, Enum):
@@ -227,6 +229,7 @@ class Parley:
     """Everything said in a game. The one place that decides what may be said when, so nobody can flood the table."""
     players: int
     messages: list[Message] = field(default_factory=list)
+    crossed: set[tuple[int, int]] = field(default_factory=set)      # who may say now what becomes of which deal, by the number of its offer
     _cursors: dict[int, int] = field(default_factory=dict)
 
     def refusal(self, message: Message, state: GameState, instead: bool = False) -> str:
@@ -243,8 +246,14 @@ class Parley:
             if message.ask or not message.give or message.give.deed not in CLAIMS or message.about is not None or message.group is not None:
                 return "it makes no sense"
             return "" if self._said(who, Act.CLAIM, state.turn) < CLAIMS_A_TURN else "you have made your remark this turn"
+        if message.act in (Act.EXTEND, Act.CANCEL):
+            if terms or message.pick is not None or message.group is not None:
+                return "it makes no sense"
+            return "" if (message.about, who) in self.crossed else "there is no deal to be changed"
         if any(term.deed in CLAIMS for term in terms) or to is None:
             return "it makes no sense"
+        if any(_sealed(term, doer, state) for term, doer in self._said_by(message)):
+            return "a bid that is sealed cannot be promised any more"
         if message.act is Act.OFFER and (problem := self._nonsense(message)):
             return problem
         if message.act is not Act.OFFER and terms or message.act is not Act.ACCEPT and message.pick is not None:
@@ -285,6 +294,13 @@ class Parley:
         if len({term.seats for term in offer.terms if term.either}) > 1:
             return "let them pick from the same companies on both sides"
         return ""
+
+    def _said_by(self, message: Message) -> list[tuple[Term, int]]:
+        """What is promised with an offer or a yes, and by whom."""
+        offer = message
+        if message.act is Act.ACCEPT and message.about is not None and 0 <= message.about < len(self.messages):
+            offer = self.messages[message.about]
+        return [(term, doer) for term, doer in ((offer.ask, offer.to), (offer.give, offer.speaker)) if term is not None]
 
     def offers_left(self, who: int, state: GameState) -> int:
         return max(0, OFFERS_A_TURN - self._said(who, Act.OFFER, state.turn))
@@ -340,6 +356,12 @@ class Parley:
     def _said(self, who: int, act: Act, turn: int) -> int:
         return sum(m.speaker == who and m.act is act and m.about is None and m.turn == turn and m.group in (None, m.number)
                    for m in self.messages)
+
+
+def _sealed(term: Term, doer: int, state: GameState) -> bool:
+    """Whether a promise about bids comes too late, as the bid lies on the table already."""
+    return term.deed in (Deed.BID, Deed.YIELD) and state.delivery is not None and doer in state.delivery.bids and bool(
+        state.delivery.waiting) and doer not in state.delivery.waiting
 
 
 def _said_to(offer: Message) -> list:
@@ -458,6 +480,18 @@ class Pact:
             self._buys_some(duty, actor, move, after)
         return settled
 
+    def extend(self) -> None:
+        """Whoever still has to buy gets one more turn for it."""
+        for duty in self._due:
+            if duty.term.deed is Deed.BUY and duty.left is not None:
+                duty.left += 1
+
+    def cancel(self, turn: int, why: str) -> str:
+        """It is off, and nobody broke it. Returns the side that was due."""
+        side, self.lapsed = self._due[0].side, why
+        self._settle(side, LAPSED, turn)
+        return side
+
     def _settle(self, side: str, fate: str, turn: int) -> None:
         self.fates[side], self.ended[side] = fate, turn
         if fate in (KEPT, BROKEN):
@@ -473,7 +507,8 @@ class Pact:
     def _judge(self, duty: Duty, turn: int, actor: int, move, events, after: GameState) -> Optional[str]:
         term, who, span, over = duty.term, duty.who, duty.term.span, after.game_over
         ends = isinstance(move, EndTurn) or after.turn > turn or over
-        mine = ends and actor == (term.seat if term.deed is Deed.BID else who)            # a bid waits for a delivery
+        ender = (after.current - 1) % len(after.players) if after.turn > turn else actor  # (an answer of others may end a turn)
+        mine = ends and ender == (term.seat if term.deed is Deed.BID else who)            # a bid waits for a delivery
         out = {Span.THIS: ends, Span.END: over, Span.DELIVERY: isinstance(move, (AcceptBid, BuyOut))}.get(span, False)   # its time is up
         if mine and duty.counts and turn > duty.since and not duty.waits:
             duty.left -= 1
@@ -522,7 +557,7 @@ def shades(colors: Iterable[Color]) -> str:
 
 def patience(term: Term) -> int:
     """How many whole turns a promise may take. A turn makes only one container of a colour."""
-    return AWAITED if term.deed is Deed.BID else max(term.turns, term.count if term.deed is Deed.MAKE else 1)
+    return AWAITED if term.deed is Deed.BID else max(term.turns, term.least if term.deed is Deed.MAKE else 1)
 
 
 def held(term: Term, store) -> int:

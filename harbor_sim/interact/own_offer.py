@@ -80,6 +80,7 @@ class OwnOffer:
         self.about: Optional[Message] = None     # the offer that this answers
         self.ask, self.give = Half(), Half()
         self.picked = False                      # whether what is given was chosen by hand
+        self.swap = False                        # two sales of different goods, one each way, that have nothing to do with each other
         self.choose(self.ask, self._first_wish())
 
     @classmethod
@@ -92,6 +93,7 @@ class OwnOffer:
         wish = ANSWERS[give.deed] if ask is None and give.deed in SALE else new._first_wish()
         new._take(new.ask, ask) if named(ask) else new._put(new.ask, wish)                   # they want to hear what I want
         new._take(new.give, give) if named(give) else new._put(new.give, ANSWERS.get(new.ask.deed, Deed.YIELD))
+        new.swap = named(ask) and named(give) and {ask.deed, give.deed} == SALE and not wording.mirrored(ask, give)
         if offer.is_open or ask is None:
             new._match(new.ask)
         return new
@@ -168,6 +170,7 @@ class OwnOffer:
         if deed in self.closed(half):
             return
         self._put(half, deed)
+        self.swap = False
         if half is self.give:
             self.picked = True
         elif not self.picked or deed is Deed.OPEN and self.give.deed is None:
@@ -218,7 +221,7 @@ class OwnOffer:
     def _match(self, half: Half) -> None:
         """Both halves of a sale are about the same crates at the same price. What is bought is what gets made."""
         other = self.give if half is self.ask else self.ask
-        sale = {half.deed, other.deed} == SALE
+        sale = {half.deed, other.deed} == SALE and not self.swap
         for part in ("count", "color", "price"):
             if part in half.values and part in other.values and (
                     sale or part != "price" and half is self.ask and part not in other.own):

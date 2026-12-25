@@ -314,5 +314,9 @@
  "taken": [
   "{other} bought the {crates} first. A price is no reservation.",
   "The {crates} went to {other}. First come, first served."
+ ],
+ "noticed": [
+  "Noted. {other} had the {crates} for me. You were quicker.",
+  "I noticed. {other} had the {crates} on the shelf for me, not for you."
  ]
 }

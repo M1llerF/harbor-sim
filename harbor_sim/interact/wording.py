@@ -54,6 +54,7 @@ PART = {**WILL, Deed.SELL: "put {n}{color} at {price} or less in your {where} st
         Deed.BID: "bid {price} or more when {who} delivers", Deed.PASS: "make no bid at the Bank",
         Deed.LOWER: "ask {price} or less for all in your {where} store", Deed.VISIT: "sail to {who}'s harbor",
         Deed.YIELD: "never bid more than {who}"}      # the same as an instruction to the one who has to do it
+CALLED_OFF = "called it off"
 BOTH = "Let's both "                   # the same thing asked and promised
 CAN = {"your": "you", "my": "I"}       # who can, by whose turns count
 TIME_NAMES = {Span.THIS: "this turn", Span.READY: "once possible", Span.DELIVERY: "until next cargo", Span.END: "until the end"}
@@ -250,6 +251,8 @@ def _until(duty: Duty, whose: str, state: GameState) -> str:
 def fate(doer: str, other: str, term: Term, kind: str, why: str, companies: Sequence[str]) -> str:
     """What became of a promise, as a fact for the log. `why` it came to nothing, if nobody broke it."""
     what = will(term, companies)
+    if why.endswith(CALLED_OFF):
+        return f"The deal of {doer} and {other} is off: {what}. {why}."
     if kind == KEPT:
         return f"{doer} kept a promise to {other}: {what}."
     if kind == BROKEN:
@@ -264,6 +267,8 @@ def record(kept: int, broken: int) -> str:
 
 def plain(message: Message, offer: Optional[Message], companies: Sequence[str]) -> str:
     """What a person says at the click of a button. `offer`: the one that an answer is about."""
+    if message.act in (Act.EXTEND, Act.CANCEL):
+        return "Our deal stays, for one more turn." if message.act is Act.EXTEND else "Our deal is off."
     if message.act in (Act.ACCEPT, Act.DECLINE):
         offer = settled(offer, message.pick)
         until = timing(offer.ask, "my")

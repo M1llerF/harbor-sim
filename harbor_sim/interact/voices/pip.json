@@ -314,5 +314,9 @@
  "taken": [
   "Oh no! {other} bought the {crates} first!",
   "{other} was faster! The {crates} went to {other}!"
+ ],
+ "noticed": [
+  "Hey, I saw that! {other} promised me the {crates}!",
+  "I noticed! I had a deal with {other} for the {crates}!"
  ]
 }

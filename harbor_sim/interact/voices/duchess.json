@@ -314,5 +314,9 @@
  "taken": [
   "Alas, {other} was quicker and bought the {crates}.",
   "The {crates} went to {other}. Anybody may buy, I fear."
+ ],
+ "noticed": [
+  "I did notice, my dear. {other} had promised me the {crates}.",
+  "I noticed how quick you were. {other} had meant the {crates} for me."
  ]
 }

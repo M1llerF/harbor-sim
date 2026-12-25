@@ -134,7 +134,8 @@ inline int judged(Duty& d, int turn, int before, int actor, const Move& m, const
   const Term& t = d.t;
   if (!d.left) d.left = patience(t);
   const bool ends = m.type == M_END || after.turn > turn || after.over;
-  const bool mine = ends && actor == (t.deed == D_BID ? t.seat : t.who);          // a bid waits for a delivery
+  const int ender = after.turn > turn ? (after.cur + after.n - 1) % after.n : actor;      // (an answer of others may end a turn)
+  const bool mine = ends && ender == (t.deed == D_BID ? t.seat : t.who);          // a bid waits for a delivery
   bool out = t.span == THIS ? ends : t.span == END ? after.over : t.span == DELIVERY ? m.type == M_ACCEPT || m.type == M_BUYOUT : false;
   if (mine && counts(d) && turn > d.since && !waits(d)) out = --d.left <= 0;
   const bool last = out || after.over;
