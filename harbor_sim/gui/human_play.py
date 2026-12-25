@@ -384,6 +384,8 @@ class HumanPlay:
         if self.own_at(x, y):
             self.own_deals()
             return
+        if self.answer_first():
+            return
         if self.holding:                             # a click anywhere on the table goes on, like Space
             self.next()
             return
@@ -569,7 +571,8 @@ class HumanPlay:
                           for k, (label, command) in enumerate(rows, start=1)],
                      modal=False, popup=True, place=beside(*at))
         menu.build()
-        self.menu, self.menu_entries = menu, rows
+        self.menu = self.move_menu = menu
+        self.menu_entries = rows
         self.post_menu(menu, at)
 
     def post_menu(self, menu: Panel, at: tuple[float, float]) -> None:

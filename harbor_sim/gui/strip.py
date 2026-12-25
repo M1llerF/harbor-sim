@@ -126,6 +126,8 @@ class StripChrome:
         if hot.command == "next":
             app.next()
             return
+        if app.answer_first():
+            return
         if hot.command == "undo":
             app.undo()
             return

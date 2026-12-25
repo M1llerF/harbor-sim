@@ -129,7 +129,7 @@ class KeyboardController:
 
     def mode(self) -> Mode:
         session = self.app.session
-        if session is None or not session.human_to_move or session.pending_commit or self.app.holding:
+        if session is None or not session.human_to_move or session.pending_commit or self.app.holding or self.app.unanswered:
             return M.WAIT
         flow = session.flow
         if flow is None:
@@ -180,6 +180,8 @@ class KeyboardController:
                 getattr(self, "_" + row.command)(row.arg, name)
                 self.app.show_keys()
                 return "break"
+        if any(name in row.keys for row in KEYS):
+            self.app.answer_first()                  # (says why the key does nothing now)
         return None
 
     def _options(self) -> list:

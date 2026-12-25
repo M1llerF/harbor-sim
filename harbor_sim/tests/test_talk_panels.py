@@ -2,6 +2,7 @@
 
 from harbor_sim.components import Color
 from harbor_sim.interact.session import GameConfig
+from harbor_sim.moves import EndTurn
 from harbor_sim.parley import OPEN, Act, Deed, Message, Span, Term
 from harbor_sim.state import Side
 from harbor_sim.tests.test_bargains import offer
@@ -42,6 +43,40 @@ def test_an_offer_to_everyone_by_keys_and_their_answers_in_one_panel(window):   
     for name in ("Down", "Down", "Down", "Down", "plus", "Return"):
         key(name)
     assert said[-1].act is Act.OFFER and said[-1].about == 4 and said[-1].give.price == 3 and window.answers_open and not session.offers()
+
+
+def test_everything_waits_until_an_offer_has_its_answer(window):              # noqa: F811
+    """In your own turn no click or key does anything else, and in a rival's turn nobody plays on."""
+    session = _quiet(window)
+    pointer, key = Pointer(window), lambda name: window._key(type("Event", (), {"keysym": name, "state": 0}))
+    session.bargains.say(offer(1, 0), session.committed, 0)
+    window.refresh()
+    state = session.state
+    for name in ("e", "m", "b", "f", "s", "c", "plus", "BackSpace", "space", "Return", "Right"):
+        key(name)
+    for hot in window.chrome.painter.hot:
+        if hot.command not in ("log", "menu", "card"):
+            pointer.click(hot.rect.center)
+    assert session.state is state and session.turn is None and session.flow is None and "Purple's offer" in window.unanswered
+    assert not window.panels.stack and not any(hot.enabled for hot in window.chrome.painter.hot if hot.action is not None)
+    key("n")
+    assert not window.unanswered and any(hot.enabled for hot in window.chrome.painter.hot if hot.action is not None)
+
+    session.play(EndTurn())
+    session.bargains.say(offer(1, 0), session.committed, len(session.log))
+    window.refresh()
+    window.holding, moves = False, session.moves_played
+    for _ in range(5):                                                # neither the clock nor Next goes on
+        window._tick()
+        window.next()
+    assert session.moves_played == moves and window.bubbles.offer is not None and window.after_id is not None
+    key("n")
+    window._tick()
+    assert session.moves_played > moves
+    window.own_deals()                                                # it waits for an open panel too
+    window.holding, moves = False, session.moves_played
+    window._tick()
+    assert session.moves_played == moves
 
 
 def test_common_offers_can_be_made_with_the_keyboard_alone_and_the_table_stays_as_it_is(window):              # noqa: F811

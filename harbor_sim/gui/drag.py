@@ -116,6 +116,8 @@ class DragController:
         index = self.renderer.sprite_at(x, y)
         session = self.host.session
         self.band_from = None
+        if self.host.unanswered:
+            return  # nothing moves before somebody has an answer: the click says so
         if index is None and session is not None and session.human_to_move and self.host.selection.groups:
             self.band_from = (x, y)
         if index is None or session is None or not session.human_to_move:
@@ -192,6 +194,10 @@ class DragController:
         if pressed is None:  # a release without its press (the click that closed a popup menu)
             return Verdict(False, "")
         x, y = self._point(event)
+        if drag is not None and self.host.answer_first():      # an offer came while the piece was in the hand
+            self._put_back(drag)
+            self.renderer.clear_highlight()
+            return Verdict(False, self.host.unanswered)
         wandered = max(abs(event.x - pressed[0]), abs(event.y - pressed[1])) > CLICK_SLOP
         if drag is None or not (drag.moved or wandered):
             if drag is not None:

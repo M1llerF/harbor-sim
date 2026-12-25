@@ -324,6 +324,11 @@ class Bargaining:
         self.answers_shown = self.panels.open(answers_panel(self, lambda size, edges: (round(left - size[0] / 2), 8)))
         self.bubbles.listen()
 
+    def panel_closed(self, panel: Panel) -> None:
+        """An offer that was in the panel of answers and still waits has its bubble again."""
+        if panel is self.answers_shown and self.session is not None:
+            self.bubbles.listen()
+
     @property
     def answers_open(self) -> bool:
         return self.answers_shown is not None and self.answers_shown.open
@@ -480,6 +485,7 @@ class Bargaining:
             self._append_log()
             self.bubbles.listen()
             self.place_deal_marks()
+            self.chrome.refresh()                  # (what waits for an answer turns the buttons grey)
 
     def _tell_no(self, said) -> None:
         """A no from somebody whose own offer is on show at their place, where it would not be heard."""
@@ -489,10 +495,29 @@ class Bargaining:
                 self.message(f"{self.session.companies[message.speaker]}: {self.session.talk.speech_of(message.number).text}")
 
     @property
-    def offer_waits(self) -> bool:
-        """Whether the one who plays next has an offer on show: it thinks once you have answered or gone on."""
-        bubbles = self.bubbles
-        return bubbles.offer is not None and not bubbles.passed and self.session.actor == bubbles.offer.speaker
+    def unanswered(self) -> str:
+        """What the person at the controls has to answer before anything goes on, in words, or "". Until then rivals stand
+        still, and only the answer, what can be looked up and the settings are open."""
+        session = self.session
+        if session is None or session.over or session.spectating or session.handing is not None or not session.bargains.on:
+            return ""
+        offers = session.offers()
+        if offers:
+            return f"First answer {session.companies[(self.bubbles.offer or offers[-1]).speaker]}'s offer: Yes, No or other terms."
+        return "First say what becomes of your deal." if session.quicker() else ""
+
+    @property
+    def talking_now(self) -> bool:
+        """Whether the game waits for talk: something has to be answered, or a panel for it is open."""
+        return bool(self.unanswered) or self.answers_open or self.bargain_panel is not None and self.bargain_panel.open
+
+    def answer_first(self) -> bool:
+        """Whether nothing else can be done now, as somebody waits for an answer. Says so."""
+        why = self.unanswered
+        if why:
+            self.message(why)
+            self.bubbles.listen()                  # (shows once more what waits)
+        return bool(why)
 
     def toggle_bargains(self) -> None:
         self.bargaining.set(not self.bargaining.get())

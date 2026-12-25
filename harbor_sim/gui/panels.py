@@ -606,6 +606,7 @@ class Panels:
             self.images.pop(panel, None)
             panel.widget.destroy()
             panel.host = panel.widget = None
+            self.app.panel_closed(panel)
 
     def dismiss(self, x: float, y: float) -> bool:
         """A click beside the panels: closes a menu. True if the click ends there. One on another button of the controls

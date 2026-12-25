@@ -131,6 +131,9 @@ class Hints:
             self._stop()
             return
         self._notice(session)
+        if app.unanswered:                       # one thing at a time
+            self._stop()
+            return
         fitting = next((hint for hint in HINTS if not self.learnt(hint.name) and hint.fits(app)), None)
         if fitting is not self.now:
             self._stop()

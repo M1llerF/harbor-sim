@@ -8,9 +8,9 @@ to read, and all of it goes when the turn (or the delivery) it was about is over
 left to the log unless it is big news. It only draws: who speaks, and when, is decided in
 interact/table_talk.py.
 
-An offer to the person at the controls is a bubble with buttons (and keys). It stands until it is answered, or until
-its speaker's turn is over and it has been there for a while. Then it folds up into a mark on the speaker's company
-panel, and a click there opens their panel, with the offer and its buttons on top. The game goes on all the time.
+An offer to the person at the controls is a bubble with buttons (and keys). The game waits until it is
+answered (`Bargaining.unanswered`). If there are several, the next one follows, and a mark on the speaker's company panel
+shows that there is one.
 
 A click on any other bubble sends it away, and the next line comes at once. Several people at one screen hear only
 what is said during their own turn. The rest waits for them (`Bargaining.tell_news`)."""
@@ -32,7 +32,6 @@ from .sheet import BUTTON_H, Hot, Sheet, note
 from .tools.pixel.art.emblems import COLOURS, EMBLEMS, emblem_map
 from .tools.pixel.art.master import MASTER
 
-OFFER_MS = 16000                        # how long an offer stands at least while rivals play on by themselves
 OFFER = "offer"                         # its place among the bubbles, beside the seats of those who only talk
 AWAY = "Click to send it away."
 TIP = "Only talk. Nobody has to keep a word given at this table, and it may be a lie."
@@ -109,10 +108,6 @@ class TalkBubbles:
         self.waiting: list = []                  # the running conversation's lines still to come
         self.showing: dict = {}                  # by seat, or OFFER: (speech, after id, its plate, colour)
         self.offer = None                        # the offer on show that waits for the person at the controls
-        self.passed = False                      # whether the game has gone on since
-        self.seen_turn = 0                       # the turn in which it was shown
-        self.ripe: Optional[str] = None          # the timer of its shortest time on show
-        self.folded: set[int] = set()            # the numbers of offers that have gone from view
         self.hot: list[Hot] = []                 # its buttons, on the table
         self.body: Optional[Rect] = None
         self.plates: dict = {}                   # where the other bubbles are, by seat
@@ -127,7 +122,6 @@ class TalkBubbles:
         """A new game: forget the old table's words (the greetings are heard at the first refresh)."""
         self.silence()
         self.forget_offer()
-        self.folded = set()
         self.heard = self.fated = self.reminded = 0
         self.paper.clear()
 
@@ -199,50 +193,32 @@ class TalkBubbles:
         app, open_now = self.app, self.app.session.offers()
         if self.offer is not None and self.offer.number not in {offer.number for offer in open_now}:
             self.forget_offer()
-        fresh = [offer for offer in open_now if offer.number not in self.folded]
         if app.answers_open:                     # they are all to be seen there
-            self.folded |= {offer.number for offer in fresh}
             self.forget_offer()
-        elif self.offer is None and fresh:
-            self._show_offer(fresh[-1])
+        elif self.offer is None and open_now:
+            self._show_offer(open_now[-1])
 
     def _show_offer(self, offer) -> None:
         app, session = self.app, self.app.session
         speech = session.talk.speech_of(offer.number)
-        self.offer, self.passed, self.seen_turn = offer, False, session.committed.turn
+        self.offer = offer
+        if app.move_menu is not None and app.move_menu.open:
+            app.move_menu.close()                # (moves have to wait now)
         self.buttons = answer_buttons(app.answers(offer))
         colour = session.committed.players[offer.speaker].color.value
         self.silence()
         terms = "\n".join(app.expected(offer)) or speech.text         # (who does what until when. The log has it in their own words)
         self.showing[OFFER] = speech, None, bubble(self._name(speech), terms, colour, self.buttons), colour
-        self.ripe = app.root.after(int(app.pace.get() * OFFER_MS), self._ripen) if app.stepping.get() == "off" else None
         self.place()
 
-    def _ripen(self) -> None:
-        self.ripe = None
-        self._fold()
-
     def go_on(self) -> None:
-        """The game goes on: remarks are over, and so is an offer whose speaker's turn has passed. What was said about a
-        deal of yours in the middle of a turn that is shown as a whole stays until the end of it."""
+        """The game goes on: remarks are over. What was said about a deal of yours in the middle of a turn that is shown as a
+        whole stays until the end of it."""
         if self.stopped or not any(self._yours(speech) for speech, *_ in self.showing.values()):
             self.silence()
-        self.passed = True
-        self._fold()
-
-    def _fold(self) -> None:
-        session = self.app.session
-        if self.offer is not None and self.passed and self.ripe is None and session.committed.turn > self.seen_turn:
-            who = session.companies[self.offer.speaker]
-            self.folded.add(self.offer.number)
-            self.forget_offer()
-            self.app.place_deal_marks()
-            self.app.message(f"You did not answer {who}. You still can: click {who} (T) to see the offer again.")
 
     def forget_offer(self) -> None:
-        if self.ripe is not None:
-            self.app.root.after_cancel(self.ripe)
-        self.offer = self.ripe = None
+        self.offer = None
         self.showing.pop(OFFER, None)
         self.place()
 

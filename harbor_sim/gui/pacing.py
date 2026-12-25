@@ -12,6 +12,7 @@ from ..interact.session import GameSession
 from .animate import MAX_ANIMATION_MS, SHIP_ANIMATION_MS
 
 THINK_POLL_MS = 15
+TALK_POLL_MS = 100                     # how often a game that waits for talk looks whether it can go on
 MIN_DELAY = 300                        # below this bot delay the game is being skimmed: turns do not wait to be read
 # How long a move stays on show when rivals play on by themselves: a moment to find it on the board, more for
 # every letter to read, and as long as a speech bubble needs, up to a limit. All of it times the menu's pace.
@@ -125,7 +126,15 @@ class Pacing:
                 self._schedule_tick(0 if self.rushing else delay if wait is None else wait)
         elif self.pausing == "off" and not self.paused.get():
             self._cancel_tick()
-            self.after_id = self.root.after((wait or 0) + self._reading_ms(), self.next)
+            self.after_id = self.root.after((wait or 0) + self._reading_ms(), self._read_on)
+
+    def _read_on(self) -> None:
+        """What was on show has been read: on by itself, but not past an offer or an open panel for talk."""
+        self.after_id = None
+        if self.session is not None and self.talking_now:
+            self.after_id = self.root.after(TALK_POLL_MS, self._read_on)
+        else:
+            self.next()
 
     def _reading_ms(self) -> int:
         """How long what is on show takes to read, with what is being said about it."""
@@ -136,7 +145,7 @@ class Pacing:
         """The Next key or button: on from what is on show, or, while a rival is playing, straight to the next stop.
         `whole_turn`: no stop before the turn is over."""
         session = self.session
-        if session is None or not self.watching:
+        if session is None or not self.watching or self.answer_first():
             return
         if self.paused.get():
             self.paused.set(False)
@@ -162,7 +171,7 @@ class Pacing:
 
     def _think_ahead(self) -> None:
         session = self.session
-        if session.over or self.words_pending or self.offer_waits:
+        if session.over or self.words_pending or self.unanswered:
             return
         if session.bot_is_slow and (self.thought is None or not self.thought.fits(session)):
             self.thought = Thought(session)
@@ -182,7 +191,10 @@ class Pacing:
             if self.words_pending:
                 self.after_id = self.root.after(THINK_POLL_MS, self._tick)
                 return
-        self.bubbles.go_on()                                  # it did not wait for your answer
+        if self.talking_now:                                  # nobody plays before that is dealt with
+            self.after_id = self.root.after(TALK_POLL_MS, self._tick)
+            return
+        self.bubbles.go_on()
         if session.bot_is_slow:                               # it thinks while the window keeps running
             self._think_ahead()
             if not self.thought.ready:

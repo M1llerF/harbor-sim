@@ -90,6 +90,7 @@ class HarborApp(HumanPlay, Pacing, HandOver, Bargaining, Highlights):
         self.panels = Panels(self)
         self.chrome = StripChrome(self)
         self.menu: Optional[Panel] = None                   # the last popup menu
+        self.move_menu: Optional[Panel] = None              # the last one with moves to choose from
         self.menu_entries: list = []                        # its (label, command) rows, in order
         self.confirm_panel: Optional[Panel] = None
         self.hovered = None

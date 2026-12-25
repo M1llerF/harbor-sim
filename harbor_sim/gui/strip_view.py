@@ -61,11 +61,12 @@ def show(p: StripPainter, app, state: GameState, log_open: bool) -> None:
     open_turn = (session.turn is not None or session.flow is not None) and not app.must_answer
     can_end = (session.human_to_move and not session.pending_commit and (session.flow is None or ahead is not None)
                and isinstance(session.state.pending, ChooseAction) and app.beginning is None)
+    waits = app.unanswered
     if app.watching:
-        p.next(ready=app.holding)
+        p.next(ready=app.holding and not app.unanswered)
     else:
-        p.end(can_undo=open_turn and not session.pending_commit, can_end=can_end,
-              why="Your turn has just begun." if app.beginning is not None else
+        p.end(can_undo=open_turn and not session.pending_commit and not waits, can_end=can_end and not waits,
+              why=waits or "Your turn has just begun." if app.beginning is not None else
               "Finish what you have begun first, or press Cancel." if session.flow is not None else "Your turn is over.")
     p.menu(log_open)
     if app.keys.tool is not None:
@@ -89,7 +90,7 @@ def _middle(p: StripPainter, app, state: GameState) -> None:
             steps.append(_Note(state.current, ("sealed bids:", *(Who(seat) for seat in sorted(sealed)))))
         elif state.delivery is not None and state.delivery.runoff and not app.holding:
             steps.append(_Note(state.current, (*(Who(seat) for seat in state.delivery.candidates), "tied and add to their bids")))
-        p.recap(steps, state.players, f"{name} does nothing this turn." if app.holding else f"{name} is thinking...",
+        p.recap(steps, state.players, f"{name} does nothing this turn." if app.holding else "The game waits for your answer." if app.unanswered else f"{name} is thinking...",
                 fresh=app.fresh if app.holding else max(0, len(recap.steps) - 1))
         return
     if session.handing is not None:
@@ -110,13 +111,13 @@ def _middle(p: StripPainter, app, state: GameState) -> None:
     states, reasons = {}, {}
     for action, _, _ in TOOLBAR:
         found = by_action.get(action)
-        states[action] = "on" if found is not None and found.available else "off"
-        reasons[action] = found.reason if found is not None else "You cannot do that now."
+        states[action] = "on" if found is not None and found.available and not app.unanswered else "off"
+        reasons[action] = app.unanswered or found.reason if found is not None else "You cannot do that now."
     if states[A.SAIL] == "on" and session.state.players[session.human].ship.location is not Location.OCEAN:
         reasons[A.SAIL] = "Sail out to the open sea (S). A harbor, the Bank or Container Island takes a second sail."
     p.toolbar(states, reasons, going_on=flow.flow.action if flow is not None else None)
     chips = [(action, label, colour, None) for action, label, colour in CONTEXT
-             if by_action.get(action) is not None and by_action[action].available]
+             if by_action.get(action) is not None and by_action[action].available and not app.unanswered]
     if len(chips) > 2:                       # LOAN and REPAY share a chip, its menu offers both
         chips = [(A.TAKE_LOAN, "LOAN", "yellow", (A.TAKE_LOAN, A.REPAY_LOAN)), chips[-1]]
     p.context(chips)
