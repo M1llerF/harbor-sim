@@ -8,8 +8,8 @@ forgotten at once. Apart from that the bot plays as it always did."""
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass, replace
-from typing import Optional
+from dataclasses import dataclass, field, replace
+from typing import Mapping, Optional
 
 from .. import components as C
 from ..agents.heuristic import HeuristicAgent, counts, marginal_points
@@ -41,7 +41,18 @@ UNNAMED = 0.8          # dollars that somebody will want who may name what they 
 FAVOR = 1.5            # dollars from which naming a higher wish only spoils the deal
 FOR_ALL = {Deed.YIELD, Deed.PASS, Deed.SHUN, Deed.RUSH, Deed.BID}         # what one may want from everybody at once
 SHUNNED = 0.5          # dollars by which it is likelier to ask somebody whom others buy nothing from
+FETCH = 0.8            # dollars that it is worth to spend an action on goods for somebody
 WARNED = 5             # dollars behind the leader at which a warning about somebody is still believed
+
+
+@dataclass(frozen=True)
+class Judgement:
+    """How a simple bot weighs a deal beyond the plain estimate. The numbers won against others over many games, as long as
+    whoever talks to it can still make deals and count on them."""
+    charge: Mapping[Deed, float] = field(default_factory=lambda: {
+        Deed.SELL: 0.8, Deed.BUY: 0.5, Deed.LOWER: 0.3, Deed.SHUN: -0.5})      # dollars it wants on top for doing this
+    gain: Mapping[Deed, float] = field(default_factory=lambda: {Deed.SHUN: 1.4})      # how much more this is worth to it
+    lies: float = 0.09                     # how often somebody without any honesty says yes and forgets it
 
 
 @dataclass
@@ -51,9 +62,11 @@ class Promise:
 
 
 class SmallTalker:
-    def __init__(self, agent: HeuristicAgent, seat: int, persona, seed: int, feelings: Optional[Feelings] = None):
+    def __init__(self, agent: HeuristicAgent, seat: int, persona, seed: int, feelings: Optional[Feelings] = None,
+                 judgement: Judgement = Judgement()):
         self.agent, self.seat, self.persona = agent, seat, persona
         self.feelings = feelings or Feelings()
+        self.judgement = judgement
         self.pricing = agent.pricing
         self.rng = random.Random(f"small talk {seed}")
         self.heard: dict[int, Message] = {}
@@ -152,7 +165,7 @@ class SmallTalker:
         if price is not None and gain - price + self.rng.uniform(-0.4, 0.4) >= 0:
             self._promise(offer.ask, offer.speaker)
             return yes
-        if self.rng.random() < 0.3 * (1 - self.persona.honest) * (1 - self.feelings[offer.speaker]):   # yes, and forgotten
+        if self.rng.random() < self.judgement.lies * (1 - self.persona.honest) * (1 - self.feelings[offer.speaker]):   # yes, and forgotten
             return yes
         if price is not None and offer.about is None:
             for one in (offer, *shorter(offer)):
@@ -287,11 +300,12 @@ class SmallTalker:
         if term.deed is Deed.OPEN:
             return UNNAMED
         prices = [price for one in self._single(term) if (price := self._price(one, state)) is not None]
+        extra = self.judgement.charge.get(term.deed, 0.0)
         if term.deed is Deed.SHUN:
-            return sum(prices) * self._length(term)
+            return sum(prices) * self._length(term) + extra
         if not prices:                                        # not now, but perhaps later
             return LATER * term.count if term.span in PATIENT and term.deed in (Deed.BUY, Deed.SELL, Deed.MAKE, Deed.SHIP) else None
-        return min(prices) * self._length(term)
+        return min(prices) * self._length(term) + extra
 
     @staticmethod
     def _single(term: Term) -> list[Term]:
@@ -309,7 +323,9 @@ class SmallTalker:
             case Deed.SELL:
                 have = board.district(term.side).contents()[term.color] >= term.count
                 makes = term.side is Side.FACTORY and term.color in board.factories and board.factory_space > 0
-                return term.count * max(0, USUAL[term.side] - term.price) - 0.6 if have or makes else None
+                if have or makes:
+                    return term.count * max(0, USUAL[term.side] - term.price) - 0.6
+                return self._fetching(term, state)
             case Deed.MAKE | Deed.RUSH:
                 missing = max(1, term.count - board.factory_district.contents()[term.color])
                 if term.color not in board.factories or min(board.factory_space, state.supply.containers[term.color]) < missing:
@@ -339,6 +355,16 @@ class SmallTalker:
                 return 1.0 if state.delivery is None else 2.0
         return None
 
+    def _fetching(self, term: Term, state: GameState) -> Optional[float]:
+        """What it costs to buy goods from the factories of others for somebody who wants them from my harbor store."""
+        me = state.players[self.seat]
+        if term.side is not Side.HARBOR or me.board.harbor_space < term.count:
+            return None
+        bills = [sum(sorted(price for price, lot in state.players[seat].board.district(Side.FACTORY).lots.items()
+                            for _ in range(lot[term.color]))[:term.count]) for seat in state.opponents(self.seat)
+                 if state.players[seat].board.district(Side.FACTORY).contents()[term.color] >= term.count]
+        return None if not bills or min(bills) > me.cash else min(bills) - term.count * term.price + FETCH
+
     @staticmethod
     def _less(term: Term, seat: int, state: GameState) -> list[int]:
         """By how much the price of each container falls if a store asks no more than was agreed, the most first."""
@@ -350,7 +376,7 @@ class SmallTalker:
         if idle(term, doer, state):
             return 0.0                                        # it would have been so without a word
         worth = [self._worth(one, doer, state) for one in self._single(term)]
-        return (sum(worth) if term.deed is Deed.SHUN else min(worth)) * self._length(term)
+        return (sum(worth) if term.deed is Deed.SHUN else min(worth)) * self._length(term) * self.judgement.gain.get(term.deed, 1.0)
 
     def _worth(self, term: Term, doer: int, state: GameState) -> float:
         spot = Spot(state, self.seat, doer)
@@ -433,7 +459,7 @@ class SmallTalker:
         if term.deed in SHOWN:
             if self._shows(term, view, choice):               # nothing more to do for it
                 return None
-            ways = [self._priced(term, move, view.state) for move in (choice, None)]
+            ways = [self._priced(term, move, view.state) for move in (choice, None, *self._errands(term, moves))]
         else:
             ways = [move for move in moves if isinstance(move, MOVES.get(term.deed, ())) and self._fair(term, move)]
         world, kept = determinize(view, self.rng), []
@@ -446,6 +472,14 @@ class SmallTalker:
         if not kept and term.deed is Deed.VISIT and not view.state.turn_state.actions_used:       # first out to sea
             return next((move for move in ways if move.to is Location.OCEAN), None)
         return None if not kept else kept[0] if term.deed in SHOWN else self.agent.choose(view, kept) or kept[0]
+
+    def _errands(self, term: Term, moves) -> list[Move]:
+        """The purchases that bring what was promised from my harbor store, the cheapest first."""
+        if term.side is not Side.HARBOR or term.deed is not Deed.SELL:
+            return []
+        bill = lambda move: sum(price * count for price, _, count in move.bought.items)  # noqa: E731
+        return sorted((move for move in moves if isinstance(move, FactoryPurchase) and any(
+            color in term.colors and price <= term.price + FETCH for price, color, _ in move.bought.items)), key=bill)[:12]
 
     def _shows(self, term: Term, view, move: Move) -> bool:
         """Whether the promised goods are for sale at their price after this move."""

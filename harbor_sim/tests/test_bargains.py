@@ -89,6 +89,8 @@ def test_an_offer_is_made_and_answered_with_one_click(window):              # no
     words = session.bargains.parley.messages
     assert words[0].speaker == 0 and words[0].to == 1 and not window.bargain_panel.open
     assert any(message.about == 0 for message in words[1:]), "the rival answers at once"
+    if window.unanswered:                                                    # with other terms, which wait first
+        window.answer("N")
 
     session.bargains.say(offer(2, 0), session.committed, len(session.log))
     window.bubbles.listen()

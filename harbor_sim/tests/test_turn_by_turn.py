@@ -93,7 +93,10 @@ def test_every_rivals_move_waits_for_next(window):
     app.start(GameConfig(players=4, human_seat=0, bots=["heuristic"] * 4, seed=2))
     session, shown, told = app.session, [], 0
     while session.committed.turn < 30:
-        until(app, lambda: app.holding or session.human_to_move)
+        until(app, lambda: app.holding or session.human_to_move or app.unanswered)
+        if app.unanswered:                                              # an offer to you comes first
+            app.answer("N")
+            continue
         if not app.holding:
             person(session)
             app._after_human(True, session.moves_played - 1)

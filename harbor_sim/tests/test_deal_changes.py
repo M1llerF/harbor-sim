@@ -221,6 +221,31 @@ def test_nobody_asks_you_for_what_is_so_already():
         assert len(heard) == said
 
 
+def test_a_simple_rival_buys_next_door_what_it_has_promised_to_sell():
+    """You want yellow from its harbor store, and it has none. It says yes if somebody else has some, and goes to get it."""
+    said = kept = 0
+    for seed in range(12):
+        session = GameSession(GameConfig(players=3, human_seat=0, bots=["heuristic"] * 3, seed=seed), load_evolved_params()[0])
+        while not session.human_to_move:
+            session.bot_step()
+        state = session.committed
+        for player in state.players:
+            for lot in (*player.board.factory_district.lots.values(), *player.board.harbor_district.lots.values()):
+                state.supply.containers.update(lot)
+                lot.clear()
+        stock(state, state.players[2].board.factory_district.lots[2], Color.YELLOW)
+        assert session.say(Message(0, Act.OFFER, 1, Term(Deed.SELL, Color.YELLOW, Side.HARBOR, 5), Term(Deed.BUY, Color.YELLOW, None, 5, 1)))
+        session.words_play(1, session.words_choice()())
+        if not session.bargains.running:
+            continue
+        said += 1
+        session.play(EndTurn())
+        while session.committed.current == 1 and not session.over:
+            session.bot_step()
+        kept += "asked" in session.bargains.pacts[0].fates and session.bargains.pacts[0].asked is True
+    assert said >= 8 and kept >= said * 0.7
+
+
 # --- somebody else was quicker ------------------------------------------------------------------------
 def spoiled(people=(0,)):
     """Seat 1 sold its red to seat 0, as agreed, but seat 2 has just bought it. Returns the session, the deal and a way to go on."""
