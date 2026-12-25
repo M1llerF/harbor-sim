@@ -9,7 +9,7 @@ does it, goes without saying in a phrase. `part` says it all once there is a dea
 
 from __future__ import annotations
 
-from typing import Optional, Sequence, Union
+from typing import Mapping, Optional, Sequence, Union
 
 from ..components import COLORS, Color
 from ..parley import (AWAITED, BROKEN, EXPIRED, KEPT, OPEN, REFRAINS, Act, Deed, Duty, Message, Pact, Span, Term, at_once, held, on_offer,
@@ -54,6 +54,8 @@ PART = {**WILL, Deed.SELL: "put {n}{color} at {price} or less in your {where} st
         Deed.BID: "bid {price} or more when {who} delivers", Deed.PASS: "make no bid at the Bank",
         Deed.LOWER: "ask {price} or less for all in your {where} store", Deed.VISIT: "sail to {who}'s harbor",
         Deed.YIELD: "never bid more than {who}"}      # the same as an instruction to the one who has to do it
+SPOKEN = {"you's": "your", "me's": "my", "you delivers": "you deliver", "me delivers": "I deliver"}
+DONE = {"you": "you have done your", "me": "I have done my"}
 CALLED_OFF = "called it off"
 BOTH = "Let's both "                   # the same thing asked and promised
 CAN = {"your": "you", "my": "I"}       # who can, by whose turns count
@@ -130,11 +132,12 @@ def sentence(ask: Optional[Term], give: Optional[Term], companies: Sequence[str]
 
 def time_name(span: Span, turns: int) -> str:
     """The short name of a time, for something to choose."""
-    return TIME_NAMES.get(span) or ("next turn" if turns == 1 else f"{turns} turns")
+    return TIME_NAMES.get(span) or ("next turn" if turns == 1 else f"next {turns} turns")
 
 
 def timing(term: Term, whose: str, usual: bool = False) -> str:
-    """How long a term runs or may take, in words. `whose`: "your", "my" or "its". The next turn is only said if `usual`."""
+    """How long a term runs or may take, in words. `whose`: "your", "my" or "its". That something is to be done in the next turn
+    is only said if `usual`, but always how long somebody has to stay away from something."""
     keeps, them = term.deed in REFRAINS, CAN.get(whose, "it")
     if term.span is Span.THIS:
         return "this turn"
@@ -150,7 +153,7 @@ def timing(term: Term, whose: str, usual: bool = False) -> str:
         return start + (f", within {whose} next {term.turns} turns from then" if term.turns > 1 else "")
     if term.turns > 1:
         return f"{'for' if keeps else 'within'} {whose} next {term.turns} turns"
-    return f"{'for' if keeps else 'in'} {whose} next turn" if usual else ""
+    return f"until {whose} next turn ends" if keeps else f"in {whose} next turn" if usual else ""
 
 
 def spans(ask: Term, give: Optional[Term]) -> tuple[str, str]:
@@ -158,6 +161,8 @@ def spans(ask: Term, give: Optional[Term]) -> tuple[str, str]:
     first, last = (f" {time}" if time else "" for time in (timing(ask, "your"), timing(give, "my") if give is not None else ""))
     if give is None or mirrored(ask, give):
         return "", first
+    if ask.span is give.span is Span.TURNS and ask.turns == give.turns == 1 and ask.deed in REFRAINS and give.deed in REFRAINS:
+        return "", " until the end of our next turns"
     if ask.span is give.span is Span.TURNS and ask.turns == give.turns > 1 and (ask.deed in REFRAINS) == (give.deed in REFRAINS):
         return "", f" {'for' if ask.deed in REFRAINS else 'within'} {ask.turns} turns each"
     return ("" if first == last else first), last
@@ -216,22 +221,44 @@ def whence(message: Message, state: GameState) -> str:
 def part(pact: Pact, seat: int, state: GameState, companies: Sequence[str], whose: str = "your") -> str:
     """What a player still has to do in a deal, where and until when, or "" if nothing. `whose`: "its" for a rival."""
     duty = next((duty for duty in pact.open if duty.who == seat), None)
-    if duty is None:
-        return ""
-    term = duty.term
-    what = PART[term.deed].replace("your", whose).format_map(facts(term, companies))
+    return "".join(_job(pact, duty, state, companies, {seat: whose})) if duty is not None else ""
+
+
+def expected(offer: Message, me: int, state: GameState, companies: Sequence[str], spoken: bool = False) -> list[str]:
+    """What an offer would have each side do and until when, whoever goes first first. `me` is "you", and the other one "I" if
+    they are its words (`spoken`). Nothing for a half that is still open."""
+    pact, found = Pact(offer, state.turn, state), []
+    them = offer.to if offer.speaker == me else offer.speaker
+    names = ["you" if seat == me else "me" if spoken and seat == them else name for seat, name in enumerate(companies)]
+    for duty in pact.open:
+        if not duty.term.is_open and not duty.term.either:
+            start, what, when = _job(pact, duty, state, names, {me: "your", them: "my" if spoken else "its"})
+            who = "You " if duty.who == me else "I " if spoken else f"{names[them]}: "
+            said = who + start + what if who.endswith(": ") else start + (who[0].lower() + who[1:] if start and who != "I " else who) + what
+            found.append(said[:1].upper() + said[1:] + when)
+    return found
+
+
+def _job(pact: Pact, duty: Duty, state: GameState, names: Sequence[str], whose: Mapping[int, str]) -> tuple[str, str, str]:
+    """What a player has to do, in three pieces: what has to come first, the deed itself, and until when.
+    `names` may say "you" and "me", and `whose` says "your", "my" or "its" for the two in the deal."""
+    term, mine, start = duty.term, whose.get(duty.who, "its"), ""
+    turns = whose.get(term.seat, "its") if term.deed is Deed.BID else mine                 # (a bid waits for a delivery)
+    what = PART[term.deed].replace("your", mine).format_map(facts(term, names))
     if term.deed is Deed.BUY:
         side = store(term, term.seat, state)
-        what += f" from {companies[term.seat]}'s {f'harbor store, with {whose} ship there' if side is Side.HARBOR else 'factory store'}"
+        what += f" from {names[term.seat]}'s {f'harbor store, with {mine} ship there' if side is Side.HARBOR else 'factory store'}"
         if duty.left is not None and not duty.waits and not in_store(term, term.seat, side, state):
             what += f", once {term.count if term.count > 1 else 'it'} {'are' if term.count > 1 else 'is'} there"
+    for wrong, right in SPOKEN.items():
+        what = what.replace(wrong, right)
     if duty.left is None:
-        other = companies[pact.offer.speaker if seat == pact.offer.to else pact.offer.to]
-        when = timing(term, "your" if term.deed is Deed.BID else whose, usual=term.deed is Deed.BID)      # ("its": of the one named)
-        what = f"once {other} has done its part, {what}"
+        other = names[pact.offer.speaker if duty.who == pact.offer.to else pact.offer.to]
+        start = f"once {DONE.get(other, f'{other} has done its')} part, "
+        when = f"within {turns} next {AWAITED} turns" if term.deed is Deed.BID and term.span is Span.TURNS else timing(term, turns, usual=True)
     else:
-        when = _until(duty, whose, state)
-    return f"{what}, {when}." if when else f"{what}."
+        when = _until(duty, turns, state)
+    return start, what, f", {when}." if when else "."
 
 
 def _until(duty: Duty, whose: str, state: GameState) -> str:
@@ -241,11 +268,12 @@ def _until(duty: Duty, whose: str, state: GameState) -> str:
         return f"{'until' if keeps else 'before'} this turn ends"
     if not duty.counts or duty.waits:
         return timing(term, whose)
-    who, whose = (term.seat, "its") if term.deed is Deed.BID else (duty.who, whose)       # (a bid waits for a delivery)
+    who = term.seat if term.deed is Deed.BID else duty.who
     if duty.left > 1:
         return f"{'for' if keeps else 'within'} {whose} next {duty.left} turns"
     this = state.current == who and state.turn > duty.since
-    return f"{'until' if keeps else 'before'} the end of {'this' if this else f'{whose} next'} turn"
+    now = "from now on " if keeps and state.current == who and not this else ""       # (the rest of a running turn is part of it)
+    return f"{now}{'until' if keeps else 'before'} the end of {'this' if this else f'{whose} next'} turn"
 
 
 def fate(doer: str, other: str, term: Term, kind: str, why: str, companies: Sequence[str]) -> str:

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 from ..components import Color
+from ..decisions import ChooseAction
 from ..interact import wording
 from ..interact.bargains import ANSWER, OFFER
 from ..interact.draft import Verdict
@@ -33,6 +34,7 @@ from . import lettering
 
 DIAL = 9                                      # the width of a - or a + beside a price
 FATES = {KEPT: marks.KEPT, BROKEN: marks.BROKEN, EXPIRED: marks.EXPIRED, LAPSED: marks.LAPSED}     # what became of a deal
+PROMISES = 610                                # pixels for what you have promised, while you play
 OTHERS_SHOWN = 6                              # lines of the others' talk that somebody sees who takes the controls
 PICKS = "YUI"                                                   # a yes to an offer that lets you pick one of several companies
 TALK_KEYS = frozenset({"t", "d", "y", "u", "i", "n", "o", "question"})     # what the table still does while a panel for talk is open
@@ -329,7 +331,8 @@ class Bargaining:
     def reply_row(self, offer: Message) -> Reply:
         """An offer to you with the buttons that answer it."""
         session = self.session
-        said = " ".join(filter(None, (wording.sentence(offer.ask, offer.give, session.companies), wording.whence(offer, session.committed))))
+        said = "\n".join(self.expected(offer)) or " ".join(filter(None, (
+            wording.sentence(offer.ask, offer.give, session.companies), wording.whence(offer, session.committed))))
         return Reply(offer.speaker, said, self.answers(offer), lambda seat: session.committed.players[seat].color.value)
 
     def tell_part(self, pact: Pact) -> None:
@@ -348,6 +351,24 @@ class Bargaining:
         if due and self.bubbles.reminded != session.committed.turn:
             self.bubbles.reminded = session.committed.turn
             self.message(f"You promised to {' And to '.join(due)}")
+
+    def expected(self, offer: Message) -> list[str]:
+        """What a yes would mean for each side and until when, as its speaker says it. Nothing if something is left open."""
+        session = self.session
+        return [] if offer.is_open or offer.choices else wording.expected(offer, session.human, session.state, session.companies, spoken=True)
+
+    def promised_text(self) -> str:
+        """What others expect of you in your turn, as long as you play it, as much as goes in a line."""
+        session = self.session
+        if session is None or session.over or not session.human_to_move or session.pending_commit or not isinstance(session.state.pending, ChooseAction):
+            return ""
+        me, found = session.human, []
+        for pact in session.bargains.running if session.bargains.on else ():
+            if me in (pact.offer.speaker, pact.offer.to) and (part := session.bargains.part(pact, me, session.state)):
+                them = pact.offer.to if pact.offer.speaker == me else pact.offer.speaker
+                found.append(f"{session.companies[them]} expects you to {part}" if not part.startswith(("once", "nothing")) else f"Your deal with {session.companies[them]}: {part}")
+        lines = [" ".join(found[:n]) + (f" And {len(found) - n} more (D)." if n < len(found) else "") for n in range(len(found), 0, -1)]
+        return next((line for line in lines if lettering.width(line) <= PROMISES), lines[-1]) if lines else ""
 
     def answers(self, offer: Message) -> list[tuple[str, str, Callable[[], object]]]:
         """What can be said to an offer: (words, key, what it does). One that leaves something open cannot simply be taken."""

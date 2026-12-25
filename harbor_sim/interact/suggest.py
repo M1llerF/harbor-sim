@@ -11,7 +11,7 @@ from typing import Callable, Optional
 
 from .. import components as C
 from ..components import COLORS, Color
-from ..parley import OPEN, REFRAINS, Act, Deed, Message, Span, Term, filled, held
+from ..parley import OPEN, REFRAINS, Act, Deed, Message, Span, Term, filled, held, shows
 from ..state import GameState, Side, total
 
 USUAL = {Side.FACTORY: 2, Side.HARBOR: 4}        # what a container goes for
@@ -251,8 +251,7 @@ def counter(offer: Message, state: GameState) -> Optional[Message]:
         buy = Term(Deed.BUY, ask.color, None, price, offer.to if up else offer.speaker, count, ask.turns, ask.span)
         ask, give = (buy, sale) if up else (sale, buy)
     elif ask.deed is Deed.BID and ask.price > 1 and total(state.players[offer.speaker].ship.cargo):
-        cargo = state.players[offer.speaker].ship.cargo      # they have to come with it, and I bid less
-        ask, give = Term(Deed.SHIP, max(COLORS, key=lambda c: cargo[c])), replace(ask, price=ask.price - 1)
+        ask, give = Term(Deed.YIELD, seat=offer.to), replace(ask, price=ask.price - 1)      # I bid less, and not for nothing
     elif ask.deed is Deed.MAKE and give is not None and give.deed is Deed.BUY and give.price + 1 in C.FACTORY_LOT_PRICES:
         ask, give = replace(give, price=give.price + 1), ask
     elif give is None and ask.deed in (Deed.PASS, Deed.SHUN) and offer.speaker not in ask.seats:
@@ -326,6 +325,22 @@ def shorter(offer: Message) -> list[Message]:
         return []
     cut = lambda term, turns: replace(term, turns=turns, span=Span.TURNS) if long(term) else term
     return [replace(offer, ask=cut(offer.ask, turns), give=cut(offer.give, turns)) for turns in ((3, 1) if offer.ask.span is Span.END else (1,))]
+
+
+def idle(term: Optional[Term], doer: int, state: GameState) -> bool:
+    """Whether nobody has to do anything for a term, as things are so already: the goods are on the ship and go to the island
+    anyway, the ship lies at that harbor, or nothing in the store costs more."""
+    if term is None or term.is_open:
+        return False
+    player = state.players[doer]
+    match term.deed:
+        case Deed.SHIP:
+            return any(player.ship.cargo[color] > 0 for color in term.colors)
+        case Deed.VISIT:
+            return player.ship.harbor_owner == term.seat
+        case Deed.LOWER:
+            return shows(term, doer, state)
+    return False
 
 
 def agreed(running: Message, ask: Optional[Term], give: Optional[Term], me: int) -> bool:

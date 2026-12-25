@@ -13,7 +13,7 @@ from ..components import COLORS
 from ..interact import wording
 from ..interact.own_offer import ALL_OF, CHOICES, ONE_OF, Half, OwnOffer
 from ..interact.recap import Who
-from ..parley import OPEN, Deed, Pact, Span
+from ..parley import OPEN, Deed
 from ..state import Side
 from .choices import WIDTH, Choose, Fold, InLine, Picture
 from .panels import Button, Panel, Row, Words
@@ -34,20 +34,6 @@ class View:
     cursor: dict = field(default_factory=dict)
     why: str = ""                                  # why the last choice could not be made
     chosen: set = field(default_factory=set)       # the halves whose deed was chosen by hand
-
-
-def _times(offer: OwnOffer, them: str) -> str:
-    """Whose turns count, from when and until when, for each half that has a time. Whoever comes first is first, and the
-    one who has to wait for that says so."""
-    found = []
-    for duty in Pact(offer.messages()[0], 0).open:
-        who, whose = (them, "its") if duty.side == "asked" else ("You", "your")
-        time = wording.timing(duty.term, whose, usual=True) if duty.term.deed is not Deed.OPEN else ""
-        if time:
-            start = "" if time.startswith("once") else "after that, " if found and duty.left is None else "from the deal on, " if duty.term.span in (Span.DELIVERY, Span.END) else ""
-            doer = f"{who} {'stay' if who == 'You' else 'stays'} away" if duty.term.deed is Deed.SHUN else who      # (a boycott is easily said the wrong way round)
-            found.append(f"{doer}: {start}{time}.")
-    return " ".join(found)
 
 
 def offer_panel(app, offer: OwnOffer, send: Callable[[], object], back: Callable[[], object], place) -> Panel:
@@ -98,17 +84,13 @@ def offer_panel(app, offer: OwnOffer, send: Callable[[], object], back: Callable
             sums = [v for v in options if v is not OPEN]
             found = [Choose(key, [(v, str(v)) for v in sums], value, lambda v: put(half, part, v), dial=True, cursor=view.cursor)]
             return found + ([Choose(f"{key} open", [(OPEN, OPENS[part])], value, lambda v: put(half, part, v))] if OPEN in options else [])
-        if part == "time":                         # a dial for more than one turn, between the others
-            change = lambda v: put(half, part, v)  # noqa: E731
-            more = [(v, "") for v in options if v[0] is Span.TURNS and v[1] > 1]
-            soon, late = ([(v, wording.time_name(*v)) for v in options if v[1] == 1 and (v[0] in (Span.THIS, Span.TURNS)) == first] for first in (True, False))
-            return [Choose(f"{key} soon", soon, value, change)] * bool(soon) + [
-                Choose(f"{key} turns", more, value, change, dial=True, cursor=view.cursor, say=lambda v: wording.time_name(*v))] + [
-                Choose(f"{key} late", late, value, change)] * bool(late)
+        if part == "time":
+            return [Choose(key, [(v, wording.time_name(*v)) for v in options], value, lambda v: put(half, part, v))]
         return [Choose(key, [(v, face(part, v)) for v in options], value, lambda v: put(half, part, v))]
 
     def details(half: Half) -> list[Row]:
-        return [InLine(choice(half, part), colour_of, LABELS[part], LABEL_W) for part in half.parts if offer.options(half, part)]
+        return [InLine(choice(half, part), colour_of, LABELS[part], LABEL_W) for part in half.parts
+                if len(offer.options(half, part)) > (part == "time")]      # (if there is only one time, the words below say it)
 
     def opened(name: str) -> list[Row]:
         half = halves[name]
@@ -153,10 +135,12 @@ def offer_panel(app, offer: OwnOffer, send: Callable[[], object], back: Callable
 
     def rows() -> list[Row]:
         said = wording.sentence(*offer.terms, companies)
-        when = _times(offer, "Each" if len(offer.to) > 1 else companies[offer.to[0]])
+        them = offer.to[0]
+        named = [("each of them" if seat == them and len(offer.to) > 1 else company) for seat, company in enumerate(companies)]
+        when = [] if offer.problem else wording.expected(offer.messages()[0], session.human, session.state, named)
         wrong = view.why or offer.problem
         return [*head(), *(row for name in halves for row in (opened(name) if view.open == name else [folded(name)])),
-                Words(f"\"{said}\"", "yellow", gap=3), *([Words(when, "grey1")] if when else []),
+                Words(f"\"{said}\"", "yellow", gap=3), *(Words(line, "grey1") for line in when),
                 *([Words(wrong, "orange")] if wrong else [Words(note, "grey2")] if (note := _note()) else [])]
 
     def _note() -> str:

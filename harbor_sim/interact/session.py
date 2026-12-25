@@ -38,7 +38,7 @@ from ..engine import IllegalMove, Score, apply_events, final_scores, winners
 from ..events import Event
 from ..movegen import SimplePricing, legal_moves
 from ..moves import Bid, BuyOut, EndTurn, Move, TakeLoan
-from ..parley import Message, Pact
+from ..parley import Act, Message, Pact
 from ..state import GameState, setup_game
 from ..view import observe
 from ..zones import ZoneId
@@ -58,7 +58,7 @@ from .specs import FlowError
 from . import reasons
 from .suggest import Idea, ideas
 from .table_talk import PERSONAS, TableTalk, feelings
-from .turn import TurnTransaction
+from .turn import Applied, TurnTransaction
 
 DEFAULT_MAX_TURNS = 400
 CLEAR = 0.3     # how strong a feeling must be to show
@@ -100,6 +100,8 @@ class GameSession:
         seed = self.config.seed
         self.committed: GameState = setup_game(self.config.players, self.config.length, seed,
                                                colors=self.config.colors, first_player=0 if self.config.lesson else None)
+        self.stays: list[Applied] = []                 # what the person did in this turn before a deal, which cannot be undone any more
+        self.answering: Optional[int] = None           # the rival that is finding words for what the person said in their open turn
         self.lesson = self.config.lesson
         if self.lesson is not None:
             self.lesson.prepare(self.committed)
@@ -144,6 +146,7 @@ class GameSession:
     def state(self, value: GameState) -> None:
         """Replaces the game (for tests and tools): drops any open turn and flow."""
         self.committed, self.turn, self.flow, self._last_choice = value, None, None, None
+        self.stays, self.answering = [], None
         self._hand_over()
 
     @property
@@ -425,8 +428,10 @@ class GameSession:
             if not self.flow.back() or self.flow.dragged and not self.flow._history:
                 self.flow = None
             return Verdict(True)
+        if self.answering is not None:
+            return Verdict(False, self._answers_first)
         if self.turn is None or not self.turn.open:
-            return Verdict(False, "There is nothing to undo.")
+            return Verdict(False, "You made a deal, so what you did before it stays." if self.stays else "There is nothing to undo.")
         applied = self.turn.undo()
         self.log[applied.note[0]:] = []
         self.talk.taken_back(len(self.log))
@@ -495,21 +500,37 @@ class GameSession:
 
     def turn_recap(self) -> Recap:
         """The human's open turn told step by step, for the confirmation."""
-        recaps = Recaps(self.turn.checkpoint)
-        for applied in self.turn.applied:
+        recaps = Recaps(self.turn_start)
+        for applied in self.stays + self.turn.applied:
             recaps.add(applied.before, self.human, applied.move, applied.events, applied.after)
         return recaps.last or recaps.current
+
+    @property
+    def turn_start(self) -> GameState:
+        """The position in which the person's turn began."""
+        return self.stays[0].before if self.stays else self.turn.checkpoint if self.turn is not None else self.committed
+
+    @property
+    def _answers_first(self) -> str:
+        return f"{self.companies[self.answering]} is answering you."
+
+    def _make_final(self) -> None:
+        """What the person has done so far in their turn cannot be taken back any more. The turn goes on."""
+        if self.turn is None or not self.turn.open:
+            return
+        self._last_choice, done = self.latest_choice(), self.turn.applied
+        for applied in done:
+            self._commit(self.human, applied.move, applied.before, applied.events, applied.after)
+            self._hear(applied.before, self.human, applied.move, applied.events, applied.after)
+        self.stays += done
+        self.committed, self.turn = done[-1].after, None
 
     def confirm_commit(self) -> Verdict:
         """Makes the open turn final, once it has reached a commit point. The bots may then act."""
         if not self.pending_commit:
             return Verdict(False, "nothing to confirm yet")
-        self._last_choice = self.latest_choice()
-        states = [applied.before for applied in self.turn.applied[1:]] + [self.turn.state]
-        for applied, after in zip(self.turn.applied, states):
-            self._commit(self.human, applied.move, applied.before, applied.events, after)
-            self._hear(applied.before, self.human, applied.move, applied.events, after)
-        self.committed, self.turn = self.turn.state, None
+        self._make_final()
+        self.stays = []
         self.card_open = False
         self._hand_over()
         return Verdict(True)
@@ -530,6 +551,8 @@ class GameSession:
         a promise is held back (`tempted`) unless it is `meant` so, as it cannot be undone."""
         if not self.human_to_move or self.pending_commit:
             return Verdict(False, "Confirm or undo your turn first." if self.pending_commit else "It is not your turn to decide.")
+        if self.answering is not None:
+            return Verdict(False, self._answers_first)
         if self.lesson is not None and (held := self.lesson.objects(self, move)):
             return Verdict(False, held)
         before = self.state
@@ -599,13 +622,14 @@ class GameSession:
         self._hand_over()
 
     def _observation(self, seat: int) -> Observation:
-        return build_observation(self.committed, seat, self.history, parley=self.bargains.parley if self.bargains.on else None)
+        """What a rival may know. If it is spoken to in the middle of a person's turn, it sees what they have done so far."""
+        return build_observation(self.state, seat, self.history, parley=self.bargains.parley if self.bargains.on else None, ahead=self.turn is not None)
 
     # --- deals ---------------------------------------------------------------------------------------
     @property
     def talker(self) -> Optional[int]:
-        """The bot that has the word now, before anything else happens."""
-        return self.bargains.due(self.committed)
+        """The bot that has the word now, before anything else happens. While your turn waits to be confirmed, nobody has."""
+        return None if self.pending_commit else self.bargains.due(self.state)
 
     @property
     def talker_is_slow(self) -> bool:
@@ -616,7 +640,8 @@ class GameSession:
         may run on another thread, but never while the same bot is choosing a move."""
         seat = self.talker
         observation, agent = self._observation(seat), self.agents[seat]
-        self.bargains.given(seat, self.committed)
+        self.bargains.given(seat, self.state)
+        self.answering = seat if self.turn is not None else None
 
         def ask() -> Optional[list[Message]]:
             try:
@@ -630,7 +655,11 @@ class GameSession:
         """Says what the bot answered, and returns what was fit to be said."""
         if messages is None:
             self.bargains.mute.add(seat)
-        said = self.bargains.hear(seat, messages or (), self.committed, len(self.log))
+        self.answering = None
+        if any(message.act is Act.ACCEPT and message.to == self.human and not self.bargains.refusal(message, self.state) for message in messages or ()):
+            self._make_final()                      # a deal: both have seen what the person did before it
+        self.bargains.parley.moves = len(self.history.entries)
+        said = self.bargains.hear(seat, messages or (), self.state, len(self.log))
         for message in said:
             self.record.say(message)
         return said
@@ -642,10 +671,13 @@ class GameSession:
         elif message.speaker != self.human:
             problem = OWN_TURN
         else:
-            problem = self.not_your_word or self.bargains.refusal(message, self.committed)
+            problem = self.not_your_word or (self.pending_commit and "confirm or undo your turn first") or self.bargains.refusal(message, self.state)
         if problem:
             return Verdict(False, problem)
-        self.record.say(self.bargains.say(message, self.committed, len(self.log)))
+        if message.act is Act.ACCEPT:
+            self._make_final()
+        self.bargains.parley.moves = len(self.history.entries)
+        self.record.say(self.bargains.say(message, self.state, len(self.log)))
         return Verdict(True)
 
     def say_all(self, messages: Sequence[Message]) -> Verdict:
@@ -658,7 +690,7 @@ class GameSession:
 
     def own_offer(self, to) -> OwnOffer:
         """An offer of the person at the controls to one seat or several, still to be put together."""
-        return OwnOffer(self.display_state(), self.human, to, self.later, self.busy)
+        return OwnOffer(self.display_state(), self.human, to, self.busy)
 
     @property
     def busy(self) -> dict[int, str]:
@@ -669,17 +701,12 @@ class GameSession:
 
     def counter(self, offer: Message) -> OwnOffer:
         """The same for an answer to an offer: its terms turned round, to be changed."""
-        return OwnOffer.counter(self.display_state(), offer, self.later)
+        return OwnOffer.counter(self.display_state(), offer)
 
     @property
     def past(self) -> History:
         """All negotiations, promises, trades and claims so far, as everybody at the table could know them."""
         return history(self.bargains.parley.messages, self.bargains.pacts, self.history.entries, self.committed)
-
-    @property
-    def later(self) -> frozenset[int]:
-        """The people who hear what is said now only in their own turn."""
-        return frozenset(seat for seat in self.humans if self.shared and seat != self.human)
 
     @property
     def not_your_word(self) -> str:

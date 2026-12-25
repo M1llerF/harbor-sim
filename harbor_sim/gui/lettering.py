@@ -101,7 +101,9 @@ def line(text: str) -> np.ndarray:
 
 
 def fill(text: str, room: int) -> list[str]:
-    """The words in lines of at most `room` pixels, each as full as it can be."""
+    """The words in lines of at most `room` pixels, each as full as it can be. A line break in the text stays one."""
+    if "\n" in text:
+        return [line for part in text.split("\n") for line in fill(part, room)]
     lines = [""]
     for word in text.split():
         longer = f"{lines[-1]} {word}".strip()

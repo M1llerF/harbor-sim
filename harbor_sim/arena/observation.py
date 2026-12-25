@@ -60,6 +60,7 @@ class Observation:
     clock: Optional[Clock] = None
     decision: int = 0
     talk: tuple[Message, ...] = ()
+    ahead: bool = False          # the view shows moves that may still be taken back, so they are not in the history yet
 
     @property
     def seat(self) -> int:
@@ -103,10 +104,11 @@ def _record(entry: _Entry, seat: int) -> Record:
 
 
 def build_observation(state: GameState, seat: int, log: PublicLog,
-                      clock: Optional[Clock] = None, decision: int = 0, parley: Optional[Parley] = None) -> Observation:
+                      clock: Optional[Clock] = None, decision: int = 0, parley: Optional[Parley] = None,
+                      ahead: bool = False) -> Observation:
     journal, state.journal = state.journal, None  # the history already carries the events
     try:
         view = observe(state, seat)
     finally:
         state.journal = journal
-    return Observation(view, log.since(seat), clock, decision, parley.since(seat) if parley else ())
+    return Observation(view, log.since(seat), clock, decision, parley.since(seat) if parley else (), ahead)

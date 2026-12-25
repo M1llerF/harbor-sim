@@ -39,9 +39,9 @@ def test_an_offer_to_everyone_by_keys_and_their_answers_in_one_panel(window):   
     assert window.panels.top.title == "Your answer to Teal"
     key("Return")
     assert window.panels.top.title == "Your answer to Teal"           # that was just what Teal had offered
-    for name in ("Down", "plus", "Return"):
+    for name in ("Down", "Down", "Down", "Down", "plus", "Return"):
         key(name)
-    assert said[-1].act is Act.OFFER and said[-1].about == 4 and said[-1].ask.turns == 2 and window.answers_open and not session.offers()
+    assert said[-1].act is Act.OFFER and said[-1].about == 4 and said[-1].give.price == 3 and window.answers_open and not session.offers()
 
 
 def test_common_offers_can_be_made_with_the_keyboard_alone_and_the_table_stays_as_it_is(window):              # noqa: F811
@@ -54,11 +54,11 @@ def test_common_offers_can_be_made_with_the_keyboard_alone_and_the_table_stays_a
         assert session.committed.players[0].cash == before and session.turn is None and session.flow is None
     for seat in (1, 2):                                               # two red, name your price. Then a boycott of the two others
         window.bargain(seat)
-        press("0 s Down 2 Down r Down plus Right Return" if seat == 1 else "0 b b b b Down p p Down Down Right plus minus Right Right Right Right Return")
+        press("0 s Down 2 Down r Down plus Right Return" if seat == 1 else "0 b b b b Down p p Return")
         assert not window.panels.stack
     red, boycott = said
     assert (red.ask.deed, red.ask.count, red.ask.color, red.ask.price) == (Deed.SELL, 2, Color.RED, OPEN)
-    assert boycott.ask.deed is Deed.SHUN and boycott.ask.seats == (1, 3) and boycott.ask.span is Span.END
+    assert boycott.ask.deed is Deed.SHUN and boycott.ask.seats == (1, 3) and boycott.ask.span is Span.TURNS
     window.bargain(3)
     press("plus e space")                                             # nothing on the table behind a panel
     assert session.human_to_move and session.committed.turn == red.turn and len(said) == 2
@@ -90,10 +90,10 @@ def test_the_builder_takes_several_values_and_leaves_others_open(window):       
     click("give", 9)                                                  # boycott
     click("give seat", 0)
     click("give seat", 1)
-    click("give time late", 1)
+    assert not any(hot.name == "give time" for hot in panel.hot)      # there is only one
     panel.key("Return")
     give = session.bargains.parley.messages[-1].give
-    assert give.deed is Deed.SHUN and give.seats == (1, 3) and give.span is Span.END
+    assert give.deed is Deed.SHUN and give.seats == (1, 3) and give.span is Span.TURNS
 
 
 def test_the_pages_of_a_company_show_deals_numbers_and_what_was_said(window):              # noqa: F811

@@ -180,6 +180,7 @@ class Message:
     turn: int = 0
     group: Optional[int] = None
     pick: Optional[int] = None
+    after: int = field(default=-1, compare=False)      # how many moves were final when it was said, -1 if nobody counted
 
     @property
     def terms(self) -> tuple[Term, ...]:
@@ -231,6 +232,7 @@ class Parley:
     messages: list[Message] = field(default_factory=list)
     crossed: set[tuple[int, int]] = field(default_factory=set)      # who may say now what becomes of which deal, by the number of its offer
     _cursors: dict[int, int] = field(default_factory=dict)
+    moves: int = -1                        # how many are final so far, if whoever runs the game counts them
 
     def refusal(self, message: Message, state: GameState, instead: bool = False) -> str:
         """Why it cannot be said now, or "" if it can. `instead`: a new offer may take the place of one that still waits."""
@@ -314,7 +316,7 @@ class Parley:
         if message.group is not None and message.act is Act.OFFER and message.about is None:
             joined = self._joins(message, state)
             group = number if joined is None else joined
-        said = replace(message, number=number, turn=state.turn, group=group)
+        said = replace(message, number=number, turn=state.turn, group=group, after=self.moves)
         self.messages.append(said)
         return said
 
@@ -406,7 +408,7 @@ class Pact:
 
     The one asked goes first, except that goods have to be for sale before anybody can buy them. The time of the second
     half begins once the first is done. Both run from the start if there is no first and second: for this turn, where
-    somebody stays away from something until the next delivery or the end, or where both stay away from it (`at_once`). Whoever listens calls `follow` after
+    somebody stays away from something until the next delivery or the end, or where both only have to stay away from something (`at_once`). Whoever listens calls `follow` after
     every move. `state` is the position in which it was agreed: without it a promise for this turn is never seen as broken."""
 
     def __init__(self, offer: Message, turn: int, state: Optional[GameState] = None):
@@ -544,7 +546,7 @@ def at_once(first: Term, second: Optional[Term] = None) -> bool:
     if second is None:
         return False
     return (Span.THIS in (first.span, second.span) or first.deed in REFRAINS and first.span in (Span.DELIVERY, Span.END)
-            or second.deed in REFRAINS and second.span is Span.DELIVERY or first.deed is second.deed and first.deed in REFRAINS)
+            or second.deed in REFRAINS and second.span is Span.DELIVERY or first.deed in REFRAINS and second.deed in REFRAINS)
 
 
 def shades(colors: Iterable[Color]) -> str:

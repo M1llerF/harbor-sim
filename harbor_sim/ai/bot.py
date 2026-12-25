@@ -63,19 +63,22 @@ class PublicReplay:
         self.queue: list[Record] = []
         self.rivals = ct.create_string_buffer(self.lib.house_rivals_size())  # cards and styles, learnt from the moves
         self.resyncs = 0
+        self.played = 0                                   # how many moves of the game it has followed
         self._auction: Optional[bridge.NState] = None
 
     def update(self, obs: Observation) -> None:
         now = bridge.to_native(obs.view.state)
         if self.state is None:
-            opening = bool(obs.history) and obs.history[0].turn == 1
-            self.state = bridge.opening_state(obs.view.state, obs.history[0].actor) if opening else now
+            first = obs.history[0].actor if obs.history else obs.view.state.current
+            opening = obs.history[0].turn == 1 if obs.history else obs.ahead and obs.view.state.turn == 1
+            self.state = bridge.opening_state(obs.view.state, first) if opening else now
             self.lib.house_rivals_init(ct.byref(self.state), self.seat, len(self.population), self.rivals)
             if not opening:
+                self.played += len(obs.history)
                 return
         self.queue += obs.history
         self._drain()
-        if not self.queue and bytes(self.state) != bytes(now):
+        if not self.queue and not obs.ahead and bytes(self.state) != bytes(now):
             self.resyncs += 1
             self.state, self._auction = now, None
 
@@ -91,6 +94,7 @@ class PublicReplay:
                 return  # our own bid: wait for the others, so the position stays whole
             self.queue.pop(0)
             self._play(record.actor, move)
+            self.played += 1
 
     def _revealed(self, actor: int, runoff: bool) -> Optional[Bid]:
         for record in self.queue:

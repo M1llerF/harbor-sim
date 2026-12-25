@@ -27,7 +27,7 @@ from ..events import AuctionOutbid, AuctionWon, BidsRevealed, LoanChanged
 from ..feelings import Feelings
 from ..moves import (AcceptBid, BuildFactory, BuildWarehouse, BuyOut, CashBid, EndTurn, FactoryPurchase, HarborPurchase,
                      Move, RaiseBankBid, Sail, StartBankAuction)
-from ..parley import BROKEN, KEPT, OPEN, REFRAINS, Act, Deed, Message, Term, held, settled
+from ..parley import BROKEN, KEPT, OPEN, REFRAINS, Act, Deed, Message, Span, Term, held, settled
 from ..state import GameState, Location, LotKind, total
 from . import voice_lines, wording
 
@@ -416,7 +416,8 @@ class TableTalk:
             hearsay = give.seat is not None and give.deed is not Deed.LEADS
             return self._line(seat, f"their_{give.deed.value}" if hearsay else give.deed.value, self._facts(give))
         said = [self._line(seat, "counter", {})] if offer is not None else []
-        first, last = ([f"{time[1:2].upper()}{time[2:]}."] if time else [] for time in wording.spans(ask, give))
+        plain = all(term is None or (term.span, term.turns) == (Span.TURNS, 1) for term in (ask, give))       # (what is usual is told beside it)
+        first, last = ([f"{time[1:2].upper()}{time[2:]}."] if time and not plain else [] for time in wording.spans(ask, give))
         if ask.deed is Deed.OPEN:
             return " ".join([*said, self._half(seat, "give", give), *last, self._line(seat, "ask_open", {})])
         said.append(self._half(seat, "ask", ask))

@@ -28,7 +28,7 @@ from . import lettering
 from .geometry import Rect
 from .paper import Paper
 from .pixels import photo
-from .sheet import BUTTON_H, Hot, Sheet
+from .sheet import BUTTON_H, Hot, Sheet, note
 from .tools.pixel.art.emblems import COLOURS, EMBLEMS, emblem_map
 from .tools.pixel.art.master import MASTER
 
@@ -59,7 +59,9 @@ def bubble(name: str, text: str, colour: str, buttons: Optional[Sheet] = None) -
     """A bubble's plate at 1x: the company's emblem, then "Name: text" with every company and container colour in its
     own ink, then the `buttons` that answer it."""
     side = buttons.w + 3 if buttons is not None else 0
-    lines = lettering.wrap(f"{name}: {text}", WIDTH - side)
+    room = WIDTH - side - CREST - 10
+    said = f"{name}: {text}"
+    lines = lettering.fill(said, room) if "\n" in text else lettering.wrap(said, room)
     room = max(map(lettering.width, lines)) + 10
     w = CREST + room + side
     h = max(lettering.LINE * len(lines) + 4, buttons.h + 4 if buttons is not None else 0)
@@ -77,7 +79,7 @@ def bubble(name: str, text: str, colour: str, buttons: Optional[Sheet] = None) -
             if key != ".":
                 a[y, x] = (*MASTER[keys[key]], 255)
     for k, words in enumerate(lines):
-        x, y = CREST + (room - lettering.width(words)) // 2, text_y + k * lettering.LINE
+        x, y = CREST + (5 if "\n" in text else (room - lettering.width(words)) // 2), text_y + k * lettering.LINE
         lettering.stamp(a, words, x, y, MASTER["ink"])
         for named in NAMED.finditer(words):
             before = words[:named.start()]
@@ -211,7 +213,8 @@ class TalkBubbles:
         self.buttons = answer_buttons(app.answers(offer))
         colour = session.committed.players[offer.speaker].color.value
         self.silence()
-        self.showing[OFFER] = speech, None, bubble(self._name(speech), speech.text, colour, self.buttons), colour
+        terms = "\n".join(app.expected(offer)) or speech.text         # (who does what until when. The log has it in their own words)
+        self.showing[OFFER] = speech, None, bubble(self._name(speech), terms, colour, self.buttons), colour
         self.ripe = app.root.after(int(app.pace.get() * OFFER_MS), self._ripen) if app.stepping.get() == "off" else None
         self.place()
 
@@ -387,8 +390,13 @@ class TalkBubbles:
                 self.body = Rect(left, top, left + w, top + h)
                 self.hot = [Hot(hot.name, hot.rect.moved(edge, top + (h - self.buttons.h) // 2), command=hot.command)
                             for hot in self.buttons.hot]
+        promised = "" if lines else app.promised_text()
+        if promised:                             # nobody talks: the row says what is expected of you
+            plate = note(promised, SIDES[1] - SIDES[0] - 10, "asphalt_dk", "white")
+            self.images.append(photo(app.root, plate, int(renderer.scale)))
+            canvas.create_image(*renderer.to_canvas((sum(SIDES) - plate.shape[1]) // 2, scene.speech_lane[0]), image=self.images[-1], anchor="nw", tags=("talk",))
         moving = [item for motion in app.animator.running for item in motion.items]
-        if moving and lines:
+        if moving and (lines or promised):
             canvas.tag_lower("talk", moving[0])
 
 

@@ -40,9 +40,11 @@ class Replay(PublicReplay):
         super()._play(actor, move)
         self.brain.follow(turn, before, actor, bridge.move_to_native(move), self.state)
 
-    def listen(self, turn: int, state) -> None:
-        """Words belong to the turn they were said in, so that a deal of others is followed from its first move on."""
-        heard = [m for m in self.words if m.turn <= turn]
+    def listen(self, turn: int, state, rest: bool = False) -> None:
+        """Words belong between the moves where they were said, or to their turn if nobody counted, so that a deal is followed
+        from its first move on and not before. `rest`: all that are left."""
+        until = next((k for k, m in enumerate(self.words) if not rest and (m.after > self.played if m.after >= 0 else m.turn > turn)), len(self.words))
+        heard = self.words[:until]
         if heard:
             self.words = self.words[len(heard):]
             try:
@@ -68,7 +70,7 @@ class TalkingBot(HouseBot):
         state = bridge.to_native(obs.view.state)
         self.replay.words += obs.talk
         self.replay.update(obs)
-        self.replay.listen(obs.view.state.turn, state)
+        self.replay.listen(obs.view.state.turn, state, True)
         if self.replay.error is not None:
             self._failed(self.replay.error)
             self.replay.error = None

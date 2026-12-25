@@ -15,7 +15,7 @@ from typing import Any, Iterable, Mapping, Optional, Union
 
 from .. import components as C
 from ..components import COLORS
-from ..parley import COUNTED, LONGEST, NEEDS, OPEN, REFRAINS, Act, Deed, Message, Parley, Span, Term, held
+from ..parley import COUNTED, NEEDS, OPEN, Act, Deed, Message, Parley, Span, Term, held
 from ..state import GameState, Side, total
 from . import wording
 from .suggest import USUAL, Spot
@@ -71,12 +71,11 @@ class Half:
 
 
 class OwnOffer:
-    def __init__(self, state: GameState, me: int, to: Union[int, Iterable[int]], later: Iterable[int] = (), busy: Mapping[int, str] = {}):
-        """`later`: who hears it only in a turn of their own, so that nothing can be asked of them for this turn. `busy`:
-        who cannot be asked now, and why."""
+    def __init__(self, state: GameState, me: int, to: Union[int, Iterable[int]], busy: Mapping[int, str] = {}):
+        """`busy`: who cannot be asked now, and why."""
         self.busy = dict(busy)
         self.state, self.me, self.to = state, me, (to,) if isinstance(to, int) else tuple(to)
-        self.first, self.later = self.to[0], frozenset(later)
+        self.first = self.to[0]
         self.about: Optional[Message] = None     # the offer that this answers
         self.ask, self.give = Half(), Half()
         self.picked = False                      # whether what is given was chosen by hand
@@ -84,10 +83,10 @@ class OwnOffer:
         self.choose(self.ask, self._first_wish())
 
     @classmethod
-    def counter(cls, state: GameState, offer: Message, later: Iterable[int] = ()) -> "OwnOffer":
+    def counter(cls, state: GameState, offer: Message) -> "OwnOffer":
         """The answer to an offer: its two halves the other way round, just as they were said. Only what they left open, or
         did not offer at all, starts at something sensible."""
-        new, ask, give = cls(state, offer.to, offer.speaker, later), offer.give, offer.ask
+        new, ask, give = cls(state, offer.to, offer.speaker), offer.give, offer.ask
         new.about, new.picked = offer, True
         named = lambda term: term is not None and term.deed is not Deed.OPEN  # noqa: E731
         wish = ANSWERS[give.deed] if ask is None and give.deed in SALE else new._first_wish()
@@ -285,28 +284,13 @@ class OwnOffer:
 
     # --- when ----------------------------------------------------------------------------------------
     def _times(self, half: Half) -> tuple[tuple[Span, int], ...]:
-        """The times that make sense for a half. A turn makes one container of a colour, so more of them take longer."""
+        """The times that make sense for a half: the next turn, or once it is possible. A turn makes one container of a colour,
+        so more of them take as many turns."""
         if "time" not in half.parts:
             return ()
         deed, count = half.deed, half.values.get("count", 1)
-        least = count if deed is Deed.MAKE and count is not OPEN else 1
-        found = [(Span.TURNS, turns) for turns in range(least, LONGEST + 1)]
-        if least == 1 and self._now(half):
-            found.insert(0, (Span.THIS, 1))
-        if deed in REFRAINS:
-            found += [(Span.DELIVERY, 1), (Span.END, 1)]
-        elif deed in COUNTED or deed is Deed.SHIP:
-            found.append(READY)
-        return tuple(found)
-
-    def _now(self, half: Half) -> bool:
-        """Whether it can matter in the turn that runs, for all who are asked: mostly that is for the one who plays it."""
-        now = self.state.current
-        for seat in self.to:
-            doer, other = (seat, self.me) if half is self.ask else (self.me, seat)
-            if seat in self.later or (now == other if half.deed is Deed.YIELD else now != doer):
-                return False
-        return True
+        soon = (Span.TURNS, count if deed is Deed.MAKE and count is not OPEN else 1)
+        return (soon, READY) if deed in COUNTED or deed is Deed.SHIP else (soon,)
 
     def _fit_times(self) -> None:
         """A time that was not chosen by hand is the one of the other half, or the usual one."""

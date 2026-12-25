@@ -337,11 +337,11 @@ class HumanPlay:
         """Takes back the running action's latest step, or the turn's latest move."""
         if self.must_answer:
             self._answer_first()
-        elif self.session and self.session.undo():
-            self.message("")
-            self.refresh()
         elif self.session:
-            self.message("There is nothing to undo.")
+            undone = self.session.undo()
+            self.message(undone.reason)
+            if undone:
+                self.refresh()
 
     def _refresh_confirm(self) -> None:
         """Opens the confirm panel at a commit point, and closes it once the turn is confirmed or undone."""

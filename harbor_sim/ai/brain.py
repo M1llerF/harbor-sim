@@ -115,7 +115,7 @@ def from_native(t):
 
 def together(first, second):
     """at_once() for two native terms."""
-    return (THIS in (first[8], second[8]) or first[0] in AVOIDS and (first[8] in (DELIVERY, END) or first[0] == second[0])
+    return (THIS in (first[8], second[8]) or first[0] in AVOIDS and (first[8] in (DELIVERY, END) or second[0] in AVOIDS)
             or second[0] in AVOIDS and second[8] == DELIVERY)
 
 
@@ -556,8 +556,6 @@ class Brain:
             if column(A.hd, c):
                 low = next(i + 2 for i in range(5) if A.hd[i][c])
                 out += [(SELL, 1 << c, 1, v, 0, 1, who) for v in (low - 1, low - 2) if v >= 2]
-            if A.cargo[c]:
-                out.append((SHIP, 1 << c, 0, 0, 0, 1, who))
         if s.aOn[0] or any(s.cashLot[i] >= 4 for i in range(3)) or any(sum(s.conLot[i]) >= 2 for i in range(3)):
             out.append((PASS, 0, 0, 0, 0, 1, who))
         if leader not in (who, other):
@@ -588,16 +586,13 @@ class Brain:
             found.append(((VISIT, 0, 0, 0, me, 1, rival, 1, TURNS), give))
         if any(s.aOn[k] and s.aWho[k] == me for k in (0, 1)):
             found.append(both(YIELD, me, rival, 1, TURNS))
-        elif sum(A.cargo) == 0:                           # peace until the next cargo is sold
-            found.append(both(YIELD, me, rival, 1, DELIVERY))
-        if leader not in (me, rival):                     # a longer boycott
-            found += [both(SHUN, 1 << leader, 1 << leader, turns, span) for turns, span in ((3, TURNS), (1, DELIVERY), (1, END))]
+        if leader not in (me, rival):
             rest = mask(i for i in range(self.players) if i not in (me, rival))
             if rest != 1 << leader:                       # the two of us alone
-                found.append(both(SHUN, rest, rest, 1, DELIVERY))
+                found.append(both(SHUN, rest, rest, 1, TURNS))
         crossers, sellers = self._targets()
         for by in crossers - {rival, leader}:             # whoever was quicker than us, and whoever could be
-            found.append(both(SHUN, 1 << by, 1 << by, 2, TURNS))
+            found.append(both(SHUN, 1 << by, 1 << by, 1, TURNS))
         for seller in sellers - {rival}:
             found.append(((SHUN, 0, 0, 0, 1 << seller, 1, rival, 1, TURNS), (YIELD, 0, 0, 0, rival, 1, me, 1, TURNS)))
         if A.wh - sum(map(sum, A.hd)) - A.hres > 0:       # what they make but have none of now, once they have it

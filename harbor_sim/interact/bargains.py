@@ -24,6 +24,7 @@ from ..parley import (BROKEN, EXPIRED, KEPT, LAPSED, REFRAINS, Act, Deed, Duty, 
                       for_sale, on_offer, settled, shades)
 from ..state import GameState, Side
 from . import wording
+from .suggest import idle
 from .table_talk import TableTalk
 
 MOST_SAID = 8        # messages that are taken from one answer of a bot
@@ -203,9 +204,10 @@ class Bargains:
         """What a bot said. What may not be said now is dropped. Returns the rest."""
         said = []
         for message in list(messages)[:MOST_SAID]:
-            if message.act is Act.OFFER and message.to in self.people and (wording.empty_handed(message, state) or self._agreed(message)):
+            if message.act is Act.OFFER and message.to in self.people and (
+                    wording.empty_handed(message, state) or self._agreed(message) or idle(message.ask, message.to, state) or idle(message.give, seat, state)):
                 if message.about is None:
-                    continue                     # nobody offers a person what is not there and cannot be made, or what is agreed already
+                    continue                     # nobody offers a person what is not there and cannot be made, or asks for what is so already
                 message = Message(message.speaker, Act.DECLINE, message.to, about=message.about)
             if message.speaker == seat and self._polite(message, state) and not self.refusal(message, state):
                 said.append(self.say(message, state, lines))

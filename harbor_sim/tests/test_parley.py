@@ -155,10 +155,7 @@ def test_the_time_of_an_offer_fits_what_it_is_for():
     assert {term.span for term in offer.terms} == {Span.READY} and offer.missing == "They have no blue in the factory store now."
     offer.choose(offer.ask, Deed.YIELD)
     offer.choose(offer.give, Deed.PASS)
-    offer.set(offer.ask, "time", (Span.END, 1))
-    assert offer.terms[1].span is Span.END              # the other half goes along
-    offer.set(offer.give, "time", (Span.TURNS, 2))
-    assert [term.span for term in offer.terms] == [Span.END, Span.TURNS]
+    assert [offer.options(half, "time") for half in (offer.ask, offer.give)] == [((Span.TURNS, 1),)] * 2
 
 
 def test_a_common_offer_to_several_takes_few_choices():
@@ -328,7 +325,7 @@ def test_what_was_possible_for_a_while_has_expired():
 
 
 @pytest.mark.parametrize("ask, give, said", [
-    (Term(Deed.YIELD, seat=0), Term(Deed.OPEN), "Do not outbid me. What do you want for it?"),
+    (Term(Deed.YIELD, seat=0), Term(Deed.OPEN), "Do not outbid me until your next turn ends. What do you want for it?"),
     (Term(Deed.OPEN), Term(Deed.SHUN, seat=(1, 2), turns=3), "I buy nothing from B and C for my next 3 turns. What do you give me for it?"),
     (Term(Deed.SELL, COLORS, Side.FACTORY, 2, count=3), Term(Deed.BUY, COLORS, None, 2, 3, 3), "Sell me 3 of any color at $2 from your factory."),
     (Term(Deed.SELL, Color.RED, Side.HARBOR, OPEN, count=2), Term(Deed.BUY, Color.RED, None, OPEN, 3, 2),
@@ -363,7 +360,7 @@ def test_a_boycott_may_let_the_one_who_is_asked_pick_the_company():
     one = Term(Deed.SHUN, seat=(2, 3), either=True)
     offer = talk.say(Message(0, Act.OFFER, 1, one, one), state)
     assert from_json(0, json.loads(json.dumps(to_json(offer)))) == Message(0, Act.OFFER, 1, one, one) and offer.choices == (2, 3)
-    assert wording.sentence(one, one, "ABCDE") == "Let's both buy nothing from C or D, you pick which one."
+    assert wording.sentence(one, one, "ABCDE") == "Let's both buy nothing from C or D until the end of our next turns, you pick which one."
     assert talk.refusal(Message(0, Act.OFFER, 2, one), state) == "nobody can boycott themselves"
     assert "same companies" in talk.refusal(Message(1, Act.OFFER, 0, one, Term(Deed.SHUN, seat=(2, 4), either=True), about=0), state)
     for pick in (None, 1):

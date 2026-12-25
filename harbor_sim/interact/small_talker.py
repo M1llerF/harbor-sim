@@ -21,7 +21,7 @@ from ..moves import (Bid, BuildFactory, FactoryPurchase, HarborPurchase, Move, P
 from ..parley import OPEN, REFRAINS, SHOWN, Act, Deed, Message, Pact, Span, Term, breaks, did, filled, patience, settled
 from ..state import GameState, Location, LotKind, Side, total
 from ..view import determinize
-from .suggest import USUAL, Spot, agreed, counter, ideas, in_stock, shorter, standing
+from .suggest import USUAL, Spot, agreed, counter, ideas, idle, in_stock, shorter, standing
 
 OPENS = 0.6           # how often a chatty character opens a talk at the start of a turn
 AGAIN = 12             # turns before the same thing is asked of the same player again
@@ -347,6 +347,8 @@ class SmallTalker:
 
     def _gain(self, term: Term, doer: int, state: GameState) -> float:
         """What it is worth to me that somebody else does this. Of several colours they pick the one that suits them."""
+        if idle(term, doer, state):
+            return 0.0                                        # it would have been so without a word
         worth = [self._worth(one, doer, state) for one in self._single(term)]
         return (sum(worth) if term.deed is Deed.SHUN else min(worth)) * self._length(term)
 

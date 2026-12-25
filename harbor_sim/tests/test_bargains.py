@@ -194,7 +194,6 @@ def test_a_new_offer_to_somebody_who_has_not_answered_replaces_the_old_one():
     single = session.own_offer(1)
     single.choose(single.ask, Deed.MAKE)
     single.choose(single.give, Deed.YIELD)
-    single.set(single.give, "time", (Span.END, 1))
     assert 1 not in session.busy and session.say(single.messages()[0])
     old = next(thread for thread in session.past.between(0, 1) if thread.group is not None)
     assert old.status == REPLACED and old.waits_for is None
@@ -203,7 +202,7 @@ def test_a_new_offer_to_somebody_who_has_not_answered_replaces_the_old_one():
     assert session.human == 1 and offer.ask.deed is Deed.MAKE
     answer = session.counter(offer)                                           # and turns it round just as it was said
     assert answer.unchanged and answer.terms == (offer.give, offer.ask)
-    answer.set(answer.ask, "time", (Span.TURNS, 3))
+    answer.set(answer.give, "time", (Span.READY, 1))
     assert not answer.unchanged and session.say(answer.messages()[0])
     while session.human != 0 or not session.human_to_move:
         session.play(EndTurn()) if session.human_to_move else session.bot_step()

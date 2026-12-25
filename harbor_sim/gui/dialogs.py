@@ -214,7 +214,7 @@ def confirm_turn(session: GameSession, confirm: Callable, undo_last: Callable, b
                  set_prices: Callable, place: Optional[Callable] = None) -> Panel:
     """The human's turn before it becomes final: its steps, the change in cash, and what to do about it."""
     recap: Recap = session.turn_recap()
-    state, me = session.turn.checkpoint, session.human
+    state, me = session.turn_start, session.human
     colour_of = lambda seat: state.players[seat].color.value  # noqa: E731
     now, then = session.turn.state.players[me].cash, state.players[me].cash
     change = now - then

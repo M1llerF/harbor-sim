@@ -8,11 +8,12 @@ import pytest
 from harbor_sim.components import COLORS, Color
 from harbor_sim.containers import Lots
 from harbor_sim.engine import apply_events
+from harbor_sim.interact import wording
 from harbor_sim.interact.bots import load_evolved_params
 from harbor_sim.interact.own_offer import ANY_PRICE, CHOICES, PRICES, OwnOffer
 from harbor_sim.interact.session import GameConfig, GameSession
-from harbor_sim.moves import EndTurn, FactoryPurchase
-from harbor_sim.parley import LAPSED, NEEDS, OPEN, Act, Deed, Message, Parley, Term
+from harbor_sim.moves import EndTurn, FactoryPurchase, StartBankAuction
+from harbor_sim.parley import LAPSED, NEEDS, OPEN, Act, Deed, Message, Parley, Span, Term
 from harbor_sim.state import Side, setup_game
 from harbor_sim.tests.builders import needs_house_bot, stock
 from harbor_sim.tests.test_gui import window     # noqa: F401 (the fixture)
@@ -50,12 +51,12 @@ def any_offer(rng, state):
                 "price": rng.choice([*(PRICES[side] if deed is Deed.SELL else ANY_PRICE), OPEN])}
         if deed is Deed.SHUN:
             made["seat"] = rng.choice([2, 3, (2, 3)])
-        return Term(deed, count=rng.choice([1, 1, 2, 3]) if "count" in next(c.parts for c in CHOICES if c.deed is deed) else 1,
-                    either=rng.random() < 0.5, turns=rng.choice([1, 1, 2]) if deed is not Deed.BID else 1, **{part: made[part] for part in NEEDS[deed]})
+        count = rng.choice([1, 1, 2, 3]) if "count" in next(c.parts for c in CHOICES if c.deed is deed) else 1
+        return Term(deed, count=count, either=rng.random() < 0.5, turns=count if deed is Deed.MAKE else 1,      # (a turn makes only one)
+                    **{part: made[part] for part in NEEDS[deed]})
     while True:
         offer = Message(1, Act.OFFER, 0, term(0, 1), rng.choice([None, *[term(1, 0)] * 5]), number=0)
-        slow = any(term.deed is Deed.MAKE and term.count > term.turns for term in offer.terms)      # (a turn makes only one)
-        if not slow and not Parley(4).refusal(offer, state):
+        if not Parley(4).refusal(offer, state):
             return offer
 
 
@@ -118,6 +119,106 @@ def test_every_rival_has_an_answer_to_whatever_is_left_open(kind):
         session.words_play(1, words)
         answers.add(words[0].act)
     assert Act.DECLINE in answers and (Act.OFFER in answers or kind == "house")
+
+
+# --- talk in the middle of your turn ----------------------------------------------------------------------
+def bidding(kind="heuristic"):
+    """Your turn: you have just bid at the Bank, and nothing is confirmed yet."""
+    session = GameSession(GameConfig(players=3, human_seat=0, bots=[kind] * 3, seed=2), load_evolved_params()[0])
+    while not session.human_to_move:
+        session.bot_step()
+    bid = next(move for move in session.legal_moves_for_human() if isinstance(move, StartBankAuction))
+    assert session._play_human(bid) and session.turn.open and session.committed.bank.auctions != session.state.bank.auctions
+    return session, bid
+
+
+PEACE = Term(Deed.YIELD, seat=0), Term(Deed.PASS)          # "do not outbid me, I stay out of the Bank"
+
+
+@pytest.mark.parametrize("kind", ["heuristic", pytest.param("house", marks=needs_house_bot)])
+def test_a_rival_sees_what_you_have_done_in_your_open_turn(kind):
+    session, bid = bidding(kind)
+    rival, seen = session.agents[1], []
+    talk = rival.talk
+    rival.talk = lambda obs: (seen.append(obs), talk(obs))[1]
+    assert session.say(Message(0, Act.OFFER, 1, *PEACE))
+    choice = session.words_choice()
+    assert not session.undo() and not session._play_human(EndTurn())       # not while it thinks about it
+    session.words_play(1, choice())
+    assert [auction.bidder for auction in seen[0].state.bank.auctions] == [0] and not getattr(rival, "talk_errors", 0)
+    if session.turn is not None:
+        assert session.undo() and session.state.bank.auctions == []
+        session._play_human(bid)
+        session.request_end_turn()
+        session.confirm_commit()
+    while not session.over and session.moves_played < 60:                  # the rival still follows the game move by move
+        if session.human_decides:
+            session.play(session.legal_moves_for_human()[-1])
+        else:
+            session.bot_step()
+    assert not getattr(rival, "talk_errors", 0) and (kind != "house" or rival.replay.resyncs == 0 and not rival.fallbacks)
+
+
+@pytest.mark.parametrize("who", ["they take yours", "you take theirs"])
+def test_a_deal_makes_what_you_did_before_it_final_and_does_not_judge_it(who):
+    """You bid, then agree to stay out of the Bank: the bid stays, and it breaks nothing."""
+    session, _ = bidding()
+    start, cash = session.turn_start, session.state.players[0].cash
+    if who == "they take yours":
+        session.say(Message(0, Act.OFFER, 1, *PEACE))
+        session.words_choice()
+        session.words_play(1, [Message(1, Act.ACCEPT, 0, about=0)])
+    else:
+        session.bargains.say(Message(1, Act.OFFER, 0, PEACE[1], Term(Deed.YIELD, seat=0)), session.state, 0)
+        assert session.say(Message(0, Act.ACCEPT, 1, about=0))
+    pact, = session.bargains.running
+    undone = session.undo()
+    assert not undone and "deal" in undone.reason and session.state.players[0].cash == cash and session.human_to_move
+    assert session.bargains.word(0) == (0, 0) and not session.breaking() and not pact.over
+    assert session.request_end_turn() and session.turn_start is start and len(session.turn_recap().steps) >= 1
+    assert session.confirm_commit() and not session.stays and not pact.over and session.bargains.word(0) == (0, 0)
+
+
+def test_nobody_answers_while_your_turn_waits_to_be_confirmed():
+    """A yes makes the turn final, and that must not take the place of your own Confirm."""
+    session, _ = bidding()
+    session.say(Message(0, Act.OFFER, 1, *PEACE))
+    assert session.talker == 1 and session.request_end_turn() and session.pending_commit and session.talker is None
+    assert session.undo() and session.talker == 1
+    session.request_end_turn()
+    assert session.confirm_commit() and session.talker == 1
+
+
+def test_a_bid_after_the_deal_does_break_it():
+    session, bid = bidding()
+    session.undo()
+    session.bargains.say(Message(1, Act.OFFER, 0, PEACE[1], Term(Deed.YIELD, seat=0)), session.state, 0)
+    session.say(Message(0, Act.ACCEPT, 1, about=0))
+    session._play_human(bid)
+    assert [fate.other for fate in session.breaking()] == [1] and session.undo() and not session.breaking()
+
+
+def test_deals_have_two_times_and_say_who_does_what_until_when():
+    state = setup_game(4, seed=1)
+    for choice in CHOICES:
+        offer = OwnOffer(state, 0, 1)
+        offer.choose(offer.ask, choice.deed)
+        assert set(offer.options(offer.ask, "time")) <= {(Span.TURNS, 1), (Span.READY, 1)}
+    names = ["Orange", "Purple", "Teal", "Pink"]
+    mine, theirs = wording.expected(Message(1, Act.OFFER, 0, PEACE[1], Term(Deed.YIELD, seat=0)), 0, state, names)
+    assert mine.startswith("You make no bid at the Bank") and "until the end of your next turn" in mine
+    assert theirs == "Purple: never bid more than you, until the end of its next turn."        # (both from now on, nobody first)
+    said = wording.expected(Message(1, Act.OFFER, 0, SWAP.ask, SWAP.give), 0, state, names, spoken=True)
+    assert said[1].startswith("Once you have done your part, I ") and "Purple" not in " ".join(said)
+
+
+def test_nobody_asks_you_for_what_is_so_already():
+    session = GameSession(GameConfig(players=3, human_seat=0, bots=["heuristic"] * 3, seed=2))
+    state = session.committed
+    state.players[0].ship.cargo[Color.RED] = 1
+    for asked, said in ((Color.RED, 0), (Color.BLUE, 1)):
+        heard = session.bargains.hear(1, [Message(1, Act.OFFER, 0, Term(Deed.SHIP, asked), Term(Deed.VISIT, seat=0))], state, 0)
+        assert len(heard) == said
 
 
 # --- somebody else was quicker ------------------------------------------------------------------------
